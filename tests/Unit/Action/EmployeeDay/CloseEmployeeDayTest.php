@@ -2,6 +2,7 @@
 
 use Carbon\Carbon;
 use FluxErp\Actions\EmployeeDay\CloseEmployeeDay;
+use FluxErp\Actions\WorkTime\DeleteWorkTime;
 use FluxErp\Enums\AbsenceRequestDayPartEnum;
 use FluxErp\Enums\AbsenceRequestStateEnum;
 use FluxErp\Enums\EmployeeCanCreateEnum;
@@ -9,6 +10,7 @@ use FluxErp\Enums\OvertimeCompensationEnum;
 use FluxErp\Models\AbsenceRequest;
 use FluxErp\Models\AbsenceType;
 use FluxErp\Models\Employee;
+use FluxErp\Models\EmployeeDay;
 use FluxErp\Models\Pivots\EmployeeWorkTimeModel;
 use FluxErp\Models\WorkTimeModel;
 
@@ -514,4 +516,73 @@ test('a sunday schedule stored as weekday 0 sets the target hours of a sunday', 
     $dayData = CloseEmployeeDay::calculateDayData($employee, Carbon::now()->next(Carbon::SUNDAY));
 
     expect($dayData->get('target_hours'))->toBe('2.00');
+});
+
+test('deleting a pause or a workday recalculates the closed employee day', function (): void {
+    $testDate = Carbon::now()->next(Carbon::MONDAY);
+
+    $day = $this->employee->workTimes()->create([
+        'started_at' => $testDate->copy()->setTime(8, 0),
+        'ended_at' => $testDate->copy()->setTime(17, 0),
+        'is_daily_work_time' => true,
+        'is_pause' => false,
+        'is_locked' => true,
+    ]);
+    $pause = $this->employee->workTimes()->create([
+        'parent_id' => $day->getKey(),
+        'started_at' => $testDate->copy()->setTime(12, 0),
+        'ended_at' => $testDate->copy()->setTime(12, 30),
+        'is_daily_work_time' => true,
+        'is_pause' => true,
+        'is_locked' => true,
+    ]);
+
+    $employeeDay = fn () => resolve_static(EmployeeDay::class, 'query')
+        ->where('employee_id', $this->employee->getKey())
+        ->where('date', $testDate->toDateString())
+        ->first();
+
+    expect($employeeDay()->actual_hours)->toEqual('8.50');
+
+    DeleteWorkTime::make(['id' => $pause->getKey()])->validate()->execute();
+
+    expect($employeeDay()->actual_hours)->toEqual('9.00');
+
+    DeleteWorkTime::make(['id' => $day->getKey()])->validate()->execute();
+
+    expect($employeeDay()->actual_hours)->toEqual('0.00')
+        ->and($employeeDay()->workTimes()->withTrashed()->count())->toBe(0);
+});
+
+test('deleting a workday with a pause recalculates the closed employee day', function (): void {
+    $testDate = Carbon::now()->next(Carbon::TUESDAY);
+
+    $day = $this->employee->workTimes()->create([
+        'started_at' => $testDate->copy()->setTime(8, 0),
+        'ended_at' => $testDate->copy()->setTime(17, 0),
+        'is_daily_work_time' => true,
+        'is_pause' => false,
+        'is_locked' => true,
+    ]);
+    $pause = $this->employee->workTimes()->create([
+        'parent_id' => $day->getKey(),
+        'started_at' => $testDate->copy()->setTime(12, 0),
+        'ended_at' => $testDate->copy()->setTime(12, 30),
+        'is_daily_work_time' => true,
+        'is_pause' => true,
+        'is_locked' => true,
+    ]);
+
+    $employeeDay = fn () => resolve_static(EmployeeDay::class, 'query')
+        ->where('employee_id', $this->employee->getKey())
+        ->where('date', $testDate->toDateString())
+        ->first();
+
+    expect($employeeDay()->actual_hours)->toEqual('8.50');
+
+    DeleteWorkTime::make(['id' => $day->getKey()])->validate()->execute();
+
+    expect($pause->fresh()->trashed())->toBeTrue()
+        ->and($employeeDay()->actual_hours)->toEqual('0.00')
+        ->and($employeeDay()->workTimes()->withTrashed()->count())->toBe(0);
 });

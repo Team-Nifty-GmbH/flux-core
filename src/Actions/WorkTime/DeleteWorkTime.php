@@ -21,10 +21,19 @@ class DeleteWorkTime extends FluxAction
 
     public function performAction(): ?bool
     {
-        return resolve_static(WorkTime::class, 'query')
+        $workTime = resolve_static(WorkTime::class, 'query')
             ->whereKey($this->data['id'])
-            ->first()
+            ->first();
+
+        $workTime->children()
+            ->where('is_pause', true)
+            ->get()
+            ->each
             ->delete();
+
+        $workTime->children()->update(['parent_id' => null]);
+
+        return $workTime->delete();
     }
 
     protected function validateData(): void
