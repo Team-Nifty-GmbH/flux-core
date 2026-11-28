@@ -7,6 +7,7 @@ use FluxErp\Livewire\DataTables\SalaryComponentList;
 use FluxErp\Livewire\Forms\EmployeeSalaryForm;
 use FluxErp\Livewire\Forms\SalaryComponentForm;
 use FluxErp\Models\Employee;
+use FluxErp\Models\WageType;
 use FluxErp\Support\Livewire\Attributes\DataTableForm;
 use FluxErp\Traits\Livewire\DataTable\DataTableHasFormEdit;
 use Illuminate\Database\Eloquent\Builder;
@@ -109,5 +110,23 @@ class Salary extends SalaryComponentList
     protected function getBuilder(Builder $builder): Builder
     {
         return $builder->where('employee_id', $this->employeeId);
+    }
+
+    protected function getViewData(): array
+    {
+        return array_merge(
+            parent::getViewData(),
+            [
+                'wageTypes' => resolve_static(WageType::class, 'query')
+                    ->where('is_active', true)
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'code'])
+                    ->map(fn (WageType $wageType): array => [
+                        'id' => $wageType->getKey(),
+                        'label' => trim($wageType->code . ' ' . $wageType->name),
+                    ])
+                    ->toArray(),
+            ]
+        );
     }
 }
