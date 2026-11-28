@@ -2,6 +2,7 @@
 
 namespace FluxErp\Livewire\Features;
 
+use FluxErp\Contracts\SignablePrintView;
 use FluxErp\Events\DocumentSignedEvent;
 use FluxErp\Livewire\Forms\MediaUploadForm;
 use FluxErp\Models\Media;
@@ -23,10 +24,10 @@ class SignaturePublicLink extends Component
 {
     use Actions, WithFileUploads;
 
-    #[Url]
+    #[Locked, Url]
     public ?string $model = null;
 
-    #[Url(as: 'print-view')]
+    #[Locked, Url(as: 'print-view')]
     public ?string $printView = null;
 
     public MediaUploadForm $signature;
@@ -41,6 +42,8 @@ class SignaturePublicLink extends Component
         if (! $this->uuid || ! $this->printView || ! $this->model) {
             abort(404);
         }
+
+        $this->getPrintViewName();
 
         $this->signature->fill(
             resolve_static(Media::class, 'query')
@@ -151,7 +154,14 @@ class SignaturePublicLink extends Component
 
     protected function getPrintViewName(): string
     {
-        abort_unless(array_key_exists($this->printView, $this->getModel()->resolvePrintViews()), 404);
+        abort_unless(
+            is_a(
+                data_get($this->getModel()->resolvePrintViews(), $this->printView) ?? '',
+                SignablePrintView::class,
+                true
+            ),
+            404
+        );
 
         return $this->printView;
     }

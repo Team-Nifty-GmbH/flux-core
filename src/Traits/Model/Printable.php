@@ -14,6 +14,8 @@ trait Printable
 {
     public static array $registeredPrintViews = [];
 
+    protected ?array $documentTemplatePrintViews = null;
+
     public static function registerPrintView(string $name, Closure|string $viewClass): void
     {
         static::$registeredPrintViews[$name] = $viewClass;
@@ -21,9 +23,21 @@ trait Printable
 
     public function getAvailableViews(): array
     {
-        return array_keys(
-            array_merge($this->getPrintViews(), static::$registeredPrintViews, $this->getDocumentTemplatePrintViews())
-        );
+        return array_keys(array_merge($this->getPrintViews(), static::$registeredPrintViews));
+    }
+
+    public function getDocumentTemplatePrintViews(): array
+    {
+        return $this->documentTemplatePrintViews ??= resolve_static(DocumentTemplate::class, 'query')
+            ->where('model_type', $this->getMorphClass())
+            ->where('is_active', true)
+            ->get(['id', 'is_signable'])
+            ->mapWithKeys(fn (DocumentTemplate $template) => [
+                $template->printViewName() => $template->is_signable
+                    ? SignableDocumentTemplateView::class
+                    : DocumentTemplateView::class,
+            ])
+            ->all();
     }
 
     public function getPrintViewLabel(string $printViewName): string
@@ -82,19 +96,5 @@ trait Printable
         }
 
         return array_filter($printViews);
-    }
-
-    protected function getDocumentTemplatePrintViews(): array
-    {
-        return resolve_static(DocumentTemplate::class, 'query')
-            ->where('model_type', $this->getMorphClass())
-            ->where('is_active', true)
-            ->get(['id', 'is_signable'])
-            ->mapWithKeys(fn (DocumentTemplate $template) => [
-                $template->printViewName() => $template->is_signable
-                    ? SignableDocumentTemplateView::class
-                    : DocumentTemplateView::class,
-            ])
-            ->all();
     }
 }

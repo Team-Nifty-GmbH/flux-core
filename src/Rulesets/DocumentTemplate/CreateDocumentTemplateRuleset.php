@@ -11,12 +11,12 @@ class CreateDocumentTemplateRuleset extends FluxRuleset
     public function rules(): array
     {
         return [
-            'name' => 'required|string|max:255',
             'model_type' => [
                 'required',
                 'string',
                 app(MorphClassExists::class, ['implements' => OffersPrinting::class]),
             ],
+            'name' => 'required|string|max:255',
             'html_body' => 'nullable|string',
             'is_signable' => 'boolean',
             'is_active' => 'boolean',

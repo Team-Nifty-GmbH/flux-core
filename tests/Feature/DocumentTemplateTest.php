@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -182,7 +183,6 @@ test('order templates follow the print layouts of the order type', function (): 
     ]);
     $template = documentTemplate(['model_type' => morph_alias(Order::class), 'name' => 'Rahmenvertrag']);
 
-    expect(app(Order::class)->getAvailableViews())->toContain($template->printViewName());
     expect($order->resolvePrintViews())->not->toHaveKey($template->printViewName());
 
     $orderType->update(['print_layouts' => ['offer', $template->printViewName()]]);
@@ -212,4 +212,59 @@ test('whoever creates a signature link is told when it is signed', function (): 
     PrintableView::setLayout('flux::layouts.printing');
 
     Notification::assertSentTo($this->user, DocumentSignedNotification::class);
+});
+
+test('existing signature subscriptions follow the moved event', function (): void {
+    $subscription = $this->user->subscribeNotificationChannel(
+        $this->employee->broadcastChannel(),
+        'FluxErp\Events\Order\DocumentSignedEvent'
+    );
+
+    (require __DIR__ . '/../../database/migrations/2026_11_28_000011_rename_document_signed_event_in_event_subscriptions_table.php')->up();
+
+    expect($subscription->refresh()->event)->toBe(DocumentSignedEvent::class);
+});
+
+test('the signature page refuses a print view that cannot be signed', function (): void {
+    $plain = documentTemplate(['html_body' => '<p>Gehaltsabrechnung</p>']);
+
+    auth()->logout();
+    Livewire::test(SignaturePublicLink::class, [
+        'uuid' => $this->employee->uuid,
+        'model' => $this->employee->getMorphClass(),
+        'printView' => $plain->printViewName(),
+    ])
+        ->assertNotFound();
+});
+
+test('a guest cannot switch the signature page to another document', function (): void {
+    $signable = documentTemplate(['is_signable' => true, 'html_body' => '<p>Arbeitsvertrag</p>']);
+    $other = documentTemplate(['is_signable' => true, 'html_body' => '<p>Gehaltsabrechnung</p>']);
+
+    auth()->logout();
+    $component = Livewire::test(SignaturePublicLink::class, [
+        'uuid' => $this->employee->uuid,
+        'model' => $this->employee->getMorphClass(),
+        'printView' => $signable->printViewName(),
+    ]);
+
+    expect(fn () => $component->set('printView', $other->printViewName()))
+        ->toThrow(CannotUpdateLockedPropertyException::class);
+    expect(fn () => $component->set('model', morph_alias(Order::class)))
+        ->toThrow(CannotUpdateLockedPropertyException::class);
+});
+
+test('order types can pick order templates as print layout', function (): void {
+    $template = documentTemplate(['model_type' => morph_alias(Order::class), 'name' => 'Rahmenvertrag']);
+
+    $printViews = Livewire::test(FluxErp\Livewire\Settings\OrderTypes::class)->viewData('printViews');
+
+    expect(collect($printViews)->firstWhere('value', $template->printViewName()))
+        ->toBe(['value' => $template->printViewName(), 'label' => 'Rahmenvertrag']);
+});
+
+test('templates create no print permissions', function (): void {
+    $template = documentTemplate(['model_type' => morph_alias(Order::class)]);
+
+    expect(app(Order::class)->getAvailableViews())->not->toContain($template->printViewName());
 });
