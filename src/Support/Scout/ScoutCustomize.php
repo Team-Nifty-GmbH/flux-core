@@ -38,7 +38,7 @@ class ScoutCustomize
         return Arr::sortByPattern(
             Arr::except(
                 $model->toArray(),
-                $this->except
+                array_merge(Arr::wrap($this->except), $this->encryptedAttributes($model))
             ),
             config('scout.sorted_searchable_keys.' . get_class($this->model), []),
         );
@@ -56,5 +56,15 @@ class ScoutCustomize
         $this->fresh = ! $withoutFresh;
 
         return $this;
+    }
+
+    protected function encryptedAttributes(Model $model): array
+    {
+        return array_keys(
+            array_filter(
+                $model->getCasts(),
+                fn (mixed $cast): bool => is_string($cast) && str_starts_with($cast, 'encrypted')
+            )
+        );
     }
 }

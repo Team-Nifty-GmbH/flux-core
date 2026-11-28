@@ -1,0 +1,91 @@
+<?php
+
+use FluxErp\Livewire\DataTables\EmployeeList;
+use FluxErp\Models\Employee;
+use FluxErp\Models\User;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
+
+beforeEach(function (): void {
+    $this->employee = app(Employee::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'firstname' => 'Test',
+        'lastname' => 'Employee',
+        'social_security_number' => '12 150590 M 123',
+        'tax_identification_number' => '12345678901',
+        'health_insurance_member_number' => 'A123456789',
+        'iban' => 'de89 3704 0044 0532 0130 00',
+    ]);
+});
+
+test('sensitive employee attributes are stored encrypted', function (): void {
+    $row = DB::table('employees')->where('id', $this->employee->getKey())->first();
+
+    expect($row->social_security_number)->not->toContain('150590')
+        ->and(Crypt::decryptString($row->social_security_number))->toBe('12 150590 M 123')
+        ->and(Crypt::decryptString($row->tax_identification_number))->toBe('12345678901')
+        ->and(Crypt::decryptString($row->health_insurance_member_number))->toBe('A123456789')
+        ->and(Crypt::decryptString($row->iban))->toBe('DE89370400440532013000')
+        ->and($this->employee->fresh()->iban)->toBe('DE89370400440532013000');
+});
+
+test('the user iban is stored encrypted', function (): void {
+    $this->user->update(['iban' => 'de89 3704 0044 0532 0130 00']);
+
+    $raw = DB::table('users')->where('id', $this->user->getKey())->value('iban');
+
+    expect($raw)->not->toContain('DE89')
+        ->and(Crypt::decryptString($raw))->toBe('DE89370400440532013000')
+        ->and(User::query()->whereKey($this->user->getKey())->value('iban'))->toBe('DE89370400440532013000');
+});
+
+test('encrypted attributes are left out of the search index', function (): void {
+    $searchable = $this->employee->toSearchableArray();
+
+    expect($searchable)->toHaveKey('lastname')
+        ->not->toHaveKey('social_security_number')
+        ->not->toHaveKey('tax_identification_number')
+        ->not->toHaveKey('health_insurance_member_number')
+        ->not->toHaveKey('iban');
+});
+
+test('the employee list does not offer encrypted columns', function (): void {
+    $cols = Livewire::test(EmployeeList::class)->instance()->getAvailableCols();
+
+    expect($cols)->toContain('lastname')
+        ->not->toContain('social_security_number')
+        ->not->toContain('tax_identification_number')
+        ->not->toContain('health_insurance_member_number')
+        ->not->toContain('iban');
+});
+
+test('the migration encrypts plain values once', function (): void {
+    $migration = require __DIR__
+        . '/../../../database/migrations/2026_11_28_000001_encrypt_sensitive_columns_on_employees_and_users_table.php';
+    $encrypted = Crypt::encryptString('99999999999');
+
+    DB::table('employees')->where('id', $this->employee->getKey())->update([
+        'social_security_number' => '12 150590 M 123',
+        'tax_identification_number' => $encrypted,
+        'iban' => null,
+    ]);
+    DB::table('users')->where('id', $this->user->getKey())->update(['iban' => 'DE89370400440532013000']);
+
+    $migration->up();
+
+    $row = DB::table('employees')->where('id', $this->employee->getKey())->first();
+    expect(Crypt::decryptString($row->social_security_number))->toBe('12 150590 M 123')
+        ->and($row->tax_identification_number)->toBe($encrypted)
+        ->and($row->iban)->toBeNull()
+        ->and(Crypt::decryptString(DB::table('users')->where('id', $this->user->getKey())->value('iban')))
+        ->toBe('DE89370400440532013000');
+});
+
+test('saving without an iban keeps it null', function (): void {
+    $this->employee->update(['iban' => null]);
+    $this->user->update(['iban' => null]);
+
+    expect(DB::table('employees')->where('id', $this->employee->getKey())->value('iban'))->toBeNull()
+        ->and(DB::table('users')->where('id', $this->user->getKey())->value('iban'))->toBeNull();
+});

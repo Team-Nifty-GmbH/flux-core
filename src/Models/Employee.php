@@ -52,7 +52,7 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
                 $employee->name = trim($employee->firstname . ' ' . $employee->lastname);
             }
 
-            if ($employee->isDirty('iban')) {
+            if ($employee->isDirty('iban') && ! is_null($employee->iban)) {
                 $employee->iban = str_replace(' ', '', strtoupper($employee->iban));
             }
         });
@@ -82,6 +82,8 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
         return [
             'salutation' => SalutationEnum::class,
             'date_of_birth' => 'date:Y-m-d',
+            'social_security_number' => 'encrypted',
+            'tax_identification_number' => 'encrypted',
             'employment_date' => 'date:Y-m-d',
             'termination_date' => 'date:Y-m-d',
             'probation_period_until' => 'date:Y-m-d',
@@ -89,6 +91,8 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
             'work_permit_until' => 'date:Y-m-d',
             'residence_permit_until' => 'date:Y-m-d',
             'salary_type' => SalaryTypeEnum::class,
+            'health_insurance_member_number' => 'encrypted',
+            'iban' => 'encrypted',
             'is_active' => 'boolean',
         ];
     }
