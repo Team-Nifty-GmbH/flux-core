@@ -146,9 +146,9 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
     }
 
     // Public methods
-    public function calculateWorkDaysAffected(?Carbon $date = null): string|float
+    public function calculateWorkDaysAffected(?Carbon $date = null, bool $applyDeduction = true): string|float
     {
-        $deductionRate = $this->absenceType->percentage_deduction ?? 1;
+        $deductionRate = $applyDeduction ? $this->absenceType->percentage_deduction ?? 1 : 1;
         $dayPartFraction = match ($this->day_part?->value) {
             DayPartEnum::FullDay => 1,
             DayPartEnum::FirstHalf, DayPartEnum::SecondHalf, => 0.5,
@@ -174,9 +174,9 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
         return $totalDays;
     }
 
-    public function calculateWorkHoursAffected(?Carbon $date = null): string|int|float
+    public function calculateWorkHoursAffected(?Carbon $date = null, bool $applyDeduction = true): string|int|float
     {
-        $deductionRate = $this->absenceType->percentage_deduction ?? 1;
+        $deductionRate = $applyDeduction ? $this->absenceType->percentage_deduction ?? 1 : 1;
         $dayPartFraction = match ($this->day_part?->value) {
             DayPartEnum::FullDay => 1,
             DayPartEnum::FirstHalf, DayPartEnum::SecondHalf, => 0.5,

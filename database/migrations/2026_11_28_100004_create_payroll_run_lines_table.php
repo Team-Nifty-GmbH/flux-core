@@ -15,7 +15,7 @@ return new class() extends Migration
                 ->cascadeOnDelete();
             $table->foreignId('employee_id')
                 ->constrained('employees')
-                ->cascadeOnDelete();
+                ->restrictOnDelete();
             $table->foreignId('salary_component_id')
                 ->nullable()
                 ->constrained('salary_components')

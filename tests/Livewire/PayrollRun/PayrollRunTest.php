@@ -1,5 +1,6 @@
 <?php
 
+use FluxErp\Actions\PayrollRun\CalculatePayrollRun;
 use FluxErp\Actions\PayrollRun\ClosePayrollRun;
 use FluxErp\Actions\PayrollRun\CreatePayrollRun;
 use FluxErp\Contracts\PayrollTarget;
@@ -9,7 +10,9 @@ use FluxErp\Livewire\PayrollRun\PayrollRun as PayrollRunView;
 use FluxErp\Livewire\PayrollRun\PayrollRunLines;
 use FluxErp\Models\Employee;
 use FluxErp\Models\PayrollRun;
+use FluxErp\Models\Tenant;
 use FluxErp\Support\Payroll\PayrollTargetManager;
+use Illuminate\Support\Facades\Context;
 use Livewire\Livewire;
 
 class LivewirePayrollRunTestTarget implements PayrollTarget
@@ -135,4 +138,37 @@ test('lines table only lists the lines of its run', function (): void {
     expect(data_get($data, 'data'))->toHaveCount(1)
         ->and(data_get($data, 'data.0.id'))->toBe($this->payrollRun->lines()->sole()->getKey())
         ->and(data_get($data, 'data.0.id'))->not->toBe($otherRun->lines()->sole()->getKey());
+});
+
+test('a run of another tenant can not be opened and its lines stay hidden', function (): void {
+    $otherTenant = Tenant::factory()->create();
+    $otherRun = CreatePayrollRun::make([
+        'tenant_id' => $otherTenant->getKey(),
+        'period' => '2026-03-01',
+    ])
+        ->validate()
+        ->execute();
+    app(Employee::class)->create([
+        'tenant_id' => $otherTenant->getKey(),
+        'firstname' => 'Other',
+        'lastname' => 'Tenant',
+        'is_active' => true,
+        'employment_date' => '2020-01-01',
+        'salary_type' => SalaryTypeEnum::Monthly,
+        'base_salary' => 5000,
+    ]);
+    CalculatePayrollRun::make(['id' => $otherRun->getKey()])->validate()->execute();
+
+    $this->user->tenants()->sync([$this->dbTenant->getKey()]);
+    Context::forget('user_tenant_ids');
+
+    $data = Livewire::test(PayrollRunLines::class, ['payrollRunId' => $otherRun->getKey()])
+        ->call('loadData')
+        ->instance()
+        ->getDataForTesting();
+
+    expect(data_get($data, 'data'))->toBeEmpty();
+
+    Livewire::test(PayrollRunView::class, ['id' => $otherRun->getKey()])
+        ->assertNotFound();
 });

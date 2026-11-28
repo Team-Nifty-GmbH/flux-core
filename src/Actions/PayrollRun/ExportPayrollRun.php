@@ -28,7 +28,13 @@ class ExportPayrollRun extends FluxAction
         /** @var PayrollRun $payrollRun */
         $payrollRun = resolve_static(PayrollRun::class, 'query')
             ->whereKey($this->getData('id'))
-            ->with(['lines.employee', 'lines.wageType', 'tenant'])
+            ->with([
+                'absences.absenceType',
+                'absences.employee',
+                'lines.employee',
+                'lines.wageType',
+                'tenant',
+            ])
             ->firstOrFail();
 
         $files = app(PayrollTargetManager::class)

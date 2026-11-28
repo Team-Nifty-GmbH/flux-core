@@ -22,10 +22,19 @@ class DeletePayrollRun extends FluxAction
 
     public function performAction(): ?bool
     {
-        return resolve_static(PayrollRun::class, 'query')
+        $payrollRun = resolve_static(PayrollRun::class, 'query')
             ->whereKey($this->getData('id'))
-            ->firstOrFail()
-            ->delete();
+            ->lockForUpdate()
+            ->firstOrFail();
+
+        if ($payrollRun->state === PayrollRunStateEnum::Closed) {
+            throw ValidationException::withMessages([
+                'id' => [__('The payroll run is closed.')],
+            ])
+                ->errorBag('deletePayrollRun');
+        }
+
+        return $payrollRun->delete();
     }
 
     protected function validateData(): void

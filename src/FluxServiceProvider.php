@@ -25,6 +25,7 @@ use FluxErp\Models\Media;
 use FluxErp\Models\Notification;
 use FluxErp\Models\Permission;
 use FluxErp\Models\Role;
+use FluxErp\Models\Scopes\PayrollRunMediaScope;
 use FluxErp\Models\User;
 use FluxErp\Providers\ActionServiceProvider;
 use FluxErp\Providers\AuthServiceProvider;
@@ -115,6 +116,8 @@ class FluxServiceProvider extends ServiceProvider
 
         $this->bootRoutes();
         $this->bootMeilisearchClient();
+
+        resolve_static(Media::class, 'addGlobalScope', ['scope' => app(PayrollRunMediaScope::class)]);
 
         ProductType::register(
             name: 'product',

@@ -3,16 +3,18 @@
 namespace FluxErp\Models;
 
 use FluxErp\Enums\PayrollRunStateEnum;
+use FluxErp\Traits\Model\HasTenantAssignment;
 use FluxErp\Traits\Model\HasUserModification;
 use FluxErp\Traits\Model\HasUuid;
 use FluxErp\Traits\Model\InteractsWithMedia;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Spatie\MediaLibrary\HasMedia;
 
 class PayrollRun extends FluxModel implements HasMedia
 {
-    use HasUserModification, HasUuid, InteractsWithMedia;
+    use HasTenantAssignment, HasUserModification, HasUuid, InteractsWithMedia;
 
     protected function casts(): array
     {
@@ -22,6 +24,11 @@ class PayrollRun extends FluxModel implements HasMedia
             'closed_at' => 'datetime',
             'exported_at' => 'datetime',
         ];
+    }
+
+    public function absences(): HasMany
+    {
+        return $this->hasMany(PayrollRunAbsence::class);
     }
 
     public function closedBy(): BelongsTo
@@ -41,6 +48,20 @@ class PayrollRun extends FluxModel implements HasMedia
 
     public function registerMediaCollections(): void
     {
-        $this->addMediaCollection('exports');
+        $this->addMediaCollection('exports')
+            ->useDisk('local')
+            ->readOnly();
+    }
+
+    public function employeeQuery(): Builder
+    {
+        return resolve_static(Employee::class, 'query')
+            ->where('tenant_id', $this->tenant_id)
+            ->where(fn (Builder $query) => $query->whereNull('employment_date')
+                ->orWhere('employment_date', '<=', $this->period->copy()->endOfMonth()->toDateString())
+            )
+            ->where(fn (Builder $query) => $query->whereNull('termination_date')
+                ->orWhere('termination_date', '>=', $this->period->copy()->startOfMonth()->toDateString())
+            );
     }
 }

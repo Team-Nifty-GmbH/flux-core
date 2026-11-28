@@ -13,6 +13,7 @@ class PayrollRunLines extends PayrollRunLineList
 
     protected function getBuilder(Builder $builder): Builder
     {
-        return $builder->where('payroll_run_id', $this->payrollRunId);
+        return $builder->where('payroll_run_id', $this->payrollRunId)
+            ->whereHas('payrollRun');
     }
 }

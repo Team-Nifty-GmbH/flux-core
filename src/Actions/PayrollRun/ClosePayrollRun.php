@@ -3,7 +3,9 @@
 namespace FluxErp\Actions\PayrollRun;
 
 use FluxErp\Actions\FluxAction;
+use FluxErp\Enums\AbsenceRequestStateEnum;
 use FluxErp\Enums\PayrollRunStateEnum;
+use FluxErp\Models\AbsenceRequest;
 use FluxErp\Models\PayrollRun;
 use FluxErp\Models\User;
 use FluxErp\Rulesets\PayrollRun\PayrollRunIdRuleset;
@@ -23,9 +25,55 @@ class ClosePayrollRun extends FluxAction
 
     public function performAction(): PayrollRun
     {
+        /** @var PayrollRun $payrollRun */
         $payrollRun = resolve_static(PayrollRun::class, 'query')
             ->whereKey($this->getData('id'))
+            ->lockForUpdate()
             ->firstOrFail();
+
+        if ($payrollRun->state === PayrollRunStateEnum::Closed) {
+            throw ValidationException::withMessages([
+                'id' => [__('The payroll run is closed.')],
+            ])
+                ->errorBag('closePayrollRun');
+        }
+
+        $start = $payrollRun->period->copy()->startOfMonth();
+        $end = $payrollRun->period->copy()->endOfMonth();
+
+        resolve_static(AbsenceRequest::class, 'query')
+            ->where('state', AbsenceRequestStateEnum::Approved)
+            ->whereIn('employee_id', $payrollRun->employeeQuery()->select('id'))
+            ->where('start_date', '<=', $end->toDateString())
+            ->where('end_date', '>=', $start->toDateString())
+            ->with(['employee', 'absenceType'])
+            ->orderBy('id')
+            ->get()
+            ->each(function (AbsenceRequest $absenceRequest) use ($payrollRun, $start, $end): void {
+                $dateFrom = $absenceRequest->start_date->max($start)->copy()->startOfDay();
+                $dateTo = $absenceRequest->end_date->min($end)->copy()->startOfDay();
+
+                $days = 0;
+                $hours = 0;
+                for ($date = $dateFrom->copy(); $date->lte($dateTo); $date->addDay()) {
+                    $days = bcadd($days, $absenceRequest->calculateWorkDaysAffected($date->copy(), false));
+                    $hours = bcadd($hours, $absenceRequest->calculateWorkHoursAffected($date->copy(), false));
+                }
+
+                if (bccomp($days, 0) === 0 && bccomp($hours, 0) === 0) {
+                    return;
+                }
+
+                $payrollRun->absences()->create([
+                    'employee_id' => $absenceRequest->employee_id,
+                    'absence_request_id' => $absenceRequest->getKey(),
+                    'absence_type_id' => $absenceRequest->absence_type_id,
+                    'date_from' => $dateFrom->toDateString(),
+                    'date_to' => $dateTo->toDateString(),
+                    'days' => bcround($days, 2),
+                    'hours' => bcround($hours, 2),
+                ]);
+            });
 
         $user = auth()->user();
         $payrollRun->fill([

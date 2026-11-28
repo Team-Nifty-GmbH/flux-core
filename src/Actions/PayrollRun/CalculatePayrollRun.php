@@ -29,36 +29,38 @@ class CalculatePayrollRun extends FluxAction
         /** @var PayrollRun $payrollRun */
         $payrollRun = resolve_static(PayrollRun::class, 'query')
             ->whereKey($this->getData('id'))
+            ->lockForUpdate()
             ->firstOrFail();
+
+        if ($payrollRun->state === PayrollRunStateEnum::Closed) {
+            throw ValidationException::withMessages([
+                'id' => [__('The payroll run is closed.')],
+            ])
+                ->errorBag('calculatePayrollRun');
+        }
 
         $start = $payrollRun->period->copy()->startOfMonth();
         $end = $payrollRun->period->copy()->endOfMonth();
 
         $payrollRun->lines()->delete();
 
-        resolve_static(Employee::class, 'query')
-            ->where('tenant_id', $payrollRun->tenant_id)
-            ->where(fn (Builder $query) => $query->whereNull('employment_date')
-                ->orWhere('employment_date', '<=', $end->toDateString())
-            )
-            ->where(fn (Builder $query) => $query->whereNull('termination_date')
-                ->orWhere('termination_date', '>=', $start->toDateString())
+        $payrollRun->employeeQuery()
+            ->withSum(
+                ['employeeDays' => fn (Builder $query) => $query
+                    ->whereBetween('date', [$start->toDateString(), $end->toDateString()]),
+                ],
+                'actual_hours'
             )
             ->with('salaryComponents.wageType')
             ->orderBy('id')
             ->get()
-            ->each(function (Employee $employee) use ($payrollRun, $start, $end): void {
+            ->each(function (Employee $employee) use ($payrollRun, $start): void {
                 $quantity = null;
                 $baseSalary = match ($employee->salary_type) {
                     SalaryTypeEnum::Hourly => is_null($employee->hourly_rate)
                         ? null
                         : bcmul(
-                            $quantity = bcadd(
-                                $employee->employeeDays()
-                                    ->whereBetween('date', [$start->toDateString(), $end->toDateString()])
-                                    ->sum('actual_hours'),
-                                0
-                            ),
+                            $quantity = bcadd($employee->employee_days_sum_actual_hours ?? 0, 0),
                             $employee->hourly_rate
                         ),
                     SalaryTypeEnum::Annual => is_null($employee->base_salary)
@@ -73,7 +75,7 @@ class CalculatePayrollRun extends FluxAction
                         'label' => __('Base salary'),
                         'is_base_salary' => true,
                         'quantity' => $quantity,
-                        'amount' => round($baseSalary, 2),
+                        'amount' => bcround($baseSalary, 2),
                     ]);
                 }
 
@@ -92,7 +94,7 @@ class CalculatePayrollRun extends FluxAction
                             'wage_type_id' => $salaryComponent->wage_type_id,
                             'wage_type_code' => $salaryComponent->wageType?->code,
                             'label' => $salaryComponent->name,
-                            'amount' => round($amount, 2),
+                            'amount' => bcround($amount, 2),
                         ]);
                     });
             });
