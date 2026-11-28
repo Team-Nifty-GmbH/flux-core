@@ -33,6 +33,7 @@ use FluxErp\Models\DiscountGroup;
 use FluxErp\Models\EmailTemplate;
 use FluxErp\Models\Employee;
 use FluxErp\Models\EmployeeBalanceAdjustment;
+use FluxErp\Models\EmployeeChangeRequest;
 use FluxErp\Models\EmployeeDay;
 use FluxErp\Models\EmployeeDepartment;
 use FluxErp\Models\EventSubscription;
@@ -203,6 +204,7 @@ class MorphMapServiceProvider extends ServiceProvider
             'email_template' => EmailTemplate::class,
             'employee' => Employee::class,
             'employee_balance_adjustment' => EmployeeBalanceAdjustment::class,
+            'employee_change_request' => EmployeeChangeRequest::class,
             'employee_day' => EmployeeDay::class,
             'employee_department' => EmployeeDepartment::class,
             'event_subscription' => EventSubscription::class,

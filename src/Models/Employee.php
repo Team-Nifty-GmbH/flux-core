@@ -108,6 +108,11 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
         return $this->hasMany(EmployeeBalanceAdjustment::class);
     }
 
+    public function employeeChangeRequests(): HasMany
+    {
+        return $this->hasMany(EmployeeChangeRequest::class);
+    }
+
     public function employeeDays(): HasMany
     {
         return $this->hasMany(EmployeeDay::class);
