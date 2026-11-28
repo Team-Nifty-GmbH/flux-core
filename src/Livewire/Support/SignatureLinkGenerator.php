@@ -4,16 +4,21 @@ namespace FluxErp\Livewire\Support;
 
 use FluxErp\Contracts\OffersPrinting;
 use FluxErp\Contracts\SignablePrintView;
+use FluxErp\Events\DocumentSignedEvent;
 use FluxErp\Models\Media;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Modelable;
 use Livewire\Component;
+use Spatie\Permission\Exceptions\UnauthorizedException;
 
 abstract class SignatureLinkGenerator extends Component
 {
     public array $generatedUrls = [];
+
+    public array $labels = [];
 
     #[Modelable]
     public int $modelId;
@@ -40,7 +45,10 @@ abstract class SignatureLinkGenerator extends Component
             ->get()
             ->map(fn ($media) => Str::after($media->name, 'signature-'))
             ->toArray();
-        $this->unsignedViews = array_diff($signable, $this->signedViews);
+        $this->unsignedViews = array_values(array_diff($signable, $this->signedViews));
+        $this->labels = collect(array_merge($this->signedViews, $this->unsignedViews))
+            ->mapWithKeys(fn (string $printView) => [$printView => $this->getModel()->getPrintViewLabel($printView)])
+            ->all();
     }
 
     public function render(): View
@@ -50,6 +58,14 @@ abstract class SignatureLinkGenerator extends Component
 
     public function setPublicLink(string $printView): void
     {
+        try {
+            auth()->user()?->subscribeNotificationChannel(
+                $this->getModel()->broadcastChannel(),
+                resolve_static(DocumentSignedEvent::class, 'class')
+            );
+        } catch (UnauthorizedException|ValidationException) {
+        }
+
         $this->generatedUrls[$printView] = URL::signedRoute(
             'signature.public',
             [

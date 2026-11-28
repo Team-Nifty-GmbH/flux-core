@@ -49,10 +49,11 @@ class OrderTypes extends OrderTypeList
     protected function getViewData(): array
     {
         $printViews = [];
-        foreach (app(Order::class)->getAvailableViews() as $view) {
+        $order = app(Order::class);
+        foreach ($order->getAvailableViews() as $view) {
             $printViews[] = [
                 'value' => $view,
-                'label' => __($view),
+                'label' => $order->getPrintViewLabel($view),
             ];
         }
 

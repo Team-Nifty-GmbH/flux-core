@@ -30,7 +30,7 @@ class DocumentSignedNotification extends SubscribableNotification implements Sho
 
     protected function getDescription(): ?string
     {
-        return __(Str::of($this->model->name)->after('signature-')->headline()->toString()) . ' - ' .
+        return $this->model->model->getPrintViewLabel(Str::after($this->model->name, 'signature-')) . ' - ' .
             $this->model->model->getLabel();
     }
 

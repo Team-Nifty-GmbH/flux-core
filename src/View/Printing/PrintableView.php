@@ -46,6 +46,11 @@ abstract class PrintableView extends Component implements Responsable
 
     abstract public function getSubject(): string;
 
+    public static function getLabel(string $printViewName): string
+    {
+        return __($printViewName);
+    }
+
     public static function getLayout(): ?string
     {
         return static::$layout;

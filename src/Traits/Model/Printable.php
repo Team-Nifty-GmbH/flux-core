@@ -21,7 +21,21 @@ trait Printable
 
     public function getAvailableViews(): array
     {
-        return array_keys(array_merge($this->getPrintViews(), static::$registeredPrintViews));
+        return array_keys(
+            array_merge($this->getPrintViews(), static::$registeredPrintViews, $this->getDocumentTemplatePrintViews())
+        );
+    }
+
+    public function getPrintViewLabel(string $printViewName): string
+    {
+        $viewClass = data_get(
+            array_merge($this->getPrintViews(), static::$registeredPrintViews, $this->getDocumentTemplatePrintViews()),
+            $printViewName
+        );
+
+        return is_string($viewClass)
+            ? resolve_static($viewClass, 'getLabel', ['printViewName' => $printViewName])
+            : __($printViewName);
     }
 
     public function getPrintViews(): array

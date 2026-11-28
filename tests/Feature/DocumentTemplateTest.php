@@ -2,15 +2,24 @@
 
 use FluxErp\Actions\DocumentTemplate\CreateDocumentTemplate;
 use FluxErp\Actions\Printing;
+use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Events\DocumentSignedEvent;
 use FluxErp\Livewire\Employee\SignatureLinkGenerator;
 use FluxErp\Livewire\Features\SignaturePublicLink;
+use FluxErp\Models\Address;
+use FluxErp\Models\Contact;
+use FluxErp\Models\Currency;
 use FluxErp\Models\DocumentTemplate;
 use FluxErp\Models\Employee;
 use FluxErp\Models\Order;
+use FluxErp\Models\OrderType;
+use FluxErp\Models\PaymentType;
+use FluxErp\Models\PriceList;
+use FluxErp\Notifications\Order\DocumentSignedNotification;
 use FluxErp\View\Printing\PrintableView;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -145,4 +154,62 @@ test('a template needs a printable model type', function (): void {
     expect($template->model_type)->toBe(morph_alias(Employee::class))
         ->and($template->is_active)->toBeTrue()
         ->and($template->is_signable)->toBeFalse();
+});
+
+test('templates show their name instead of the print view key', function (): void {
+    $template = documentTemplate(['name' => 'Arbeitsvertrag', 'is_signable' => true]);
+
+    expect($this->employee->getPrintViewLabel($template->printViewName()))->toBe('Arbeitsvertrag');
+
+    Livewire::test(SignatureLinkGenerator::class, ['modelId' => $this->employee->getKey()])
+        ->assertSeeText('Arbeitsvertrag')
+        ->assertDontSeeText($template->printViewName());
+});
+
+test('order templates follow the print layouts of the order type', function (): void {
+    $orderType = OrderType::factory()
+        ->hasAttached(factory: $this->dbTenant, relationship: 'tenants')
+        ->create(['order_type_enum' => OrderTypeEnum::Order->value, 'print_layouts' => ['offer']]);
+    $order = Order::factory()->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'order_type_id' => $orderType->getKey(),
+        'currency_id' => Currency::default()->getKey(),
+        'price_list_id' => PriceList::default()->getKey(),
+        'payment_type_id' => PaymentType::default()->getKey(),
+        'address_invoice_id' => Address::factory()->create([
+            'contact_id' => Contact::factory()->create()->getKey(),
+        ])->getKey(),
+    ]);
+    $template = documentTemplate(['model_type' => morph_alias(Order::class), 'name' => 'Rahmenvertrag']);
+
+    expect(app(Order::class)->getAvailableViews())->toContain($template->printViewName());
+    expect($order->resolvePrintViews())->not->toHaveKey($template->printViewName());
+
+    $orderType->update(['print_layouts' => ['offer', $template->printViewName()]]);
+
+    expect($order->refresh()->resolvePrintViews())->toHaveKey($template->printViewName());
+});
+
+test('whoever creates a signature link is told when it is signed', function (): void {
+    config(['queue.default' => 'sync']);
+    Notification::fake();
+    Storage::fake('local');
+    $template = documentTemplate(['is_signable' => true]);
+
+    Livewire::test(SignatureLinkGenerator::class, ['modelId' => $this->employee->getKey()])
+        ->call('setPublicLink', $template->printViewName());
+
+    auth()->logout();
+    Livewire::test(SignaturePublicLink::class, [
+        'uuid' => $this->employee->uuid,
+        'model' => $this->employee->getMorphClass(),
+        'printView' => $template->printViewName(),
+    ])
+        ->set('signature.file', UploadedFile::fake()->image('signature.png'))
+        ->set('signature.custom_properties.name', 'Erika Mustermann')
+        ->call('save')
+        ->assertReturned(true);
+    PrintableView::setLayout('flux::layouts.printing');
+
+    Notification::assertSentTo($this->user, DocumentSignedNotification::class);
 });
