@@ -18,6 +18,7 @@ beforeEach(function (): void {
     $this->changeRequest = app(EmployeeChangeRequest::class)->create([
         'employee_id' => $this->employee->getKey(),
         'data' => ['street' => 'Neuweg 2'],
+        'previous_data' => ['street' => 'Altweg 1'],
         'state' => EmployeeChangeRequestStateEnum::Pending,
     ]);
 });

@@ -2,6 +2,8 @@
 
 namespace FluxErp\Models;
 
+use BackedEnum;
+use DateTimeInterface;
 use FluxErp\Enums\EmployeeChangeRequestStateEnum;
 use FluxErp\Traits\Model\HasUserModification;
 use FluxErp\Traits\Model\HasUuid;
@@ -37,10 +39,38 @@ class EmployeeChangeRequest extends FluxModel
         'number_of_children',
     ];
 
+    public static function currentValues(Employee $employee, array $attributes): array
+    {
+        return collect($attributes)
+            ->mapWithKeys(fn (string $attribute): array => [
+                $attribute => static::normalizeValue($attribute, $employee->getAttribute($attribute)),
+            ])
+            ->all();
+    }
+
+    public static function normalizeValue(string $attribute, mixed $value): ?string
+    {
+        $value = match (true) {
+            $value instanceof DateTimeInterface => $value->format('Y-m-d'),
+            $value instanceof BackedEnum => $value->value,
+            default => $value,
+        };
+        $value = trim((string) $value);
+
+        if ($value === '') {
+            return null;
+        }
+
+        return $attribute === 'iban'
+            ? resolve_static(Employee::class, 'normalizeIban', ['iban' => $value])
+            : $value;
+    }
+
     protected function casts(): array
     {
         return [
             'data' => 'encrypted:array',
+            'previous_data' => 'encrypted:array',
             'state' => EmployeeChangeRequestStateEnum::class,
             'decided_at' => 'datetime',
         ];

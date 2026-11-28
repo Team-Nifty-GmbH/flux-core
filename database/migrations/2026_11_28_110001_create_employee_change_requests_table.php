@@ -15,6 +15,7 @@ return new class() extends Migration
                 ->constrained('employees')
                 ->cascadeOnDelete();
             $table->text('data');
+            $table->text('previous_data');
             $table->string('state');
             $table->text('comment')->nullable();
             $table->foreignId('decided_by_id')

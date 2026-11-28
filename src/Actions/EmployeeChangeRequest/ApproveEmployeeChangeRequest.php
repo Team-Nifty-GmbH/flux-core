@@ -5,10 +5,12 @@ namespace FluxErp\Actions\EmployeeChangeRequest;
 use FluxErp\Actions\Employee\UpdateEmployee;
 use FluxErp\Actions\FluxAction;
 use FluxErp\Enums\EmployeeChangeRequestStateEnum;
+use FluxErp\Models\Employee;
 use FluxErp\Models\EmployeeChangeRequest;
 use FluxErp\Models\User;
+use FluxErp\Notifications\Employee\EmployeeChangeRequestApprovedNotification;
 use FluxErp\Rulesets\EmployeeChangeRequest\DecideEmployeeChangeRequestRuleset;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ApproveEmployeeChangeRequest extends FluxAction
 {
@@ -26,26 +28,62 @@ class ApproveEmployeeChangeRequest extends FluxAction
     {
         $changeRequest = resolve_static(EmployeeChangeRequest::class, 'query')
             ->whereKey($this->getData('id'))
-            ->firstOrFail();
+            ->where('state', EmployeeChangeRequestStateEnum::Pending)
+            ->lockForUpdate()
+            ->first();
+        $employee = resolve_static(Employee::class, 'query')
+            ->whereKey($changeRequest?->employee_id)
+            ->lockForUpdate()
+            ->first();
+        $user = auth()->user();
+        $userId = $user instanceof User ? $user->getKey() : null;
 
-        return DB::transaction(function () use ($changeRequest): EmployeeChangeRequest {
-            UpdateEmployee::make(array_merge(
-                $changeRequest->data,
-                ['id' => $changeRequest->employee_id]
-            ))
-                ->validate()
-                ->execute();
+        if (! $changeRequest || ! $employee) {
+            throw ValidationException::withMessages([
+                'id' => [__('The change request is no longer pending.')],
+            ])
+                ->errorBag('approveEmployeeChangeRequest');
+        }
 
-            $user = auth()->user();
-            $changeRequest->fill([
-                'state' => EmployeeChangeRequestStateEnum::Approved,
-                'comment' => $this->getData('comment'),
-                'decided_by_id' => $user instanceof User ? $user->getKey() : null,
-                'decided_at' => now(),
-            ]);
-            $changeRequest->save();
+        if ($employee->user_id && $employee->user_id === $userId) {
+            throw ValidationException::withMessages([
+                'id' => [__('You can not decide on a change request for your own employee.')],
+            ])
+                ->errorBag('approveEmployeeChangeRequest');
+        }
 
-            return $changeRequest->withoutRelations()->fresh();
-        });
+        $changed = collect(resolve_static(
+            EmployeeChangeRequest::class,
+            'currentValues',
+            ['employee' => $employee, 'attributes' => array_keys($changeRequest->data)]
+        ))
+            ->contains(fn (?string $value, string $attribute): bool => $value !== data_get($changeRequest->previous_data, $attribute));
+
+        if ($changed) {
+            throw ValidationException::withMessages([
+                'id' => [__('The personal data changed since the request was filed, please file a new request.')],
+            ])
+                ->errorBag('approveEmployeeChangeRequest');
+        }
+
+        UpdateEmployee::make(array_merge(
+            $changeRequest->data,
+            ['id' => $employee->getKey()]
+        ))
+            ->checkPermission()
+            ->validate()
+            ->execute();
+
+        $changeRequest->fill([
+            'state' => EmployeeChangeRequestStateEnum::Approved,
+            'comment' => $this->getData('comment'),
+            'decided_by_id' => $userId,
+            'decided_at' => now(),
+        ]);
+        $changeRequest->save();
+
+        $employee->user?->notify(EmployeeChangeRequestApprovedNotification::make($changeRequest->withoutRelations()));
+
+        return $changeRequest->withoutRelations()->fresh();
     }
 }

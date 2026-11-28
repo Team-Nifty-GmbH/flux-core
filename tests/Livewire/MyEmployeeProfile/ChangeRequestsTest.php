@@ -92,11 +92,13 @@ test('the list shows only the requests of the own employee', function (): void {
     $own = app(EmployeeChangeRequest::class)->create([
         'employee_id' => $this->employee->getKey(),
         'data' => ['city' => 'Neustadt'],
+        'previous_data' => ['city' => 'Altstadt'],
         'state' => EmployeeChangeRequestStateEnum::Pending,
     ]);
     app(EmployeeChangeRequest::class)->create([
         'employee_id' => $this->otherEmployee->getKey(),
         'data' => ['city' => 'Anderswo'],
+        'previous_data' => ['city' => null],
         'state' => EmployeeChangeRequestStateEnum::Pending,
     ]);
 
