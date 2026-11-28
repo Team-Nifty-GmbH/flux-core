@@ -94,3 +94,32 @@ test('the reminder names employee, deadline and date', function (): void {
         ->and($payload['title'])->toContain(__('Probation Period Until'))
         ->and($payload['description'])->toContain('2026-12-28');
 });
+
+test('an inactive supervisor user is skipped for the department manager', function (): void {
+    $managerUser = User::factory()->create(['is_active' => true]);
+    $manager = app(Employee::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'firstname' => 'Department',
+        'lastname' => 'Manager',
+        'user_id' => $managerUser->getKey(),
+    ]);
+    $department = app(EmployeeDepartment::class)->create([
+        'name' => 'Sales',
+        'manager_employee_id' => $manager->getKey(),
+    ]);
+    $this->supervisorUser->update(['is_active' => false]);
+
+    app(Employee::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'firstname' => 'Max',
+        'lastname' => 'Mustermann',
+        'supervisor_id' => $this->supervisor->getKey(),
+        'employee_department_id' => $department->getKey(),
+        'probation_period_until' => now()->addDays(30)->toDateString(),
+    ]);
+
+    (new SendEmployeeDeadlineRemindersJob())->handle();
+
+    Notification::assertSentTo($managerUser, EmployeeDeadlineNotification::class);
+    Notification::assertNotSentTo($this->supervisorUser, EmployeeDeadlineNotification::class);
+});

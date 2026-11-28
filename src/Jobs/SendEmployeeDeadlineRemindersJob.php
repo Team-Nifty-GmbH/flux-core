@@ -5,6 +5,7 @@ namespace FluxErp\Jobs;
 use Cron\CronExpression;
 use FluxErp\Console\Scheduling\Repeatable;
 use FluxErp\Models\Employee;
+use FluxErp\Models\User;
 use FluxErp\Notifications\Employee\EmployeeDeadlineNotification;
 use FluxErp\Traits\Job\TracksSchedule;
 use Illuminate\Bus\Queueable;
@@ -69,7 +70,8 @@ class SendEmployeeDeadlineRemindersJob implements Repeatable, ShouldQueue
                 )
                 ->with(['supervisor.user', 'employeeDepartment.manager.user'])
                 ->each(function (Employee $employee) use ($field): void {
-                    ($employee->supervisor?->user ?? $employee->employeeDepartment?->manager?->user)
+                    collect([$employee->supervisor?->user, $employee->employeeDepartment?->manager?->user])
+                        ->first(fn (?User $user): bool => (bool) $user?->is_active)
                         ?->notify(EmployeeDeadlineNotification::make($employee, $field));
                 });
         }

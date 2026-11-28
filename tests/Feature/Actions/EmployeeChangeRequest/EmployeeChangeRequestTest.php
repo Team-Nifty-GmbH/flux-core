@@ -4,8 +4,11 @@ use FluxErp\Actions\EmployeeChangeRequest\ApproveEmployeeChangeRequest;
 use FluxErp\Actions\EmployeeChangeRequest\CreateEmployeeChangeRequest;
 use FluxErp\Actions\EmployeeChangeRequest\RejectEmployeeChangeRequest;
 use FluxErp\Enums\EmployeeChangeRequestStateEnum;
+use FluxErp\Models\Country;
+use FluxErp\Models\Currency;
 use FluxErp\Models\Employee;
 use FluxErp\Models\EmployeeChangeRequest;
+use FluxErp\Models\EmployeeDepartment;
 use FluxErp\Models\User;
 use FluxErp\Notifications\Employee\EmployeeChangeRequestCreatedNotification;
 use Illuminate\Support\Facades\DB;
@@ -101,4 +104,54 @@ test('rejecting keeps the employee unchanged and a decided request is final', fu
         ->toThrow(ValidationException::class);
 
     expect($this->employee->refresh()->street)->toBe('Altweg 1');
+});
+
+test('the approver skips the acting and inactive users', function (): void {
+    $managerUser = User::factory()->create(['is_active' => true]);
+    $manager = app(Employee::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'firstname' => 'Department',
+        'lastname' => 'Manager',
+        'user_id' => $managerUser->getKey(),
+    ]);
+    $department = app(EmployeeDepartment::class)->create([
+        'name' => 'Sales',
+        'manager_employee_id' => $manager->getKey(),
+    ]);
+    $this->employee->update(['employee_department_id' => $department->getKey()]);
+
+    $this->actingAs($this->supervisorUser);
+    CreateEmployeeChangeRequest::make([
+        'employee_id' => $this->employee->getKey(),
+        'data' => ['street' => 'Neuweg 2'],
+    ])->validate()->execute();
+
+    Notification::assertSentTo($managerUser, EmployeeChangeRequestCreatedNotification::class);
+    Notification::assertNotSentTo($this->supervisorUser, EmployeeChangeRequestCreatedNotification::class);
+
+    $this->supervisorUser->update(['is_active' => false]);
+    $this->actingAs($this->user);
+    Notification::fake();
+
+    CreateEmployeeChangeRequest::make([
+        'employee_id' => $this->employee->getKey(),
+        'data' => ['street' => 'Drittweg 3'],
+    ])->validate()->execute();
+
+    Notification::assertSentTo($managerUser, EmployeeChangeRequestCreatedNotification::class);
+    Notification::assertNotSentTo($this->supervisorUser, EmployeeChangeRequestCreatedNotification::class);
+});
+
+test('the notification names changed fields without the id suffix', function (): void {
+    $changeRequest = CreateEmployeeChangeRequest::make([
+        'employee_id' => $this->employee->getKey(),
+        'data' => ['country_id' => Country::factory()->create([
+            'language_id' => $this->defaultLanguage->getKey(),
+            'currency_id' => Currency::default()->getKey(),
+        ])->getKey()],
+    ])->validate()->execute();
+
+    $payload = EmployeeChangeRequestCreatedNotification::make($changeRequest)->toArray($this->supervisorUser);
+
+    expect($payload['description'])->toBe(__('Country'));
 });

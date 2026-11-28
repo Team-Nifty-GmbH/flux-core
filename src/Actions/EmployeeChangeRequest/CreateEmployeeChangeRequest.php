@@ -5,6 +5,7 @@ namespace FluxErp\Actions\EmployeeChangeRequest;
 use FluxErp\Actions\FluxAction;
 use FluxErp\Enums\EmployeeChangeRequestStateEnum;
 use FluxErp\Models\EmployeeChangeRequest;
+use FluxErp\Models\User;
 use FluxErp\Notifications\Employee\EmployeeChangeRequestCreatedNotification;
 use FluxErp\Rulesets\EmployeeChangeRequest\CreateEmployeeChangeRequestRuleset;
 
@@ -30,12 +31,13 @@ class CreateEmployeeChangeRequest extends FluxAction
         ]);
         $changeRequest->save();
 
-        $employee = $changeRequest->employee;
-        $approver = $employee->supervisor?->user ?? $employee->employeeDepartment?->manager?->user;
-
-        if ($approver && $approver->getKey() !== auth()->id()) {
-            $approver->notify(EmployeeChangeRequestCreatedNotification::make($changeRequest));
-        }
+        $authId = auth()->id();
+        collect([
+            $changeRequest->employee?->supervisor?->user,
+            $changeRequest->employee?->employeeDepartment?->manager?->user,
+        ])
+            ->first(fn (?User $user): bool => $user?->is_active && $user->getKey() !== $authId)
+            ?->notify(EmployeeChangeRequestCreatedNotification::make($changeRequest));
 
         return $changeRequest->refresh();
     }
