@@ -1,0 +1,138 @@
+<?php
+
+use FluxErp\Actions\PayrollRun\ClosePayrollRun;
+use FluxErp\Actions\PayrollRun\CreatePayrollRun;
+use FluxErp\Contracts\PayrollTarget;
+use FluxErp\Enums\PayrollRunStateEnum;
+use FluxErp\Enums\SalaryTypeEnum;
+use FluxErp\Livewire\PayrollRun\PayrollRun as PayrollRunView;
+use FluxErp\Livewire\PayrollRun\PayrollRunLines;
+use FluxErp\Models\Employee;
+use FluxErp\Models\PayrollRun;
+use FluxErp\Support\Payroll\PayrollTargetManager;
+use Livewire\Livewire;
+
+class LivewirePayrollRunTestTarget implements PayrollTarget
+{
+    public static function label(): string
+    {
+        return 'Livewire Test Target';
+    }
+
+    public function export(PayrollRun $run): array
+    {
+        return [
+            'payroll.txt' => $run->lines->pluck('amount')->implode(';'),
+        ];
+    }
+}
+
+beforeEach(function (): void {
+    $this->employee = app(Employee::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'firstname' => 'Test',
+        'lastname' => 'Employee',
+        'is_active' => true,
+        'employment_date' => '2020-01-01',
+        'salary_type' => SalaryTypeEnum::Monthly,
+        'base_salary' => 3000,
+    ]);
+
+    $this->payrollRun = CreatePayrollRun::make([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'period' => '2026-03-01',
+    ])
+        ->validate()
+        ->execute();
+});
+
+test('renders successfully', function (): void {
+    Livewire::test(PayrollRunView::class, ['id' => $this->payrollRun->getKey()])
+        ->assertOk()
+        ->assertSee(__('Recalculate'));
+});
+
+test('recalculate takes the current salary', function (): void {
+    $this->employee->update(['base_salary' => 3500]);
+
+    Livewire::test(PayrollRunView::class, ['id' => $this->payrollRun->getKey()])
+        ->call('recalculate')
+        ->assertHasNoErrors()
+        ->assertReturned(true);
+
+    expect((float) $this->payrollRun->lines()->sole()->amount)->toBe(3500.0);
+});
+
+test('close freezes the run', function (): void {
+    Livewire::test(PayrollRunView::class, ['id' => $this->payrollRun->getKey()])
+        ->call('close')
+        ->assertHasNoErrors()
+        ->assertReturned(true)
+        ->assertSet('payrollRunForm.state', PayrollRunStateEnum::Closed->value)
+        ->assertDontSee(__('Recalculate'));
+
+    $this->payrollRun->refresh();
+
+    expect($this->payrollRun->state)->toBe(PayrollRunStateEnum::Closed)
+        ->and($this->payrollRun->closed_at)->not->toBeNull();
+});
+
+test('delete removes an open run and returns to the list', function (): void {
+    Livewire::test(PayrollRunView::class, ['id' => $this->payrollRun->getKey()])
+        ->call('delete')
+        ->assertRedirect(route('human-resources.payroll-runs'));
+
+    $this->assertDatabaseMissing('payroll_runs', ['id' => $this->payrollRun->getKey()]);
+});
+
+test('export stores the files of the chosen target and downloads a single file', function (): void {
+    app(PayrollTargetManager::class)->register('livewire-test', LivewirePayrollRunTestTarget::class);
+    ClosePayrollRun::make(['id' => $this->payrollRun->getKey()])->validate()->execute();
+
+    $component = Livewire::test(PayrollRunView::class, ['id' => $this->payrollRun->getKey()])
+        ->assertSet('payrollTarget', 'livewire-test')
+        ->assertSee('Livewire Test Target')
+        ->call('export')
+        ->assertHasNoErrors()
+        ->assertReturned(true);
+
+    $media = $this->payrollRun->refresh()->getMedia('exports');
+
+    expect($media)->toHaveCount(1)
+        ->and($media->first()->file_name)->toBe('payroll.txt')
+        ->and(file_get_contents($media->first()->getPath()))->toBe('3000.00')
+        ->and($this->payrollRun->payroll_target)->toBe('livewire-test');
+
+    $component->assertSet('exports.0.file_name', 'payroll.txt')
+        ->assertRedirectContains('download=1');
+});
+
+test('export is disabled without a registered target', function (): void {
+    ClosePayrollRun::make(['id' => $this->payrollRun->getKey()])->validate()->execute();
+
+    Livewire::test(PayrollRunView::class, ['id' => $this->payrollRun->getKey()])
+        ->assertSee(__('No payroll target is installed. Install a payroll package to export the run.'));
+});
+
+test('lines table renders successfully', function (): void {
+    Livewire::test(PayrollRunLines::class, ['payrollRunId' => $this->payrollRun->getKey()])
+        ->assertOk();
+});
+
+test('lines table only lists the lines of its run', function (): void {
+    $otherRun = CreatePayrollRun::make([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'period' => '2026-04-01',
+    ])
+        ->validate()
+        ->execute();
+
+    $data = Livewire::test(PayrollRunLines::class, ['payrollRunId' => $this->payrollRun->getKey()])
+        ->call('loadData')
+        ->instance()
+        ->getDataForTesting();
+
+    expect(data_get($data, 'data'))->toHaveCount(1)
+        ->and(data_get($data, 'data.0.id'))->toBe($this->payrollRun->lines()->sole()->getKey())
+        ->and(data_get($data, 'data.0.id'))->not->toBe($otherRun->lines()->sole()->getKey());
+});

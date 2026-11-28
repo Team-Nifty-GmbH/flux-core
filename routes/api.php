@@ -175,6 +175,11 @@ use FluxErp\Actions\PaymentRun\UpdatePaymentRun;
 use FluxErp\Actions\PaymentType\CreatePaymentType;
 use FluxErp\Actions\PaymentType\DeletePaymentType;
 use FluxErp\Actions\PaymentType\UpdatePaymentType;
+use FluxErp\Actions\PayrollRun\CalculatePayrollRun;
+use FluxErp\Actions\PayrollRun\ClosePayrollRun;
+use FluxErp\Actions\PayrollRun\CreatePayrollRun;
+use FluxErp\Actions\PayrollRun\DeletePayrollRun;
+use FluxErp\Actions\PayrollRun\ExportPayrollRun;
 use FluxErp\Actions\Permission\CreatePermission;
 use FluxErp\Actions\Permission\DeletePermission;
 use FluxErp\Actions\Permission\UpdateUserPermissions;
@@ -307,6 +312,9 @@ use FluxErp\Actions\VacationCarryoverRule\UpdateVacationCarryoverRule;
 use FluxErp\Actions\VatRate\CreateVatRate;
 use FluxErp\Actions\VatRate\DeleteVatRate;
 use FluxErp\Actions\VatRate\UpdateVatRate;
+use FluxErp\Actions\WageType\CreateWageType;
+use FluxErp\Actions\WageType\DeleteWageType;
+use FluxErp\Actions\WageType\UpdateWageType;
 use FluxErp\Actions\Warehouse\CreateWarehouse;
 use FluxErp\Actions\Warehouse\DeleteWarehouse;
 use FluxErp\Actions\Warehouse\UpdateWarehouse;
@@ -385,6 +393,7 @@ use FluxErp\Models\PaymentReminder;
 use FluxErp\Models\PaymentReminderText;
 use FluxErp\Models\PaymentRun;
 use FluxErp\Models\PaymentType;
+use FluxErp\Models\PayrollRun;
 use FluxErp\Models\Permission;
 use FluxErp\Models\Pivots\BundleProductProduct;
 use FluxErp\Models\Pivots\EmployeeWorkTimeModel;
@@ -427,6 +436,7 @@ use FluxErp\Models\User;
 use FluxErp\Models\VacationBlackout;
 use FluxErp\Models\VacationCarryoverRule;
 use FluxErp\Models\VatRate;
+use FluxErp\Models\WageType;
 use FluxErp\Models\Warehouse;
 use FluxErp\Models\WorkTime;
 use FluxErp\Models\WorkTimeModel;
@@ -933,6 +943,16 @@ Route::prefix('api')
                 Route::put('/payment-types', UpdatePaymentType::class);
                 Route::delete('/payment-types/{id}', DeletePaymentType::class);
 
+                // PayrollRuns
+                Route::get('/payroll-runs/{id}', [BaseController::class, 'show'])
+                    ->defaults('model', PayrollRun::class);
+                Route::get('/payroll-runs', [BaseController::class, 'index'])->defaults('model', PayrollRun::class);
+                Route::post('/payroll-runs', CreatePayrollRun::class);
+                Route::post('/payroll-runs/calculate', CalculatePayrollRun::class);
+                Route::post('/payroll-runs/close', ClosePayrollRun::class);
+                Route::post('/payroll-runs/export', ExportPayrollRun::class);
+                Route::delete('/payroll-runs/{id}', DeletePayrollRun::class);
+
                 // Permissions
                 Route::get('/permissions', [BaseController::class, 'index'])->defaults('model', Permission::class);
                 Route::get('/permissions/user/{id}', [PermissionController::class, 'showUserPermissions']);
@@ -1306,6 +1326,13 @@ Route::prefix('api')
                 Route::post('/vat-rates', CreateVatRate::class);
                 Route::put('/vat-rates', UpdateVatRate::class);
                 Route::delete('/vat-rates/{id}', DeleteVatRate::class);
+
+                // WageTypes
+                Route::get('/wage-types/{id}', [BaseController::class, 'show'])->defaults('model', WageType::class);
+                Route::get('/wage-types', [BaseController::class, 'index'])->defaults('model', WageType::class);
+                Route::post('/wage-types', CreateWageType::class);
+                Route::put('/wage-types', UpdateWageType::class);
+                Route::delete('/wage-types/{id}', DeleteWageType::class);
 
                 // Warehouses
                 Route::get('/warehouses/{id}', [BaseController::class, 'show'])->defaults('model', Warehouse::class);
