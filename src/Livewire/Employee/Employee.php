@@ -92,6 +92,10 @@ class Employee extends Component
                 ->text(__('Comments'))
                 ->isLivewireComponent()
                 ->wireModel('employee.id'),
+            TabButton::make('employee.change-requests')
+                ->text(__('Change Requests'))
+                ->isLivewireComponent()
+                ->wireModel('employee.id'),
             TabButton::make('employee.activities')
                 ->text(__('Activities'))
                 ->isLivewireComponent()
