@@ -1,0 +1,61 @@
+<?php
+
+namespace FluxErp\View\Printing\DocumentTemplate;
+
+use FluxErp\Models\DocumentTemplate;
+use FluxErp\View\Printing\PrintableView;
+use Illuminate\Contracts\View\Factory;
+use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
+
+class DocumentTemplateView extends PrintableView
+{
+    protected ?DocumentTemplate $template = null;
+
+    public function __construct(public Model $model) {}
+
+    public function render(): View|Factory
+    {
+        return view('print::document-template.document-template', [
+            'model' => $this->model,
+            'body' => render_editor_blade(
+                $this->getTemplate()->html_body,
+                [
+                    Str::camel($this->model->getMorphClass()) => $this->model,
+                    'model' => $this->model,
+                ]
+            ),
+        ]);
+    }
+
+    public function getFileName(): string
+    {
+        return Str::of($this->getSubject())->slug()->toString();
+    }
+
+    public function getModel(): Model
+    {
+        return $this->model;
+    }
+
+    public function getSubject(): string
+    {
+        return trim($this->getTemplate()->name . ' ' . (method_exists($this->model, 'getLabel')
+            ? $this->model->getLabel()
+            : ''));
+    }
+
+    public function getTemplate(): DocumentTemplate
+    {
+        return $this->template ??= resolve_static(DocumentTemplate::class, 'query')
+            ->whereKey(Str::after($this->getPrintViewName() ?? '', 'document-template-'))
+            ->where('model_type', $this->model->getMorphClass())
+            ->firstOrFail();
+    }
+
+    protected function getCollectionName(): string
+    {
+        return 'documents';
+    }
+}

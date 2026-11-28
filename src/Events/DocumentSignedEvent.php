@@ -1,6 +1,6 @@
 <?php
 
-namespace FluxErp\Events\Order;
+namespace FluxErp\Events;
 
 use FluxErp\Support\Event\SubscribableEvent;
 use Illuminate\Queue\SerializesModels;

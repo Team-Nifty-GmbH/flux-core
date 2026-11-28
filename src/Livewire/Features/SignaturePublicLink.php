@@ -2,7 +2,7 @@
 
 namespace FluxErp\Livewire\Features;
 
-use FluxErp\Events\Order\DocumentSignedEvent;
+use FluxErp\Events\DocumentSignedEvent;
 use FluxErp\Livewire\Forms\MediaUploadForm;
 use FluxErp\Models\Media;
 use FluxErp\Traits\Livewire\Actions;
@@ -68,7 +68,7 @@ class SignaturePublicLink extends Component
             return Blade::render(
                 '<div>{!! $view !!} @include(\'flux::livewire.features.signature-public-link\')</div>',
                 [
-                    'view' => $this->getModel()->print()->renderView($this->getPrintClass()),
+                    'view' => $this->getModel()->print()->renderView($this->getPrintViewName()),
                     'modelInstance' => morphed_model($this->model)::query()
                         ->where('uuid', $this->uuid)
                         ->firstOrFail(),
@@ -149,8 +149,10 @@ class SignaturePublicLink extends Component
         );
     }
 
-    protected function getPrintClass(): string
+    protected function getPrintViewName(): string
     {
-        return data_get($this->getModel()->resolvePrintViews(), $this->printView) ?? abort(404);
+        abort_unless(array_key_exists($this->printView, $this->getModel()->resolvePrintViews()), 404);
+
+        return $this->printView;
     }
 }

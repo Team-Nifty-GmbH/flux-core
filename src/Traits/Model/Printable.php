@@ -3,7 +3,10 @@
 namespace FluxErp\Traits\Model;
 
 use Closure;
+use FluxErp\Models\DocumentTemplate;
 use FluxErp\Models\Token;
+use FluxErp\View\Printing\DocumentTemplate\DocumentTemplateView;
+use FluxErp\View\Printing\DocumentTemplate\SignableDocumentTemplateView;
 use Illuminate\Support\Facades\Auth;
 use Spatie\Permission\Exceptions\PermissionDoesNotExist;
 
@@ -36,7 +39,7 @@ trait Printable
         $user = Auth::user();
 
         $printViews = array_filter(
-            array_merge($this->getPrintViews(), static::$registeredPrintViews),
+            array_merge($this->getPrintViews(), static::$registeredPrintViews, $this->getDocumentTemplatePrintViews()),
             function (string|int $key) use ($user) {
                 if ($user?->hasRole('Super Admin')) {
                     return true;
@@ -65,5 +68,19 @@ trait Printable
         }
 
         return array_filter($printViews);
+    }
+
+    protected function getDocumentTemplatePrintViews(): array
+    {
+        return resolve_static(DocumentTemplate::class, 'query')
+            ->where('model_type', $this->getMorphClass())
+            ->where('is_active', true)
+            ->get(['id', 'is_signable'])
+            ->mapWithKeys(fn (DocumentTemplate $template) => [
+                $template->printViewName() => $template->is_signable
+                    ? SignableDocumentTemplateView::class
+                    : DocumentTemplateView::class,
+            ])
+            ->all();
     }
 }

@@ -2,7 +2,7 @@
 
 namespace FluxErp\Notifications\Order;
 
-use FluxErp\Events\Order\DocumentSignedEvent;
+use FluxErp\Events\DocumentSignedEvent;
 use FluxErp\Support\Notification\SubscribableNotification;
 use FluxErp\Support\Notification\ToastNotification\NotificationAction;
 use Illuminate\Bus\Queueable;

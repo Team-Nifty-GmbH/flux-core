@@ -85,13 +85,21 @@ class Printable
 
     public function printView(string $view, mixed ...$arguments): PrintableView
     {
-        /** @var PrintableView $view */
-        return $view::make($this->dataSet, ...$arguments)->preview($this->preview)->print();
+        return $this->makeView($view, ...$arguments)->preview($this->preview)->print();
     }
 
     public function renderView(string $view, mixed ...$arguments): HtmlString
     {
-        /** @var PrintableView $view */
-        return $view::make($this->dataSet, ...$arguments)->renderAndHydrate();
+        return $this->makeView($view, ...$arguments)->renderAndHydrate();
+    }
+
+    protected function makeView(string $view, mixed ...$arguments): PrintableView
+    {
+        if (! array_key_exists($view, $this->views)) {
+            /** @var PrintableView $view */
+            return $view::make($this->dataSet, ...$arguments);
+        }
+
+        return $this->getViewClass($view)::make($this->dataSet, ...$arguments)->setPrintViewName($view);
     }
 }
