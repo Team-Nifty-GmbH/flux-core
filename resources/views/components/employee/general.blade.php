@@ -92,7 +92,7 @@
             />
             <x-input
                 :label="__('Phone Mobile')"
-                wire:model="employee.mobile_phone"
+                wire:model="employee.phone_mobile"
                 x-bind:disabled="!isEditing"
             />
             <x-input

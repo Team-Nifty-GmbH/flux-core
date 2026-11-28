@@ -1,6 +1,7 @@
 <?php
 
 use FluxErp\Livewire\Employee\Employee;
+use FluxErp\Livewire\Forms\EmployeeForm;
 use FluxErp\Models\Employee as EmployeeModel;
 use FluxErp\Models\User;
 use Livewire\Livewire;
@@ -168,3 +169,24 @@ test('saving a stale general form keeps a link changed or removed meanwhile', fu
     'changed' => true,
     'removed' => false,
 ]);
+
+test('every field on the general tab is bound to a property of the employee form', function (): void {
+    $employee = app(EmployeeModel::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'firstname' => 'Max',
+        'lastname' => 'Mustermann',
+        'is_active' => true,
+    ]);
+
+    $html = Livewire::test(Employee::class, ['id' => $employee->getKey()])
+        ->set('tab', 'employee.general')
+        ->html();
+
+    preg_match_all('/wire:model(?:\.[a-z]+)*="employee\.([a-z_]+)/', $html, $matches);
+
+    expect($matches[1])->toContain('phone_mobile');
+
+    foreach (array_unique($matches[1]) as $property) {
+        expect(property_exists(EmployeeForm::class, $property))->toBeTrue("employee.{$property} is not a form property");
+    }
+});
