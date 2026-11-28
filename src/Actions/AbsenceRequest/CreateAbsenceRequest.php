@@ -42,7 +42,8 @@ class CreateAbsenceRequest extends FluxAction
         $absenceRequest->refresh();
 
         $authId = auth()->id();
-        $manager = $absenceRequest->employee?->employeeDepartment?->manager?->user;
+        $manager = $absenceRequest->employee?->supervisor?->user
+            ?? $absenceRequest->employee?->employeeDepartment?->manager?->user;
         if ($manager && $manager->getKey() !== $authId) {
             $manager->notify(AbsenceRequestCreatedNotification::make($absenceRequest));
         }

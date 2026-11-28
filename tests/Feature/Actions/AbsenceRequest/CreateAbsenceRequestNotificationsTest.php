@@ -182,3 +182,101 @@ test('creating does not notify the auth user even if they are the manager', func
 
     Notification::assertNotSentTo($managerUser, AbsenceRequestCreatedNotification::class);
 });
+
+test('creating notifies the supervisor instead of the department manager', function (): void {
+    $managerUser = User::factory()->create(['is_active' => true]);
+    $managerUser->tenants()->attach($this->dbTenant->getKey());
+    $manager = CreateEmployee::make([
+        'firstname' => 'Department',
+        'lastname' => 'Manager',
+        'employment_date' => '2020-01-01',
+        'tenant_id' => $this->dbTenant->getKey(),
+        'work_time_model_id' => $this->wtm->getKey(),
+        'user_id' => $managerUser->getKey(),
+    ])->validate()->execute();
+
+    $department = CreateEmployeeDepartment::make([
+        'name' => 'Supervised Dept',
+        'manager_employee_id' => $manager->getKey(),
+    ])->validate()->execute();
+
+    $supervisorUser = User::factory()->create(['is_active' => true]);
+    $supervisorUser->tenants()->attach($this->dbTenant->getKey());
+    $supervisor = CreateEmployee::make([
+        'firstname' => 'Direct',
+        'lastname' => 'Supervisor',
+        'employment_date' => '2020-01-01',
+        'tenant_id' => $this->dbTenant->getKey(),
+        'work_time_model_id' => $this->wtm->getKey(),
+        'user_id' => $supervisorUser->getKey(),
+    ])->validate()->execute();
+
+    $employee = CreateEmployee::make([
+        'firstname' => 'Team',
+        'lastname' => 'Member',
+        'employment_date' => '2020-01-01',
+        'tenant_id' => $this->dbTenant->getKey(),
+        'work_time_model_id' => $this->wtm->getKey(),
+        'employee_department_id' => $department->getKey(),
+        'supervisor_id' => $supervisor->getKey(),
+    ])->validate()->execute();
+
+    CreateAbsenceRequest::make([
+        'employee_id' => $employee->getKey(),
+        'absence_type_id' => $this->absenceType->getKey(),
+        'state' => AbsenceRequestStateEnum::Pending->value,
+        'day_part' => AbsenceRequestDayPartEnum::FullDay,
+        'start_date' => now()->addDays(7)->toDateString(),
+        'end_date' => now()->addDays(8)->toDateString(),
+    ])->checkPermission()->validate()->execute();
+
+    Notification::assertSentTo($supervisorUser, AbsenceRequestCreatedNotification::class);
+    Notification::assertNotSentTo($managerUser, AbsenceRequestCreatedNotification::class);
+});
+
+test('creating falls back to the department manager when the supervisor has no user', function (): void {
+    $managerUser = User::factory()->create(['is_active' => true]);
+    $managerUser->tenants()->attach($this->dbTenant->getKey());
+    $manager = CreateEmployee::make([
+        'firstname' => 'Department',
+        'lastname' => 'Manager',
+        'employment_date' => '2020-01-01',
+        'tenant_id' => $this->dbTenant->getKey(),
+        'work_time_model_id' => $this->wtm->getKey(),
+        'user_id' => $managerUser->getKey(),
+    ])->validate()->execute();
+
+    $department = CreateEmployeeDepartment::make([
+        'name' => 'Fallback Dept',
+        'manager_employee_id' => $manager->getKey(),
+    ])->validate()->execute();
+
+    $supervisor = CreateEmployee::make([
+        'firstname' => 'Userless',
+        'lastname' => 'Supervisor',
+        'employment_date' => '2020-01-01',
+        'tenant_id' => $this->dbTenant->getKey(),
+        'work_time_model_id' => $this->wtm->getKey(),
+    ])->validate()->execute();
+
+    $employee = CreateEmployee::make([
+        'firstname' => 'Team',
+        'lastname' => 'Member',
+        'employment_date' => '2020-01-01',
+        'tenant_id' => $this->dbTenant->getKey(),
+        'work_time_model_id' => $this->wtm->getKey(),
+        'employee_department_id' => $department->getKey(),
+        'supervisor_id' => $supervisor->getKey(),
+    ])->validate()->execute();
+
+    CreateAbsenceRequest::make([
+        'employee_id' => $employee->getKey(),
+        'absence_type_id' => $this->absenceType->getKey(),
+        'state' => AbsenceRequestStateEnum::Pending->value,
+        'day_part' => AbsenceRequestDayPartEnum::FullDay,
+        'start_date' => now()->addDays(7)->toDateString(),
+        'end_date' => now()->addDays(8)->toDateString(),
+    ])->checkPermission()->validate()->execute();
+
+    Notification::assertSentTo($managerUser, AbsenceRequestCreatedNotification::class);
+});
