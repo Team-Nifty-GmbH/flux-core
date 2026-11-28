@@ -35,7 +35,7 @@ class CreateSalaryComponentRuleset extends FluxRuleset
                 'string',
                 app(EnumRule::class, ['type' => PaymentIntervalEnum::class]),
             ],
-            'valid_from' => 'required_if:payment_interval,once|nullable|date',
+            'valid_from' => 'required_if:payment_interval,once,quarterly,annual|nullable|date',
             'valid_until' => 'nullable|date|after_or_equal:valid_from',
         ];
     }

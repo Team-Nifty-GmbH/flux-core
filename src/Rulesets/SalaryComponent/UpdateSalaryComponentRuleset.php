@@ -23,7 +23,8 @@ class UpdateSalaryComponentRuleset extends FluxRuleset
             'wage_type_id' => [
                 'nullable',
                 'integer',
-                app(ModelExists::class, ['model' => WageType::class])->where('is_active', true),
+                app(ModelExists::class, ['model' => WageType::class, 'subject' => SalaryComponent::class])
+                    ->where('is_active', true),
             ],
             'name' => 'sometimes|required|string|max:255',
             'amount' => [
@@ -37,7 +38,7 @@ class UpdateSalaryComponentRuleset extends FluxRuleset
                 'string',
                 app(EnumRule::class, ['type' => PaymentIntervalEnum::class]),
             ],
-            'valid_from' => 'required_if:payment_interval,once|nullable|date',
+            'valid_from' => 'nullable|date',
             'valid_until' => 'nullable|date|after_or_equal:valid_from',
         ];
     }
