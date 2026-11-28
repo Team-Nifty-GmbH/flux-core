@@ -1,26 +1,31 @@
 <?php
 
+use FluxErp\Actions\EmployeeChangeRequest\CreateEmployeeChangeRequest;
 use FluxErp\Enums\EmployeeChangeRequestStateEnum;
 use FluxErp\Livewire\Employee\ChangeRequests;
 use FluxErp\Models\Employee;
-use FluxErp\Models\EmployeeChangeRequest;
+use FluxErp\Models\User;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
+    $this->employeeUser = User::factory()->create(['is_active' => true]);
     $this->employee = app(Employee::class)->create([
         'tenant_id' => $this->dbTenant->getKey(),
+        'user_id' => $this->employeeUser->getKey(),
         'firstname' => 'Max',
         'lastname' => 'Mustermann',
         'street' => 'Altweg 1',
+        'iban' => 'DE89370400440532013000',
         'is_active' => true,
     ]);
 
-    $this->changeRequest = app(EmployeeChangeRequest::class)->create([
+    $this->changeRequest = CreateEmployeeChangeRequest::make([
         'employee_id' => $this->employee->getKey(),
         'data' => ['street' => 'Neuweg 2'],
-        'previous_data' => ['street' => 'Altweg 1'],
-        'state' => EmployeeChangeRequestStateEnum::Pending,
-    ]);
+    ])
+        ->actingAs($this->employeeUser)
+        ->validate()
+        ->execute();
 });
 
 test('renders successfully', function (): void {
@@ -28,13 +33,31 @@ test('renders successfully', function (): void {
         ->assertOk();
 });
 
-test('show lists the current and the proposed value of every field', function (): void {
+test('show lists the value at filing time and the proposed value of every field', function (): void {
+    $this->employee->update(['street' => 'Personalweg 5']);
+
     Livewire::test(ChangeRequests::class, ['employeeId' => $this->employee->getKey()])
         ->call('show', $this->changeRequest->getKey())
         ->assertOk()
         ->assertSet('changeRequest.state', 'pending')
         ->assertSet('changeRequest.changes', [
             ['label' => 'Street', 'current' => 'Altweg 1', 'proposed' => 'Neuweg 2'],
+        ]);
+});
+
+test('show displays an encrypted current value in plain text', function (): void {
+    $changeRequest = CreateEmployeeChangeRequest::make([
+        'employee_id' => $this->employee->getKey(),
+        'data' => ['iban' => 'DE02120300000000202051'],
+    ])
+        ->actingAs($this->employeeUser)
+        ->validate()
+        ->execute();
+
+    Livewire::test(ChangeRequests::class, ['employeeId' => $this->employee->getKey()])
+        ->call('show', $changeRequest->getKey())
+        ->assertSet('changeRequest.changes', [
+            ['label' => 'Iban', 'current' => 'DE89370400440532013000', 'proposed' => 'DE02120300000000202051'],
         ]);
 });
 
@@ -51,12 +74,14 @@ test('a request of another employee cannot be opened', function (): void {
         ->assertNotFound();
 });
 
-test('approving applies the proposed value to the employee', function (): void {
+test('approving applies the proposed value and clears the request from the component', function (): void {
     Livewire::test(ChangeRequests::class, ['employeeId' => $this->employee->getKey()])
         ->call('show', $this->changeRequest->getKey())
         ->call('approve')
         ->assertOk()
-        ->assertReturned(true);
+        ->assertReturned(true)
+        ->assertSet('changeRequest', [])
+        ->assertSet('comment', null);
 
     expect($this->employee->refresh()->street)->toBe('Neuweg 2')
         ->and($this->changeRequest->refresh()->state)->toBe(EmployeeChangeRequestStateEnum::Approved)
@@ -69,11 +94,20 @@ test('rejecting stores the comment and leaves the employee unchanged', function 
         ->set('comment', 'Bitte Meldebescheinigung nachreichen')
         ->call('reject')
         ->assertOk()
-        ->assertReturned(true);
+        ->assertReturned(true)
+        ->assertSet('changeRequest', []);
 
     expect($this->employee->refresh()->street)->toBe('Altweg 1')
         ->and($this->changeRequest->refresh()->state)->toBe(EmployeeChangeRequestStateEnum::Rejected)
         ->and($this->changeRequest->comment)->toBe('Bitte Meldebescheinigung nachreichen');
+});
+
+test('closing the modal clears the request from the component', function (): void {
+    Livewire::test(ChangeRequests::class, ['employeeId' => $this->employee->getKey()])
+        ->call('show', $this->changeRequest->getKey())
+        ->call('resetChangeRequest')
+        ->assertSet('changeRequest', [])
+        ->assertSet('comment', null);
 });
 
 test('a decided request cannot be decided again', function (): void {
@@ -86,4 +120,14 @@ test('a decided request cannot be decided again', function (): void {
         ->assertReturned(false);
 
     expect($this->employee->refresh()->street)->toBe('Altweg 1');
+});
+
+test('the raw request data is not offered as column', function (): void {
+    $cols = Livewire::test(ChangeRequests::class, ['employeeId' => $this->employee->getKey()])
+        ->instance()
+        ->getAvailableCols();
+
+    expect($cols)->toContain('state')
+        ->not->toContain('data')
+        ->not->toContain('previous_data');
 });

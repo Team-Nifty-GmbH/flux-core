@@ -34,11 +34,11 @@ class ChangeRequests extends EmployeeChangeRequestList
     #[Renderless]
     public function edit(): void
     {
-        $employee = $this->ownEmployee();
-
-        $this->proposal = collect($this->changeableAttributes())
-            ->mapWithKeys(fn (string $attribute): array => [$attribute => $employee->getRawOriginal($attribute)])
-            ->all();
+        $this->proposal = resolve_static(
+            EmployeeChangeRequest::class,
+            'currentValues',
+            ['employee' => $this->ownEmployee(), 'attributes' => $this->changeableAttributes()]
+        );
 
         $this->modalOpen('employee-change-request-modal');
     }
@@ -47,12 +47,21 @@ class ChangeRequests extends EmployeeChangeRequestList
     public function save(): bool
     {
         $employee = $this->ownEmployee();
+        $current = resolve_static(
+            EmployeeChangeRequest::class,
+            'currentValues',
+            ['employee' => $employee, 'attributes' => $this->changeableAttributes()]
+        );
 
         $changes = collect($this->changeableAttributes())
             ->mapWithKeys(fn (string $attribute): array => [
-                $attribute => $this->normalize(data_get($this->proposal, $attribute)),
+                $attribute => resolve_static(
+                    EmployeeChangeRequest::class,
+                    'normalizeValue',
+                    ['attribute' => $attribute, 'value' => data_get($this->proposal, $attribute)]
+                ),
             ])
-            ->filter(fn (?string $value, string $attribute): bool => $value !== $this->normalize($employee->getRawOriginal($attribute)))
+            ->filter(fn (?string $value, string $attribute): bool => $value !== $current[$attribute])
             ->all();
 
         if (! $changes) {
@@ -94,13 +103,6 @@ class ChangeRequests extends EmployeeChangeRequestList
     protected function getBuilder(Builder $builder): Builder
     {
         return $builder->where('employee_id', auth()->user()?->employee?->getKey());
-    }
-
-    protected function normalize(mixed $value): ?string
-    {
-        $value = is_null($value) ? null : trim((string) $value);
-
-        return $value === '' ? null : $value;
     }
 
     protected function ownEmployee(): Employee

@@ -6,7 +6,6 @@ use FluxErp\Actions\EmployeeChangeRequest\ApproveEmployeeChangeRequest;
 use FluxErp\Actions\EmployeeChangeRequest\RejectEmployeeChangeRequest;
 use FluxErp\Livewire\DataTables\EmployeeChangeRequestList;
 use FluxErp\Models\Country;
-use FluxErp\Models\Employee;
 use FluxErp\Models\EmployeeChangeRequest;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
@@ -55,14 +54,17 @@ class ChangeRequests extends EmployeeChangeRequestList
     }
 
     #[Renderless]
+    public function resetChangeRequest(): void
+    {
+        $this->reset('changeRequest', 'comment');
+    }
+
+    #[Renderless]
     public function show(int $id): void
     {
         $changeRequest = resolve_static(EmployeeChangeRequest::class, 'query')
             ->whereKey($id)
             ->where('employee_id', $this->employeeId)
-            ->firstOrFail();
-        $employee = resolve_static(Employee::class, 'query')
-            ->whereKey($this->employeeId)
             ->firstOrFail();
 
         $this->changeRequest = [
@@ -71,7 +73,7 @@ class ChangeRequests extends EmployeeChangeRequestList
             'changes' => collect($changeRequest->data)
                 ->map(fn (mixed $value, string $attribute): array => [
                     'label' => $this->attributeLabel($attribute),
-                    'current' => $this->displayValue($attribute, $employee->getRawOriginal($attribute)),
+                    'current' => $this->displayValue($attribute, data_get($changeRequest->previous_data, $attribute)),
                     'proposed' => $this->displayValue($attribute, $value),
                 ])
                 ->values()
@@ -99,6 +101,7 @@ class ChangeRequests extends EmployeeChangeRequestList
         }
 
         $this->modalClose('employee-change-request-decision-modal');
+        $this->resetChangeRequest();
         $this->loadData();
 
         return true;

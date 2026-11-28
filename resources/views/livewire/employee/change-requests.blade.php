@@ -3,6 +3,7 @@
         id="employee-change-request-decision-modal"
         :title="__('Change Request')"
         size="3xl"
+        x-on:close="$wire.resetChangeRequest()"
     >
         <div class="space-y-6">
             <div

@@ -18,6 +18,7 @@ beforeEach(function (): void {
         'street' => 'Altweg 1',
         'city' => 'Altstadt',
         'iban' => 'DE89370400440532013000',
+        'social_security_number' => '12150590M123',
         'is_active' => true,
     ]);
 
@@ -41,6 +42,7 @@ test('the form is prefilled with the current values of the own employee', functi
         ->assertOk()
         ->assertSet('proposal.street', 'Altweg 1')
         ->assertSet('proposal.iban', 'DE89370400440532013000')
+        ->assertSet('proposal.social_security_number', '12150590M123')
         ->assertSet('proposal.firstname', 'Max');
 });
 
@@ -69,6 +71,17 @@ test('nothing is sent when no value differs', function (): void {
         ->call('edit')
         ->call('save')
         ->assertOk()
+        ->assertReturned(false)
+        ->assertToastNotification(type: 'warning');
+
+    expect(app(EmployeeChangeRequest::class)->query()->count())->toBe(0);
+});
+
+test('an unchanged iban typed with spaces and lower case is not a change', function (): void {
+    Livewire::test(ChangeRequests::class)
+        ->call('edit')
+        ->set('proposal.iban', 'de89 3704 0044 0532 0130 00')
+        ->call('save')
         ->assertReturned(false)
         ->assertToastNotification(type: 'warning');
 
