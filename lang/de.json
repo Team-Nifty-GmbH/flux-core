@@ -25,6 +25,7 @@
     ":days sick days total": ":days Krankheitstage gesamt",
     ":done of :total done": ":done von :total erledigt",
     ":employee filed a new absence request": ":employee hat einen Abwesenheitsantrag eingereicht",
+    ":employee has no work time model on :date, the absences can not be calculated.": ":employee hat am :date kein Arbeitszeitmodell, die Fehlzeiten lassen sich nicht berechnen.",
     ":failed failed": ":failed fehlgeschlagen",
     ":fields fields overridden, :prices prices differing": ":fields Felder überschrieben, :prices Preise abweichend",
     ":from to :to": ":from bis :to",

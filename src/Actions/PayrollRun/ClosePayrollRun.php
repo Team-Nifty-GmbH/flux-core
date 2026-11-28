@@ -56,6 +56,21 @@ class ClosePayrollRun extends FluxAction
                 $days = 0;
                 $hours = 0;
                 for ($date = $dateFrom->copy(); $date->lte($dateTo); $date->addDay()) {
+                    if (! $absenceRequest->employee->getWorkTimeModel($date->copy())) {
+                        throw ValidationException::withMessages([
+                            'id' => [
+                                __(
+                                    ':employee has no work time model on :date, the absences can not be calculated.',
+                                    [
+                                        'employee' => $absenceRequest->employee->name,
+                                        'date' => $date->toDateString(),
+                                    ]
+                                ),
+                            ],
+                        ])
+                            ->errorBag('closePayrollRun');
+                    }
+
                     $days = bcadd($days, $absenceRequest->calculateWorkDaysAffected($date->copy(), false));
                     $hours = bcadd($hours, $absenceRequest->calculateWorkHoursAffected($date->copy(), false));
                 }

@@ -536,3 +536,15 @@ test('an absence approved after closing is not part of the frozen run', function
     expect($run->absences()->count())->toBe(0)
         ->and($run->lines()->count())->toBe(1);
 });
+
+test('closing is refused while an absent employee has no work time model', function (): void {
+    $employee = payrollEmployee(['firstname' => 'Max', 'lastname' => 'Modellos']);
+    absenceRequest($employee, absenceType(), '2026-03-02', '2026-03-03', AbsenceRequestStateEnum::Approved);
+    $run = createPayrollRun();
+
+    expect(fn () => closePayrollRun($run))
+        ->toThrow(ValidationException::class, 'Max Modellos');
+
+    expect($run->refresh()->state)->toBe(PayrollRunStateEnum::Open)
+        ->and($run->absences()->count())->toBe(0);
+});
