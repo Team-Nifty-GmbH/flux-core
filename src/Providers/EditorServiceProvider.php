@@ -3,6 +3,7 @@
 namespace FluxErp\Providers;
 
 use FluxErp\Facades\Editor;
+use FluxErp\Models\Employee;
 use FluxErp\Models\Order;
 use FluxErp\Models\PaymentReminder;
 use FluxErp\Models\PaymentType;
@@ -164,6 +165,31 @@ class EditorServiceProvider extends ServiceProvider
                 'Tenant Creditor Identifier' => '$sepaMandate->tenant->creditor_identifier',
             ],
             SepaMandate::class
+        );
+
+        Editor::mergeVariables(
+            [
+                'Salutation' => '$employee->salutation',
+                'Firstname' => '$employee->firstname',
+                'Lastname' => '$employee->lastname',
+                'Name' => '$employee->name',
+                'Street' => '$employee->street',
+                'Zip' => '$employee->zip',
+                'City' => '$employee->city',
+                'Date Of Birth' => '$employee->date_of_birth?->isoFormat(\'L\')',
+                'Employee Number' => '$employee->employee_number',
+                'Job Title' => '$employee->job_title',
+                'Employment Date' => '$employee->employment_date?->isoFormat(\'L\')',
+                'Termination Date' => '$employee->termination_date?->isoFormat(\'L\')',
+                'Probation Period Until' => '$employee->probation_period_until?->isoFormat(\'L\')',
+                'Fixed Term Contract Until' => '$employee->fixed_term_contract_until?->isoFormat(\'L\')',
+                'Base Salary' => '$employee->base_salary',
+                'Hourly Rate' => '$employee->hourly_rate',
+                'Department' => '$employee->employeeDepartment?->name',
+                'Supervisor Name' => '$employee->supervisor?->name',
+                'Tenant Name' => '$employee->tenant?->name',
+            ],
+            Employee::class
         );
 
         Editor::mergeVariables(
