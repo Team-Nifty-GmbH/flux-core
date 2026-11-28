@@ -7,6 +7,7 @@ use FluxErp\Actions\FluxAction;
 use FluxErp\Enums\AbsenceRequestDayPartEnum;
 use FluxErp\Enums\AbsenceRequestStateEnum;
 use FluxErp\Models\AbsenceRequest;
+use FluxErp\Models\User;
 use FluxErp\Notifications\AbsenceRequest\AbsenceRequestCreatedNotification;
 use FluxErp\Notifications\AbsenceRequest\AbsenceRequestSubstituteAssignedNotification;
 use FluxErp\Rulesets\AbsenceRequest\CreateAbsenceRequestRuleset;
@@ -42,15 +43,16 @@ class CreateAbsenceRequest extends FluxAction
         $absenceRequest->refresh();
 
         $authId = auth()->id();
-        $manager = $absenceRequest->employee?->supervisor?->user
-            ?? $absenceRequest->employee?->employeeDepartment?->manager?->user;
-        if ($manager && $manager->getKey() !== $authId) {
-            $manager->notify(AbsenceRequestCreatedNotification::make($absenceRequest));
-        }
+        collect([
+            $absenceRequest->employee?->supervisor?->user,
+            $absenceRequest->employee?->employeeDepartment?->manager?->user,
+        ])
+            ->first(fn (?User $user): bool => $user?->is_active && $user->getKey() !== $authId)
+            ?->notify(AbsenceRequestCreatedNotification::make($absenceRequest));
 
         $substituteUsers = $absenceRequest->substitutes
             ->pluck('user')
-            ->filter(fn ($user) => $user && $user->getKey() !== $authId);
+            ->filter(fn ($user) => $user?->is_active && $user->getKey() !== $authId);
 
         if ($substituteUsers->isNotEmpty()) {
             Notification::send(
