@@ -11,6 +11,8 @@ use Illuminate\Support\Str;
 
 class DocumentTemplateView extends PrintableView
 {
+    protected bool $embedSignature = false;
+
     protected ?DocumentTemplate $template = null;
 
     public function __construct(public Model $model) {}
@@ -36,6 +38,13 @@ class DocumentTemplateView extends PrintableView
         ]);
     }
 
+    public function embedSignature(bool $embedSignature = true): static
+    {
+        $this->embedSignature = $embedSignature;
+
+        return $this;
+    }
+
     public function getFileName(): string
     {
         return Str::of($this->getSubject())->slug()->toString();
@@ -59,6 +68,11 @@ class DocumentTemplateView extends PrintableView
             ->whereKey(Str::after($this->getPrintViewName() ?? '', 'document-template-'))
             ->where('model_type', $this->model->getMorphClass())
             ->firstOrFail();
+    }
+
+    protected function embedsSignature(): bool
+    {
+        return $this->embedSignature;
     }
 
     protected function getCollectionName(): string

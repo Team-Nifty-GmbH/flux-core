@@ -16,6 +16,7 @@ use FluxErp\Listeners\Order\OrderStockSubscriber;
 use FluxErp\Listeners\Product\DispatchVariantInheritanceMigration;
 use FluxErp\Listeners\RegisterMobilePushToken;
 use FluxErp\Listeners\SnapshotEventSubscriber;
+use FluxErp\Listeners\StoreSignedDocumentSubscriber;
 use FluxErp\Listeners\Ticket\CommentCreatedListener;
 use FluxErp\Models\Comment;
 use FluxErp\Models\Schedule;
@@ -74,6 +75,7 @@ class EventServiceProvider extends ServiceProvider
         OrderStockSubscriber::class,
         OrderInvoiceAddedSubscriber::class,
         OfferSignedSubscriber::class,
+        StoreSignedDocumentSubscriber::class,
         MessageSendingEventSubscriber::class,
         CreateMailExecutedSubscriber::class,
         CommentCreatedNotification::class,

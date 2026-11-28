@@ -257,6 +257,11 @@ abstract class PrintableView extends Component implements Responsable
         ]);
     }
 
+    protected function embedsSignature(): bool
+    {
+        return true;
+    }
+
     protected function embedMedia(?Media $media): ?string
     {
         if (! $media || ! file_exists($media->getPath())) {
@@ -317,7 +322,7 @@ abstract class PrintableView extends Component implements Responsable
         }
 
         $signaturePath = null;
-        if (is_a(static::class, SignablePrintView::class, true)) {
+        if (is_a(static::class, SignablePrintView::class, true) && $this->embedsSignature()) {
             $signaturePath = $model->media()
                 ->where('collection_name', 'signature')
                 ->where('name', 'signature-' . $this->getPrintViewName())

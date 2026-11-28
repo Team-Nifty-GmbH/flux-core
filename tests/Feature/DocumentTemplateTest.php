@@ -16,9 +16,9 @@ use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
 use FluxErp\Notifications\Order\DocumentSignedNotification;
+use FluxErp\View\Printing\DocumentTemplate\SignableDocumentTemplateView;
 use FluxErp\View\Printing\PrintableView;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -103,12 +103,14 @@ test('only signable templates are offered for a signature link', function (): vo
     expect($unsignedViews)->not->toContain('document-template-' . $plain->getKey());
 });
 
-test('signing a template stores the signature and prints it into the document', function (): void {
+test('signing a template files the signed pdf and later prints stay unsigned', function (): void {
     Storage::fake('local');
-    Event::fake([DocumentSignedEvent::class]);
-    $template = documentTemplate(['is_signable' => true, 'html_body' => '<p>Arbeitsvertrag</p>']);
-    $other = documentTemplate(['is_signable' => true, 'html_body' => '<p>Verschwiegenheitserklärung</p>']);
-    $printView = 'document-template-' . $template->getKey();
+    $template = documentTemplate([
+        'name' => 'Arbeitsvertrag',
+        'is_signable' => true,
+        'html_body' => '<p>Arbeitsvertrag</p>',
+    ]);
+    $printView = $template->printViewName();
 
     Livewire::test(SignaturePublicLink::class, [
         'uuid' => $this->employee->uuid,
@@ -128,12 +130,26 @@ test('signing a template stores the signature and prints it into the document', 
         'collection_name' => 'signature',
         'name' => 'signature-' . $printView,
     ]);
-    Event::assertDispatched(
-        DocumentSignedEvent::class,
-        fn (DocumentSignedEvent $event) => $event->signature->name === 'signature-' . $printView
-    );
-    expect(printTemplate($this->employee, $template))->toContain('data:image/png;base64');
-    expect(printTemplate($this->employee, $other))->not->toContain('data:image/png;base64');
+    $signedPdf = $this->employee->media()->where('collection_name', 'documents')->sole();
+    expect($signedPdf->mime_type)->toBe('application/pdf')
+        ->and($signedPdf->name)->toContain('arbeitsvertrag');
+    expect(printTemplate($this->employee, $template))->not->toContain('data:image/png;base64');
+});
+
+test('a signed template embeds its signature when filed', function (): void {
+    Storage::fake('local');
+    $template = documentTemplate(['is_signable' => true]);
+    $this->employee->addMedia(UploadedFile::fake()->image('signature.png'))
+        ->usingName('signature-' . $template->printViewName())
+        ->toMediaCollection('signature', 'local');
+
+    $html = SignableDocumentTemplateView::make($this->employee)
+        ->setPrintViewName($template->printViewName())
+        ->embedSignature()
+        ->renderAndHydrate()
+        ->toHtml();
+
+    expect($html)->toContain('data:image/png;base64');
 });
 
 test('a template needs a printable model type', function (): void {
