@@ -4,6 +4,7 @@ namespace FluxErp\Rulesets\SalaryComponent;
 
 use FluxErp\Enums\PaymentIntervalEnum;
 use FluxErp\Models\SalaryComponent;
+use FluxErp\Models\WageType;
 use FluxErp\Rules\EnumRule;
 use FluxErp\Rules\ModelExists;
 use FluxErp\Rules\Numeric;
@@ -19,6 +20,11 @@ class UpdateSalaryComponentRuleset extends FluxRuleset
                 'integer',
                 app(ModelExists::class, ['model' => SalaryComponent::class]),
             ],
+            'wage_type_id' => [
+                'nullable',
+                'integer',
+                app(ModelExists::class, ['model' => WageType::class])->where('is_active', true),
+            ],
             'name' => 'sometimes|required|string|max:255',
             'amount' => [
                 'sometimes',
@@ -31,7 +37,7 @@ class UpdateSalaryComponentRuleset extends FluxRuleset
                 'string',
                 app(EnumRule::class, ['type' => PaymentIntervalEnum::class]),
             ],
-            'valid_from' => 'nullable|date',
+            'valid_from' => 'required_if:payment_interval,once|nullable|date',
             'valid_until' => 'nullable|date|after_or_equal:valid_from',
         ];
     }
