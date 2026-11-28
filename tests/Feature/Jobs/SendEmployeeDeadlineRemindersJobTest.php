@@ -35,6 +35,7 @@ test('the supervisor is reminded 30 days before each deadline', function (string
         EmployeeDeadlineNotification::class,
         fn (EmployeeDeadlineNotification $notification): bool => $notification->employee->is($employee)
             && $notification->field === $field
+            && $notification->employee->getRelations() === []
     );
 })
     ->with(['probation_period_until', 'fixed_term_contract_until', 'work_permit_until', 'residence_permit_until']);
@@ -59,6 +60,63 @@ test('no reminder on other days or for employees who already left', function ():
     (new SendEmployeeDeadlineRemindersJob())->handle();
 
     Notification::assertNothingSent();
+});
+
+test('a deadline within the next 30 days is reminded once', function (int $days): void {
+    app(Employee::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'firstname' => 'Max',
+        'lastname' => 'Mustermann',
+        'supervisor_id' => $this->supervisor->getKey(),
+        'probation_period_until' => now()->addDays($days)->toDateString(),
+    ]);
+
+    (new SendEmployeeDeadlineRemindersJob())->handle();
+    (new SendEmployeeDeadlineRemindersJob())->handle();
+
+    Notification::assertSentToTimes($this->supervisorUser, EmployeeDeadlineNotification::class, 1);
+})
+    ->with(['on the day' => 30, 'missed day' => 29, 'entered late' => 10, 'today' => 0]);
+
+test('no reminder for an employee leaving before the deadline or an inactive one', function (): void {
+    app(Employee::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'firstname' => 'Leaving',
+        'lastname' => 'Early',
+        'supervisor_id' => $this->supervisor->getKey(),
+        'termination_date' => now()->addDays(20)->toDateString(),
+        'probation_period_until' => now()->addDays(30)->toDateString(),
+    ]);
+    app(Employee::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'firstname' => 'Not',
+        'lastname' => 'Active',
+        'supervisor_id' => $this->supervisor->getKey(),
+        'is_active' => false,
+        'work_permit_until' => now()->addDays(30)->toDateString(),
+    ]);
+
+    (new SendEmployeeDeadlineRemindersJob())->handle();
+
+    Notification::assertNothingSent();
+});
+
+test('a changed deadline is reminded again', function (): void {
+    $employee = app(Employee::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'firstname' => 'Max',
+        'lastname' => 'Mustermann',
+        'supervisor_id' => $this->supervisor->getKey(),
+        'fixed_term_contract_until' => now()->addDays(30)->toDateString(),
+    ]);
+
+    (new SendEmployeeDeadlineRemindersJob())->handle();
+
+    $employee->update(['fixed_term_contract_until' => now()->addDays(25)->toDateString()]);
+
+    (new SendEmployeeDeadlineRemindersJob())->handle();
+
+    Notification::assertSentToTimes($this->supervisorUser, EmployeeDeadlineNotification::class, 2);
 });
 
 test('without a supervisor the department manager is reminded', function (): void {

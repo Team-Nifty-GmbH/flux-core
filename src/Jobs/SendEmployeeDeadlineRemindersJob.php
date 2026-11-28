@@ -13,6 +13,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Facades\DB;
 
 class SendEmployeeDeadlineRemindersJob implements Repeatable, ShouldQueue
 {
@@ -59,20 +60,37 @@ class SendEmployeeDeadlineRemindersJob implements Repeatable, ShouldQueue
 
     public function handle(): void
     {
-        $date = now()->addDays(static::DAYS_BEFORE)->toDateString();
         $today = now()->toDateString();
+        $until = now()->addDays(static::DAYS_BEFORE)->toDateString();
 
         foreach (static::FIELDS as $field) {
             resolve_static(Employee::class, 'query')
-                ->whereDate($field, $date)
+                ->where('is_active', true)
+                ->where($field, '>=', $today)
+                ->where($field, '<=', $until)
                 ->where(fn (Builder $query) => $query->whereNull('termination_date')
-                    ->orWhere('termination_date', '>=', $today)
+                    ->orWhereColumn('termination_date', '>=', $field)
                 )
                 ->with(['supervisor.user', 'employeeDepartment.manager.user'])
                 ->each(function (Employee $employee) use ($field): void {
-                    collect([$employee->supervisor?->user, $employee->employeeDepartment?->manager?->user])
-                        ->first(fn (?User $user): bool => (bool) $user?->is_active)
-                        ?->notify(EmployeeDeadlineNotification::make($employee, $field));
+                    $recipient = collect([$employee->supervisor?->user, $employee->employeeDepartment?->manager?->user])
+                        ->first(fn (?User $user): bool => (bool) $user?->is_active);
+
+                    if (! $recipient) {
+                        return;
+                    }
+
+                    $isNew = DB::table('employee_deadline_reminders')->insertOrIgnore([
+                        'employee_id' => $employee->getKey(),
+                        'field' => $field,
+                        'deadline' => $employee->{$field}->toDateString(),
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+
+                    if ($isNew) {
+                        $recipient->notify(EmployeeDeadlineNotification::make($employee->withoutRelations(), $field));
+                    }
                 });
         }
     }
