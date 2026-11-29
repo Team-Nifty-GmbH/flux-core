@@ -37,7 +37,7 @@
         "laravel-echo": "^2.6.3",
         "laravel-vite-plugin": "^3.2.1",
         "leaflet": "^1.9.4",
-        "leaflet.markercluster": "^1.5.3",
+        "leaflet.markercluster": "^2.0.0",
         "playwright": "^1.65.1",
         "prettier": "^3.10.1",
         "prettier-plugin-blade": "^3.3.3",
