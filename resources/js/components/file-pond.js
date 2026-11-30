@@ -1,9 +1,10 @@
-import FilePondPluginImagePreview from 'filepond-plugin-image-preview';
-import { create, registerPlugin, setOptions } from 'filepond';
-
-// Static imports for common locales - these are bundled
-import localeDE from 'filepond/locale/de-de.js';
-import localeEN from 'filepond/locale/en-en.js';
+import { createStoreExtension, defineFilePond } from 'filepond';
+import { locale as localeDE } from 'filepond/locales/de-de.js';
+import { locale as localeEN } from 'filepond/locales/en-gb.js';
+import {
+    appendEntryImageView,
+    createFilePondEntryList,
+} from 'filepond/templates';
 
 // Bundled locales - no additional requests needed
 const bundledLocales = {
@@ -14,6 +15,27 @@ const bundledLocales = {
 function loadLocale(lang) {
     return bundledLocales[lang] || bundledLocales['en'];
 }
+
+defineFilePond({
+    EntryListView: {
+        template: appendEntryImageView(createFilePondEntryList(), {
+            enableEdit: false,
+            enableReset: false,
+        }),
+    },
+});
+
+const UploadStore = createStoreExtension({
+    name: 'UploadStore',
+    props: {
+        upload: null,
+        shouldStore: () => true,
+    },
+    factory: ({ props }) => ({
+        storeEntry: (entry, { onprogress, signal }) =>
+            props.upload(entry, onprogress, signal),
+    }),
+});
 
 // Livewire's upload error callback carries no status, the resource timing does.
 // An observer instead of getEntriesByType, the timing buffer fills up and then drops entries.
@@ -54,9 +76,10 @@ async function readJsonSafe(response) {
     }
 }
 
-async function chunkedUpload(file, progress) {
+async function chunkedUpload(file, progress, signal) {
     const initResponse = await fetch('/file-pond/chunk', {
         method: 'POST',
+        signal,
         headers: {
             Accept: 'application/json',
             'X-CSRF-TOKEN': csrfToken(),
@@ -102,8 +125,13 @@ async function chunkedUpload(file, progress) {
                 ),
             },
             body: chunk,
-            signal: AbortSignal.timeout(CHUNK_TIMEOUT),
+            signal: AbortSignal.any([
+                signal,
+                AbortSignal.timeout(CHUNK_TIMEOUT),
+            ]),
         }).catch(() => null);
+
+        signal.throwIfAborted();
 
         const status = patchResponse?.status ?? 0;
         const patchBody = patchResponse
@@ -156,14 +184,18 @@ export default function (
     inputTranslation,
     { chunked = true } = {},
 ) {
+    let pond = null;
+    const locale = {
+        ...loadLocale(lang),
+        storeError: '{{error.message}}',
+    };
+
     return {
         tempFilesId: [],
         isLoadingFiles: [],
-        uploadLabel: null,
         selectedCollection: null,
         readOnly: false,
         fileCount: null,
-        pond: null,
         multipleFileUpload: true,
         chunkedEnabled: chunked && isAuthenticated(),
         async setCollection(collectionName, id = null) {
@@ -181,178 +213,175 @@ export default function (
                 this.readOnly = false;
             }
 
-            this.pond.setOptions({
-                allowMultiple: this.multipleFileUpload,
-                labelFileProcessingComplete: inputTranslation.readyForUpload,
-                labelFileProcessing: inputTranslation.pending,
-                labelIdle: this.readOnly
+            pond.multiple = this.multipleFileUpload;
+            pond.disabled = this.readOnly;
+            pond.locale = {
+                ...locale,
+                ...(inputTranslation.readyForUpload && {
+                    storeStorageComplete: inputTranslation.readyForUpload,
+                }),
+                descriptionBrowseDrop: this.readOnly
                     ? inputTranslation.uploadDisabled
-                    : this.uploadLabel,
-                disabled: this.readOnly,
-            });
+                    : locale.descriptionBrowseDrop,
+            };
             this.selectedCollection = collectionName;
         },
         loadFilePond(fileCountGetter) {
-            // Load the bundled locale (de or en, fallback to en)
-            const moduleLanguage = loadLocale(lang);
             // return file-count for the selected folder
             this.fileCount = fileCountGetter.bind(this);
-            registerPlugin(FilePondPluginImagePreview);
 
-            const inputElement = $ref.querySelector('#filepond-drop');
+            pond = $ref.querySelector('file-pond');
 
-            if (!inputElement) {
+            if (!pond) {
                 return;
             }
 
-            this.pond = create(inputElement, {
-                credits: false,
-                onaddfilestart: (file) => {
-                    this.isLoadingFiles.push(file.id);
-                },
-                // a retry processes the failed file again without adding it
-                onprocessfilestart: (file) => {
-                    if (!this.isLoadingFiles.includes(file.id)) {
-                        this.isLoadingFiles.push(file.id);
-                    }
-                },
-                onremovefile: (error, file) => {
-                    if (error) return;
-
-                    const ids = this.pond.getFiles().map((f) => f.serverId);
-
-                    if (ids.length === 0) {
-                        this.tempFilesId = [];
-                    } else {
-                        this.tempFilesId = this.tempFilesId.filter((item) => {
-                            return ids.includes(item);
-                        });
-                    }
-                },
-                // a failed file stays in the list with its reason and FilePond's retry button
-                onprocessfile: (error, file) => {
-                    this.isLoadingFiles = this.isLoadingFiles.filter((item) => {
-                        return item !== file.id;
-                    });
-
-                    // if single file upload and error is null, show the confirm dialog - to replace file
-                    if (!this.multipleFileUpload && error === null) {
-                        //  check if a single file folder is not empty
-                        if (
-                            this.fileCount !== null &&
-                            this.fileCount() !== undefined &&
-                            this.fileCount() > 0
-                        ) {
-                            $tsui
-                                .interaction('dialog')
-                                .wireable($wire.id)
-                                .question(
-                                    modalTranslations.title,
-                                    modalTranslations.description,
-                                )
-                                .confirm(modalTranslations.labelAccept)
-                                .cancel(modalTranslations.labelReject, () => {
-                                    this.pond.removeFile(file.id);
-                                })
-                                .send();
-                        }
-                    }
-                },
-                server: {
-                    process: async (
-                        fieldName,
-                        file,
-                        metadata,
-                        load,
-                        error,
-                        progress,
-                        abort,
-                        transfer,
-                        options,
-                    ) => {
-                        if (
-                            this.chunkedEnabled &&
-                            file.size > CHUNK_THRESHOLD
-                        ) {
-                            try {
-                                const signedPath = await chunkedUpload(
-                                    file,
-                                    progress,
-                                );
-
-                                const tempFileId =
-                                    await $wire.acceptChunkedUpload(
-                                        signedPath,
-                                        this.selectedCollection,
-                                    );
-
-                                if (tempFileId) {
-                                    this.tempFilesId.push(tempFileId);
-                                    load(tempFileId);
-                                } else {
-                                    error('Chunked upload rejected');
-                                }
-                            } catch (e) {
-                                error(
-                                    e?.status === 429
-                                        ? (inputTranslation.tooManyFiles ?? '')
-                                        : e?.message || 'Chunked upload failed',
-                                );
-                            }
-
-                            return;
-                        }
-
-                        const onSuccess = async (tempFileId) => {
-                            if (
-                                await $wire.validateOnDemand(
-                                    tempFileId,
-                                    this.selectedCollection,
-                                )
-                            ) {
-                                this.tempFilesId.push(tempFileId);
-                                load(tempFileId);
-                            } else {
-                                // the validation message is already shown as a notification
-                                error('');
-                            }
-                        };
-
-                        const onError = () => {
-                            error(
-                                lastLivewireUploadStatus === 429
-                                    ? (inputTranslation.tooManyFiles ?? '')
-                                    : '',
-                            );
-                        };
-
-                        await $wire.upload(
-                            'files',
-                            file,
-                            onSuccess,
-                            onError,
-                            progress,
-                        );
+            pond.noAttribution = true;
+            pond.locale = locale;
+            pond.extensions = [
+                [
+                    UploadStore,
+                    {
+                        upload: (entry, onprogress, signal) =>
+                            this.upload(entry, onprogress, signal),
                     },
-                    revert: null,
-                    remove: null,
-                },
-                allowMultiple: this.multipleFileUpload,
-            });
+                ],
+            ];
+            pond.multiple = this.multipleFileUpload;
 
-            // set language, an error without a reason keeps the generic label
-            setOptions({
-                ...moduleLanguage,
-                labelFileProcessingError: (error) =>
-                    error?.body || moduleLanguage.labelFileProcessingError,
+            pond.on('removeEntry', ({ entry }) => {
+                this.isLoadingFiles = this.isLoadingFiles.filter(
+                    (id) => id !== entry.id,
+                );
+                this.tempFilesId = this.tempFilesId.filter(
+                    (id) => id !== entry.state?.value,
+                );
             });
+        },
+        async upload(entry, onprogress, signal) {
+            const genericError = loadLocale(lang).storeError;
 
-            // set initial label - on label change - translation will be discarded
-            // need to persist default label
-            this.uploadLabel = moduleLanguage.labelIdle;
+            if (!this.isLoadingFiles.includes(entry.id)) {
+                this.isLoadingFiles.push(entry.id);
+            }
+
+            try {
+                const tempFileId = await this.uploadFile(
+                    entry.file,
+                    onprogress,
+                    signal,
+                    genericError,
+                );
+
+                this.tempFilesId.push(tempFileId);
+                this.confirmReplace(entry);
+
+                return tempFileId;
+            } finally {
+                this.isLoadingFiles = this.isLoadingFiles.filter(
+                    (id) => id !== entry.id,
+                );
+            }
+        },
+        async uploadFile(file, onprogress, signal, genericError) {
+            if (this.chunkedEnabled && file.size > CHUNK_THRESHOLD) {
+                let signedPath;
+                try {
+                    signedPath = await chunkedUpload(
+                        file,
+                        (lengthComputable, loaded, total) =>
+                            onprogress({ lengthComputable, loaded, total }),
+                        signal,
+                    );
+                } catch (e) {
+                    if (signal.aborted) {
+                        throw e;
+                    }
+
+                    throw new Error(
+                        (e?.status === 429 && inputTranslation.tooManyFiles) ||
+                            e?.message ||
+                            genericError,
+                    );
+                }
+
+                const tempFileId = await $wire.acceptChunkedUpload(
+                    signedPath,
+                    this.selectedCollection,
+                );
+
+                if (!tempFileId) {
+                    throw new Error(genericError);
+                }
+
+                return tempFileId;
+            }
+
+            return new Promise((resolve, reject) => {
+                signal.addEventListener('abort', () => {
+                    $wire.cancelUpload('files');
+                    reject(signal.reason);
+                });
+
+                $wire.upload(
+                    'files',
+                    file,
+                    async (tempFileId) => {
+                        if (
+                            await $wire.validateOnDemand(
+                                tempFileId,
+                                this.selectedCollection,
+                            )
+                        ) {
+                            resolve(tempFileId);
+                        } else {
+                            // the validation message is already shown as a notification
+                            reject(new Error(genericError));
+                        }
+                    },
+                    () =>
+                        reject(
+                            new Error(
+                                (lastLivewireUploadStatus === 429 &&
+                                    inputTranslation.tooManyFiles) ||
+                                    genericError,
+                            ),
+                        ),
+                    (event) =>
+                        onprogress({
+                            lengthComputable: true,
+                            loaded: event.detail.progress,
+                            total: 100,
+                        }),
+                );
+            });
+        },
+        confirmReplace(entry) {
+            // if single file upload, show the confirm dialog - to replace file
+            if (
+                this.multipleFileUpload ||
+                this.fileCount === null ||
+                this.fileCount() === undefined ||
+                this.fileCount() <= 0
+            ) {
+                return;
+            }
+
+            $tsui
+                .interaction('dialog')
+                .wireable($wire.id)
+                .question(
+                    modalTranslations.title,
+                    modalTranslations.description,
+                )
+                .confirm(modalTranslations.labelAccept)
+                .cancel(modalTranslations.labelReject, () => {
+                    pond.removeEntries(entry.id);
+                })
+                .send();
         },
         clearFilesOnLeave() {
-            if (this.pond !== null && this.tempFilesId.length > 0) {
+            if (pond !== null && this.tempFilesId.length > 0) {
                 this.clearPond();
             }
         },
@@ -369,14 +398,14 @@ export default function (
                 modelId,
             );
 
-            if (response && this.pond !== null) {
+            if (response && pond !== null) {
                 this.clearPond();
                 await successCallback.bind(this)(this.multipleFileUpload);
             }
         },
         clearPond() {
             this.tempFilesId = [];
-            this.pond.removeFiles();
+            pond.removeEntries();
         },
     };
 }

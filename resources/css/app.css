@@ -17,10 +17,6 @@
 @import '../../node_modules/@phosphor-icons/web/src/regular/style.css'
     layer(base);
 
-@import 'filepond/dist/filepond.css' layer(base);
-@import 'filepond-plugin-image-preview/dist/filepond-plugin-image-preview.css'
-    layer(base);
-
 @import 'tailwindcss';
 @import '../../vendor/tallstackui/tallstackui/css/plugins/custom-scrollbar.css';
 @import '../../vendor/tallstackui/tallstackui/css/plugins/soft-scrollbar.css';
@@ -524,12 +520,13 @@
     }
 }
 
-.dark .filepond--panel-root {
-    @apply bg-dark-700;
+.dark file-pond {
+    color-scheme: dark;
+    --default-background-color: var(--color-dark-700);
 }
 
-.dark .filepond--drop-label {
-    @apply text-dark-300;
+.dark file-pond::part(source-description-element) {
+    color: var(--color-dark-300);
 }
 
 .dark .apexcharts-toolbar {
