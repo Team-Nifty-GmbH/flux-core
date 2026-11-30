@@ -237,11 +237,6 @@ abstract class PrintableView extends Component implements Responsable
         ]);
     }
 
-    protected function getCollectionName(): string
-    {
-        return Str::kebab(class_basename($this));
-    }
-
     protected function embedMedia(?Media $media): ?string
     {
         if (! $media || ! file_exists($media->getPath())) {
@@ -257,6 +252,20 @@ abstract class PrintableView extends Component implements Responsable
         }
 
         return 'data:' . File::mimeType($path) . ';base64,' . base64_encode(file_get_contents($path));
+    }
+
+    protected function flushSharedData(): void
+    {
+        foreach (array_keys($this->sharedPrintData ?? []) as $key) {
+            View::share($key, null);
+        }
+
+        $this->sharedPrintData = [];
+    }
+
+    protected function getCollectionName(): string
+    {
+        return Str::kebab(class_basename($this));
     }
 
     protected function getPageCss(): array
@@ -315,15 +324,6 @@ abstract class PrintableView extends Component implements Responsable
     protected function isPhpEnabled(): bool
     {
         return true;
-    }
-
-    protected function flushSharedData(): void
-    {
-        foreach (array_keys($this->sharedPrintData ?? []) as $key) {
-            View::share($key, null);
-        }
-
-        $this->sharedPrintData = [];
     }
 
     protected function renderFooter(): bool
