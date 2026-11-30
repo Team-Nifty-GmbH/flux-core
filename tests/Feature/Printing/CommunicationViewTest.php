@@ -29,9 +29,9 @@ test('the communication print view renders only safe markup of the mail', functi
     expect($html)
         ->toContain('<p>Hello <strong>you</strong></p>')
         ->toContain('&lt;img src=&quot;x&quot; onerror=&quot;alert(1)&quot;&gt;')
-        ->not->toContain('<script')
-        ->not->toContain('onerror="alert')
-        ->not->toContain('<iframe');
+        ->not->toMatch('/<script/i')
+        ->not->toMatch('/<[^>]*\\son\\w+\\s*=/i')
+        ->not->toMatch('/<iframe/i');
 });
 
 test('the communication print view escapes a plain text body', function (): void {
