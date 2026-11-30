@@ -315,7 +315,7 @@ test('comment from mail keeps only safe html', function (?string $textBody, ?str
         'mail_folder_id' => $this->mailAccount->mailFolders->first()->id,
         'from' => 'Tester McTestFace <' . $this->address->email_primary . '>',
         'to' => [$this->mailAccount->email],
-        'subject' => '[flux:comment:' . $ticket->getMorphClass() . ':' . $ticket->getKey() . ']',
+        'subject' => $subject = '[flux:comment:' . $ticket->getMorphClass() . ':' . $ticket->getKey() . ']',
         'text_body' => $textBody,
         'html_body' => $htmlBody,
         'communication_type_enum' => 'mail',
@@ -331,8 +331,13 @@ test('comment from mail keeps only safe html', function (?string $textBody, ?str
         ->where('model_id', $ticket->getKey())
         ->first();
 
-    expect($comment?->comment)->toBe($expected);
+    expect($comment?->comment)->toBe(str_replace('{subject}', $subject, $expected));
 })->with([
+    'html body without any safe content' => [
+        '',
+        "<html>\n<head>\n<style>p { color: red; }</style>\n</head>\n<body>\n<script>alert(1)</script>\n</body>\n</html>",
+        '{subject}',
+    ],
     'html body only' => [
         '',
         '<p>Danke</p><img src="x" onerror="alert(1)"><script>alert(2)</script><a href="javascript:alert(3)">Link</a>',
