@@ -42,4 +42,19 @@ class CommunicationView extends PrintableView
                     : ''
             );
     }
+
+    // The mail body is content from outside: no resources from local or own hosts
+    protected function allowedRemoteHosts(): array
+    {
+        return [
+            'fonts.googleapis.com',
+            'fonts.gstatic.com',
+        ];
+    }
+
+    // The mail body is content from outside and not a print template
+    protected function isPhpEnabled(): bool
+    {
+        return false;
+    }
 }
