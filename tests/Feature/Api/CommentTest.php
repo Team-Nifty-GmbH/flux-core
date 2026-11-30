@@ -331,3 +331,22 @@ test('update comment', function (): void {
     expect($dbComment->comment)->toEqual($this->comment->comment);
     expect($dbComment->is_sticky)->toEqual($comment['is_sticky']);
 });
+
+test('show comments returns comments stored before sanitizing as sanitized html', function (): void {
+    DB::table('comments')->where('id', $this->comment->getKey())->update([
+        'comment' => '<p>Old <strong>comment</strong></p><img src="x" onerror="alert(1)"><script>alert(2)</script>',
+    ]);
+
+    $this->user->givePermissionTo($this->permissions['show']);
+    Sanctum::actingAs($this->user, ['user']);
+
+    $response = $this->actingAs($this->user)
+        ->get('/api/' . morph_alias(Ticket::class) . '/comments/' . $this->ticket->getKey());
+
+    $response->assertOk();
+
+    expect(data_get($response->json(), 'data.data.0.comment'))
+        ->toBe('<p>Old <strong>comment</strong></p><img src="x" />')
+        ->and(DB::table('comments')->where('id', $this->comment->getKey())->value('comment'))
+        ->toContain('<script>');
+});
