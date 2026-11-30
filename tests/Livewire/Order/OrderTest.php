@@ -416,6 +416,39 @@ test('replicating into a purchase order type clears the delivery address on cont
         ->assertSet('replicateOrder.address_delivery_id', null);
 });
 
+test('a purchase order takes the purchase payment type of the supplier on contact change', function (): void {
+    $salesPaymentType = PaymentType::factory()
+        ->hasAttached(factory: $this->dbTenant, relationship: 'tenants')
+        ->create(['is_sales' => true]);
+    $purchasePaymentType = PaymentType::factory()
+        ->hasAttached(factory: $this->dbTenant, relationship: 'tenants')
+        ->create(['is_purchase' => true]);
+    $supplier = Contact::factory()->create([
+        'payment_type_id' => $salesPaymentType->getKey(),
+        'purchase_payment_type_id' => $purchasePaymentType->getKey(),
+    ]);
+    $supplierAddress = Address::factory()->create([
+        'contact_id' => $supplier->getKey(),
+    ]);
+    $supplier->update([
+        'invoice_address_id' => $supplierAddress->getKey(),
+        'main_address_id' => $supplierAddress->getKey(),
+    ]);
+
+    $this->order->update([
+        'order_type_id' => OrderType::factory()->create([
+            'order_type_enum' => OrderTypeEnum::Purchase,
+            'is_active' => true,
+        ])->getKey(),
+    ]);
+
+    Livewire::test(OrderView::class, ['id' => $this->order->getKey()])
+        ->set('order.contact_id', $supplier->getKey())
+        ->call('fetchContactData')
+        ->assertOk()
+        ->assertSet('order.payment_type_id', $purchasePaymentType->getKey());
+});
+
 test('get additional model actions', function (): void {
     $this->order->update([
         'invoice_date' => now(),
@@ -2120,4 +2153,32 @@ test('documents modal hides the email column without the send mail permission', 
 
     Livewire::test(OrderView::class, ['id' => $this->order->id])
         ->assertSeeHtml('selectedPrintLayouts.email');
+});
+
+test('changing the invoice address of a purchase order takes the purchase payment type of the supplier', function (): void {
+    $salesPaymentType = PaymentType::factory()
+        ->hasAttached(factory: $this->dbTenant, relationship: 'tenants')
+        ->create(['is_sales' => true]);
+    $purchasePaymentType = PaymentType::factory()
+        ->hasAttached(factory: $this->dbTenant, relationship: 'tenants')
+        ->create(['is_purchase' => true]);
+    $supplier = Contact::factory()->create([
+        'payment_type_id' => $salesPaymentType->getKey(),
+        'purchase_payment_type_id' => $purchasePaymentType->getKey(),
+    ]);
+    $supplierAddress = Address::factory()->create([
+        'contact_id' => $supplier->getKey(),
+    ]);
+
+    $this->order->update([
+        'order_type_id' => OrderType::factory()->create([
+            'order_type_enum' => OrderTypeEnum::Purchase,
+            'is_active' => true,
+        ])->getKey(),
+    ]);
+
+    Livewire::test(OrderView::class, ['id' => $this->order->getKey()])
+        ->set('order.address_invoice_id', $supplierAddress->getKey())
+        ->assertOk()
+        ->assertSet('order.payment_type_id', $purchasePaymentType->getKey());
 });

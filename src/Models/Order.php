@@ -136,9 +136,12 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                 $order->price_list_id = ! $contact->price_list_id || $order->isDirty('price_list_id')
                     ? $order->price_list_id
                     : $contact->price_list_id;
-                $order->payment_type_id = ! $contact->payment_type_id || $order->isDirty('payment_type_id')
+                $contactPaymentTypeId = $contact->getPaymentTypeId(
+                    (bool) $order->orderType()->value('order_type_enum')?->isPurchase()
+                );
+                $order->payment_type_id = ! $contactPaymentTypeId || $order->isDirty('payment_type_id')
                     ? $order->payment_type_id
-                    : $contact->payment_type_id;
+                    : $contactPaymentTypeId;
                 $order->tenant_id = ! $contact->tenant_id || $order->isDirty('tenant_id')
                     ? $order->tenant_id
                     : $contact->tenant_id;
