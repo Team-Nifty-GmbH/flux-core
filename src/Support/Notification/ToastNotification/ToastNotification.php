@@ -263,7 +263,9 @@ class ToastNotification extends Toast implements Arrayable
                 . (property_exists($this->notifiable, 'name') ? ' ' . $this->notifiable->name : '')
             ))
             ->subject($this->title ?? '')
-            ->line(new HtmlString(resolve_static(RichTextSanitizer::class, 'sanitize', ['html' => $this->description])));
+            ->line(new HtmlString(
+                resolve_static(RichTextSanitizer::class, 'sanitize', ['html' => $this->description])
+            ));
 
         if ($this->accept) {
             $mailMessage->action($this->accept->label ?? '', $this->accept->url ?? '');

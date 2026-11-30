@@ -73,7 +73,9 @@ class EditorAttributeSanitizer implements AttributeSanitizerInterface
             ->filter(fn (array $declaration): bool => count($declaration) === 2
                 && in_array(Str::lower($declaration[0]), $this->styleProperties, true)
                 && preg_match('/^[#a-z0-9.,%()\s-]+$/i', $declaration[1]) === 1
-                && ! Str::contains(Str::lower($declaration[1]), ['url', 'expression', 'var('])
+                && ! Str::of($declaration[1])
+                    ->lower()
+                    ->contains(['url', 'expression', 'var('])
             )
             ->map(fn (array $declaration): string => Str::lower($declaration[0]) . ': ' . $declaration[1])
             ->implode('; ');

@@ -36,7 +36,11 @@ class Comment extends FluxModel implements HasMedia, IsSubscribable, MentionsCon
     {
         static::saving(function (Comment $comment): void {
             if ($comment->isDirty('comment')) {
-                $comment->comment = resolve_static(RichTextSanitizer::class, 'sanitize', ['html' => $comment->comment]);
+                $comment->comment = resolve_static(
+                    RichTextSanitizer::class,
+                    'sanitize',
+                    ['html' => $comment->comment]
+                );
             }
         });
 
