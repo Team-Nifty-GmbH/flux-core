@@ -3,7 +3,6 @@
 @import '@fontsource/inter/latin-600.css' layer(base);
 @import '@fontsource/inter/latin-900.css' layer(base);
 @import 'leaflet/dist/leaflet.css' layer(base);
-@import 'leaflet.markercluster/dist/MarkerCluster.css' layer(base);
 @import 'leaflet.markercluster/dist/MarkerCluster.Default.css' layer(base);
 
 @import 'gridstack/dist/gridstack.min.css' layer(base);
