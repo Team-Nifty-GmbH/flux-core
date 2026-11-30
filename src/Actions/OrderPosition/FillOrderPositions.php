@@ -102,7 +102,7 @@ class FillOrderPositions extends FluxAction
                     'required',
                     'integer',
                     app(ModelExists::class, ['model' => OrderPosition::class])
-                        ->where('order_id', $this->data['order_id']),
+                        ->where('order_id', $this->getData('order_id')),
                 ],
             ]
         );
