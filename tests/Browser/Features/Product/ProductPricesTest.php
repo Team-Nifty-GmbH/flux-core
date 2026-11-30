@@ -35,13 +35,14 @@ test('a price save that fails on a field of another tab shows why and stays in e
         ->click('Edit')
         ->clear('.net-price >> nth=0')
         ->type('.net-price >> nth=0', '0.35')
-        ->click('Save')
-        ->wait(1)
-        ->assertScript(<<<'JS'
-            [...document.querySelectorAll('[x-data^="tallstackui_toastLoop"]')]
-                .some((toast) => toast.offsetParent !== null && toast.innerText.includes('is required when'))
-        JS)
-        ->assertVisible('.net-price:not([readonly]) >> nth=0');
+        ->click('Save');
+
+    waitForCondition($page, <<<'JS'
+        () => [...document.querySelectorAll('[x-data^="tallstackui_toastLoop"]')]
+            .some((toast) => toast.offsetParent !== null && toast.innerText.includes('is required when'))
+    JS);
+
+    $page->assertVisible('.net-price:not([readonly]) >> nth=0');
 
     expect((float) $product->prices()->where('price_list_id', $priceList->getKey())->value('price'))
         ->toBe(0.2);
