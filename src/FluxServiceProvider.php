@@ -385,6 +385,14 @@ class FluxServiceProvider extends ServiceProvider
             config(['imap.decoding.decoder.header' => resolve_static(ImapHeaderDecoder::class, 'class')]);
 
             resolve_static(Media::class, 'class')::observe(MediaObserver::class);
+
+            if (! config('logging.channels.deprecations')) {
+                config([
+                    'logging.channels.deprecations' => config(
+                        'logging.channels.' . (config('logging.deprecations.channel') ?? 'null')
+                    ),
+                ]);
+            }
         });
         $this->mergeConfigFrom(__DIR__ . '/../config/flux.php', 'flux');
         $this->mergeConfigFrom(__DIR__ . '/../config/notifications.php', 'notifications');
