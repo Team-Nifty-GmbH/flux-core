@@ -180,3 +180,62 @@ test('recipient pill survives closing an autocomplete dropdown', function (): vo
         5000
     )->assertNoJavascriptErrors();
 });
+
+test('a bulk mail with an unchanged template renders the template per recipient', function (): void {
+    Illuminate\Support\Facades\Mail::fake();
+
+    $template = FluxErp\Models\EmailTemplate::factory()->create([
+        'model_type' => null,
+        'subject' => 'Reminder {{ $name }} @if($name)(open)@endif',
+        'html_body' => '<p style="text-align: left;"><span data-type="blade-variable" class="blade-variable" '
+            . 'data-label="Name" data-value="strtoupper($name)">Name</span>,</p><p style="text-align: left;"></p>'
+            . '<p style="text-align: left;">due on <strong>{{ str_repeat($name, 2) }}</strong> at the latest.&nbsp;</p>',
+        'text_body' => null,
+    ]);
+
+    $page = visitMailPage();
+
+    $messages = json_encode(collect(['Anna', 'Bert'])->map(fn (string $name): array => [
+        'to' => [strtolower($name) . '@example.com'],
+        'subject' => 'Subject',
+        'html_body' => null,
+        'blade_parameters' => ['name' => $name],
+        'blade_parameters_serialized' => false,
+        'default_template_id' => $template->getKey(),
+    ])->all());
+
+    $page->script("() => Livewire.getByName('edit-mail')[0].createMany({$messages})");
+
+    waitForCondition(
+        $page,
+        "() => {
+            const modal = document.getElementById('edit-mail');
+
+            return modal && getComputedStyle(modal).display !== 'none'
+                && modal.querySelector('.ProseMirror')?.textContent.includes('at the latest');
+        }",
+        10000
+    );
+
+    $page->click('#edit-mail button:has-text("' . __('Send') . '")');
+
+    waitForCondition(
+        $page,
+        "() => getComputedStyle(document.getElementById('edit-mail')).display === 'none'",
+        10000
+    )->assertNoJavascriptErrors();
+
+    foreach (['Anna', 'Bert'] as $name) {
+        Illuminate\Support\Facades\Mail::assertQueued(
+            FluxErp\Mail\GenericMail::class,
+            function (FluxErp\Mail\GenericMail $mail) use ($name): bool {
+                $mail->build();
+                $htmlBody = (string) data_get($mail->mailMessageForm, 'html_body');
+
+                return (string) data_get($mail->mailMessageForm, 'subject') === 'Reminder ' . $name . ' (open)'
+                    && str_contains($htmlBody, strtoupper($name))
+                    && str_contains($htmlBody, str_repeat($name, 2));
+            }
+        );
+    }
+});
