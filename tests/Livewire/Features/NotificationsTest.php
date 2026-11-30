@@ -266,3 +266,24 @@ test('notification toasts render title and description as safe html', function (
         ->toContain('Task &lt;img src=&quot;x&quot; onerror=&quot;alert(1)&quot;&gt; &amp; more is due soon')
         ->and(data_get($toast, 'params.description'))->toBe('Line one<br />Line two');
 });
+
+test('notification toasts keep the text of formatted descriptions', function (): void {
+    createNotification($this->user, [
+        'title' => 'Comment',
+        'description' => '<p>Order <b>4711</b> is <strong>done</strong>, '
+            . '<span class="mention" data-type="mention" data-id="1" data-label="Max">@Max</span></p>'
+            . '<p>Second <a href="https://example.com">line</a><style>p { color: red; }</style><script>alert(1)</script></p>'
+            . '<ul><li>one<ul><li>two</li></ul></li></ul><table><tr><td>A</td><td>B</td></tr></table>'
+            . str_repeat('<br>', 10000) . 'end',
+    ]);
+
+    $component = Livewire::actingAs($this->user)
+        ->test(Notifications::class)
+        ->call('showNotifications');
+
+    $toast = collect(data_get($component->effects, 'dispatches'))
+        ->firstWhere('name', 'ts-ui:toast-list');
+
+    expect(html_entity_decode(data_get($toast, 'params.description')))
+        ->toBe('Order 4711 is done, @Max<br />Second line<br />one<br />two<br />A B<br />end');
+});
