@@ -133,26 +133,12 @@ abstract class PrintableView extends Component implements Responsable
 
         $this->pdf = PdfFacade::loadHTML($html)
             ->setOption('isFontSubsettingEnabled', true)
-            ->setOption('isPhpEnabled', true)
+            ->setOption('isPhpEnabled', $this->isPhpEnabled())
             ->setOption('isRemoteEnabled', true)
             ->setOption('defaultMediaType', 'print')
             ->setPaper($this->getPaperSize(), $this->getPaperOrientation());
 
-        if (! config('dompdf.options.allowed_remote_hosts')) {
-            $this->pdf->setOption(
-                'allowedRemoteHosts',
-                array_filter([
-                    'localhost',
-                    '127.0.0.1',
-                    'fonts.googleapis.com',
-                    'fonts.gstatic.com',
-                    Str::after(config('app.url'), '://'),
-                    Str::after(config('app.asset_url'), '://'),
-                    Str::after(config('app.frontend_url'), '://'),
-                    Str::after(config('flux.flux_url'), '://'),
-                ])
-            );
-        }
+        $this->pdf->setOption('allowedRemoteHosts', $this->allowedRemoteHosts());
 
         $this->pdf->render();
 
@@ -240,6 +226,26 @@ abstract class PrintableView extends Component implements Responsable
     protected function getCollectionName(): string
     {
         return Str::kebab(class_basename($this));
+    }
+
+    protected function allowedRemoteHosts(): array
+    {
+        return config('dompdf.options.allowed_remote_hosts') ?: array_filter([
+            'localhost',
+            '127.0.0.1',
+            'fonts.googleapis.com',
+            'fonts.gstatic.com',
+            Str::after(config('app.url'), '://'),
+            Str::after(config('app.asset_url'), '://'),
+            Str::after(config('app.frontend_url'), '://'),
+            Str::after(config('flux.flux_url'), '://'),
+        ]);
+    }
+
+    // Inline PHP of print templates (e.g. page numbers in custom layouts)
+    protected function isPhpEnabled(): bool
+    {
+        return true;
     }
 
     protected function embedMedia(?Media $media): ?string
