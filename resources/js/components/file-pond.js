@@ -185,6 +185,7 @@ export default function (
     { chunked = true } = {},
 ) {
     let pond = null;
+    const tempFileIds = new Map();
     const locale = {
         ...loadLocale(lang),
         storeError: '{{error.message}}',
@@ -254,8 +255,9 @@ export default function (
                     (id) => id !== entry.id,
                 );
                 this.tempFilesId = this.tempFilesId.filter(
-                    (id) => id !== entry.state?.value,
+                    (id) => id !== tempFileIds.get(entry.id),
                 );
+                tempFileIds.delete(entry.id);
             });
         },
         async upload(entry, onprogress, signal) {
@@ -273,6 +275,9 @@ export default function (
                     genericError,
                 );
 
+                signal.throwIfAborted();
+
+                tempFileIds.set(entry.id, tempFileId);
                 this.tempFilesId.push(tempFileId);
                 this.confirmReplace(entry);
 
@@ -318,9 +323,8 @@ export default function (
             }
 
             return new Promise((resolve, reject) => {
-                signal.addEventListener('abort', () => {
-                    $wire.cancelUpload('files');
-                    reject(signal.reason);
+                signal.addEventListener('abort', () => reject(signal.reason), {
+                    once: true,
                 });
 
                 $wire.upload(
