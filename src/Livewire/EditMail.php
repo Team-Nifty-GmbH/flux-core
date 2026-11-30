@@ -317,9 +317,9 @@ class EditMail extends Component
 
         if (! $this->multiple && $this->templateData) {
             try {
-                $renderedSubject = render_editor_blade($renderedSubject, $this->templateData);
-                $renderedHtmlBody = render_editor_blade($renderedHtmlBody, $this->templateData);
-                $renderedTextBody = render_editor_blade($renderedTextBody, $this->templateData);
+                $renderedSubject = render_editor_blade($renderedSubject, $this->templateData, true);
+                $renderedHtmlBody = render_editor_blade($renderedHtmlBody, $this->templateData, true);
+                $renderedTextBody = render_editor_blade($renderedTextBody, $this->templateData, true);
             } catch (Exception $e) {
                 $this->toast()
                     ->error(__('Template rendering failed: ') . $e->getMessage())

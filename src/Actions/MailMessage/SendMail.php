@@ -112,25 +112,27 @@ class SendMail extends DispatchableFluxAction
             ? $bladeParameters->getClosure()()
             : $bladeParameters ?? [];
 
-        $renderedSubject = html_entity_decode($template->subject ?? '');
-        $renderedHtmlBody = html_entity_decode($template->html_body ?? '');
-        $renderedTextBody = html_entity_decode($template->text_body ?? '');
+        foreach (['subject', 'html_body', 'text_body'] as $field) {
+            $templateValue = html_entity_decode($template->{$field} ?? '');
+            $givenValue = html_entity_decode($this->getData($field) ?? '');
 
-        if ($templateData) {
-            $renderedSubject = (string) render_editor_blade($renderedSubject, $templateData);
-            $renderedHtmlBody = (string) render_editor_blade($renderedHtmlBody, $templateData);
-            $renderedTextBody = (string) render_editor_blade($renderedTextBody, $templateData);
+            if (! $givenValue || $givenValue === $templateValue) {
+                $this->data[$field] = $templateData
+                    ? (string) render_editor_blade($templateValue, $templateData, true)
+                    : $templateValue;
+
+                continue;
+            }
+
+            if ($templateData && preg_match('/\{\{|\{!!|@(php|if|unless|isset|empty|foreach|forelse|for|while|switch)\b/', $givenValue)) {
+                throw ValidationException::withMessages([
+                    $field => [__('Template code is only evaluated in the unchanged template, use placeholders in an edited text.')],
+                ])
+                    ->errorBag('sendMail');
+            }
+
+            $this->data[$field] = $givenValue;
         }
-
-        $this->data['subject'] = $this->getData('subject')
-            ? html_entity_decode($this->getData('subject'))
-            : $renderedSubject;
-        $this->data['html_body'] = $this->getData('html_body')
-            ? html_entity_decode($this->getData('html_body'))
-            : $renderedHtmlBody;
-        $this->data['text_body'] = $this->getData('text_body')
-            ? html_entity_decode($this->getData('text_body'))
-            : $renderedTextBody;
         $this->data['to'] = $this->getData('to') ?: ($template->to ?? []);
         $this->data['cc'] = array_unique(array_merge($this->getData('cc') ?? [], $template->cc ?? []));
         $this->data['bcc'] = array_unique(array_merge($this->getData('bcc') ?? [], $template->bcc ?? []));

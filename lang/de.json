@@ -3602,5 +3602,6 @@
     "Zone": "Zone",
     "{1} :count invoice|[2,*] :count invoices": "{1} :count Rechnung|[2,*] :count Rechnungen",
     "Ø :days days per employee": "Ø :days Tage pro Mitarbeiter",
-    "Ø :hours h per employee": "Ø :hours Std. pro Mitarbeiter"
+    "Ø :hours h per employee": "Ø :hours Std. pro Mitarbeiter",
+    "Template code is only evaluated in the unchanged template, use placeholders in an edited text.": "Vorlagencode wird nur in der unveränderten Vorlage ausgewertet, in einem bearbeiteten Text bitte Platzhalter verwenden."
 }
