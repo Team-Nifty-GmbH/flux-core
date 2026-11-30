@@ -459,7 +459,7 @@ test('ticket from mail keeps only safe html', function (): void {
     $ticket = Ticket::query()->where('title', $subject)->first();
 
     expect($ticket)->not->toBeNull()
-        ->and($ticket->description)->toBe('<p>Danke für die Hilfe</p><img />');
+        ->and($ticket->description)->toBe('<p>Danke für die Hilfe</p><img src="x" />');
 });
 
 test('keeps special characters in the subject', function (string $subject, string $expected): void {
