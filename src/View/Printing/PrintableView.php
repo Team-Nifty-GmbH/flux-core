@@ -223,11 +223,6 @@ abstract class PrintableView extends Component implements Responsable
         return $this->streamPDF();
     }
 
-    protected function getCollectionName(): string
-    {
-        return Str::kebab(class_basename($this));
-    }
-
     protected function allowedRemoteHosts(): array
     {
         return config('dompdf.options.allowed_remote_hosts') ?: array_filter([
@@ -242,10 +237,9 @@ abstract class PrintableView extends Component implements Responsable
         ]);
     }
 
-    // Inline PHP of print templates (e.g. page numbers in custom layouts)
-    protected function isPhpEnabled(): bool
+    protected function getCollectionName(): string
     {
-        return true;
+        return Str::kebab(class_basename($this));
     }
 
     protected function embedMedia(?Media $media): ?string
@@ -315,6 +309,12 @@ abstract class PrintableView extends Component implements Responsable
 
         $this->imagick?->clear();
         $this->imagick?->destroy();
+    }
+
+    // Inline PHP of print templates (e.g. page numbers in custom layouts)
+    protected function isPhpEnabled(): bool
+    {
+        return true;
     }
 
     protected function flushSharedData(): void
