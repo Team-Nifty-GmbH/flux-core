@@ -14,8 +14,8 @@ class RichTextSanitizer
         }
 
         return strtr(
-            (new HtmlSanitizer(
-                (new HtmlSanitizerConfig())
+            new HtmlSanitizer(
+                new HtmlSanitizerConfig()
                     ->allowSafeElements()
                     ->allowRelativeLinks()
                     ->allowRelativeMedias()
@@ -34,7 +34,7 @@ class RichTextSanitizer
                     ->allowAttribute('data-mention-state', ['a', 'span'])
                     ->withAttributeSanitizer(app(EditorAttributeSanitizer::class))
                     ->withMaxInputLength(-1)
-            ))
+            )
                 ->sanitize($html),
             ['&#43;' => '+', '&#61;' => '=', '&#64;' => '@', '&#96;' => '`']
         );
