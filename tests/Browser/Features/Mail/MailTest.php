@@ -182,6 +182,7 @@ test('recipient pill survives closing an autocomplete dropdown', function (): vo
 });
 
 test('a bulk mail with an unchanged template renders the template per recipient', function (): void {
+    config(['queue.default' => 'sync']);
     Illuminate\Support\Facades\Mail::fake();
 
     $template = FluxErp\Models\EmailTemplate::factory()->create([
