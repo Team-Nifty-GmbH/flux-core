@@ -7,13 +7,13 @@
                 : Number(value).toLocaleString(document.documentElement.lang, {
                       minimumFractionDigits: 2,
                       maximumFractionDigits: 2,
-                  })
+                  });
         },
         monthLabel(month) {
             return new Date(month + '-01T00:00:00').toLocaleDateString(
                 document.documentElement.lang,
                 { month: 'short', year: 'numeric' },
-            )
+            );
         },
     }"
 >
@@ -60,15 +60,25 @@
                 </tr>
             </thead>
             <tbody>
-                <template x-for="row in $wire.rows" x-bind:key="row.id ?? 'none'">
+                <template
+                    x-for="row in $wire.rows"
+                    x-bind:key="row.id ?? 'none'"
+                >
                     <tr class="border-t border-gray-100 dark:border-gray-700">
                         <td
                             class="py-1.5 whitespace-nowrap text-gray-700 dark:text-gray-300"
                             x-text="row.label"
                         ></td>
-                        <template x-for="month in $wire.months" x-bind:key="month">
-                            <td class="py-1.5 pl-4 text-right whitespace-nowrap">
-                                <template x-if="row.months[month] !== undefined">
+                        <template
+                            x-for="month in $wire.months"
+                            x-bind:key="month"
+                        >
+                            <td
+                                class="py-1.5 pl-4 text-right whitespace-nowrap"
+                            >
+                                <template
+                                    x-if="row.months[month] !== undefined"
+                                >
                                     <button
                                         type="button"
                                         class="hover:text-primary-600 dark:hover:text-primary-400 rounded hover:underline focus-visible:outline-2"
