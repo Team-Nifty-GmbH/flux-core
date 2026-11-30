@@ -31,7 +31,7 @@
         "apexcharts": "^8.9.2",
         "axios": "^1.21.1",
         "dayjs": "^1.11.23",
-        "filepond": "^4.32.15",
+        "filepond": "^5.0.1",
         "filepond-plugin-image-preview": "^4.6.12",
         "gridstack": "^14.1.1",
         "laravel-echo": "^2.6.3",
