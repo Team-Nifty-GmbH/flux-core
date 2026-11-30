@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Laravel\SerializableClosure\SerializableClosure;
+use Laravel\SerializableClosure\Serializers\Signed;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Throwable;
 
@@ -205,7 +206,14 @@ class SendMail extends DispatchableFluxAction
 
         $bladeParameters = $this->getData('blade_parameters');
         if ($this->getData('blade_parameters_serialized') && is_string($bladeParameters)) {
-            $bladeParameters = unserialize($bladeParameters);
+            try {
+                $bladeParameters = unserialize(
+                    $bladeParameters,
+                    ['allowed_classes' => [SerializableClosure::class, Signed::class]]
+                );
+            } catch (Throwable) {
+                $bladeParameters = false;
+            }
         }
 
         if (! $bladeParameters instanceof SerializableClosure
