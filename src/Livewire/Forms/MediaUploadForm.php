@@ -5,6 +5,10 @@ namespace FluxErp\Livewire\Forms;
 use FluxErp\Actions\FluxAction;
 use FluxErp\Actions\Media\ReplaceMedia;
 use FluxErp\Actions\Media\UploadMedia;
+use FluxErp\Models\Media as MediaModel;
+use Illuminate\Support\Arr;
+use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Spatie\MediaLibrary\MediaCollections\Models\Collections\MediaCollection;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
@@ -13,6 +17,7 @@ class MediaUploadForm extends MediaForm
 {
     public array $stagedFiles = [];
 
+    #[Locked]
     public array|TemporaryUploadedFile|null $uploadedFile = null;
 
     protected array|TemporaryUploadedFile|Media|null $file = null;
@@ -78,18 +83,37 @@ class MediaUploadForm extends MediaForm
     public function save(): void
     {
         $stagedFiles = collect($this->stagedFiles)->sortBy(fn ($file) => $file['shouldDelete'] ?? false);
+        $owner = $this->only(['model_type', 'model_id', 'collection_name']);
 
         foreach ($stagedFiles as $file) {
-            $file = array_intersect_key($file, $this->all());
-            $file['id'] = $file['id'] ?? null;
+            $this->fill($owner);
 
-            $this->fill($file);
+            $id = filter_var(data_get($file, 'id'), FILTER_VALIDATE_INT) ?: null;
+            $shouldDelete = (bool) data_get($file, 'shouldDelete', false);
 
-            if ($this->shouldDelete && ! $this->id) {
+            if ($shouldDelete && ! $id) {
                 continue;
             }
 
-            if ($this->id && $this->media && ! $this->shouldDelete) {
+            $upload = $shouldDelete ? null : $this->stagedUpload(data_get($file, 'upload'));
+
+            if (($id && ! $this->ownsMedia($id)) || (! $id && ! $upload)) {
+                throw ValidationException::withMessages([
+                    'stagedFiles' => [__('Your file upload failed. Please try again.')],
+                ]);
+            }
+
+            $this->fill(array_merge(
+                Arr::only($file, ['name', 'file_name']),
+                [
+                    'id' => $id,
+                    'shouldDelete' => $shouldDelete,
+                    'media' => $upload?->getRealPath(),
+                    'media_type' => null,
+                ]
+            ));
+
+            if ($this->id && $upload) {
                 $this->replace();
             } elseif ($this->id) {
                 parent::save();
@@ -97,6 +121,21 @@ class MediaUploadForm extends MediaForm
                 $this->create();
             }
         }
+    }
+
+    public function stagedUpload(mixed $signedFilename): ?TemporaryUploadedFile
+    {
+        $filename = is_string($signedFilename)
+            ? TemporaryUploadedFile::extractPathFromSignedPath($signedFilename)
+            : false;
+
+        if ($filename === false) {
+            return null;
+        }
+
+        $upload = TemporaryUploadedFile::createFromLivewire($filename);
+
+        return $upload->exists() ? $upload : null;
     }
 
     protected function arrayFromUpload(TemporaryUploadedFile|Media $file): array
@@ -115,11 +154,11 @@ class MediaUploadForm extends MediaForm
         return [
             'name' => $file->getClientOriginalName(),
             'temporary_filename' => $file->getFilename(),
+            'upload' => TemporaryUploadedFile::signPath($file->getFilename()),
             'file_name' => $file->getClientOriginalName(),
             'mime_type' => $file->getMimeType(),
             'preview_url' => $file->isPreviewable() ? $file->temporaryUrl() : route('icons', ['name' => 'document']),
             'lightbox_url' => $file->isPreviewable() ? $file->temporaryUrl() : null,
-            'media' => $file->getRealPath(),
         ];
     }
 
@@ -137,5 +176,15 @@ class MediaUploadForm extends MediaForm
     protected function makeAction(string $name, ?array $data = null): FluxAction
     {
         return parent::makeAction($name, $data)->force($this->force);
+    }
+
+    protected function ownsMedia(int $id): bool
+    {
+        return resolve_static(MediaModel::class, 'query')
+            ->whereKey($id)
+            ->where('model_type', $this->model_type)
+            ->where('model_id', $this->model_id)
+            ->where('collection_name', $this->collection_name)
+            ->exists();
     }
 }
