@@ -61,11 +61,11 @@ class Notification extends DatabaseNotification
             </div>
         blade;
 
-        $description = (new HtmlSanitizer(
-            (new HtmlSanitizerConfig())
+        $description = new HtmlSanitizer(
+            new HtmlSanitizerConfig()
                 ->allowElement('br')
                 ->withMaxInputLength(-1)
-        ))
+        )
             ->sanitize(data_get($this->data, 'description') ?? '');
 
         if (! is_null(data_get($this->data, 'progress'))) {
