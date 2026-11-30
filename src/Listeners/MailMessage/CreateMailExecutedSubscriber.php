@@ -20,14 +20,13 @@ use FluxErp\Models\Tenant;
 use FluxErp\Models\Ticket;
 use FluxErp\Models\User;
 use FluxErp\Settings\TicketSettings;
+use FluxErp\Support\Html\RichTextSanitizer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Spatie\Activitylog\Support\CauserResolver;
-use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
-use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
 use Throwable;
 
 class CreateMailExecutedSubscriber
@@ -45,7 +44,11 @@ class CreateMailExecutedSubscriber
             $lead = CreateLead::make([
                 'address_id' => $this->address->getKey(),
                 'name' => $communication->subject,
-                'description' => $communication->text_body ?: $this->sanitizeHtml($communication->html_body),
+                'description' => $communication->text_body ?: resolve_static(
+                    RichTextSanitizer::class,
+                    'sanitize',
+                    ['html' => $communication->html_body]
+                ),
             ])
                 ->validate()
                 ->execute();
@@ -129,7 +132,14 @@ class CreateMailExecutedSubscriber
                 'authenticatable_id' => $this->address->getKey(),
                 'title' => $communication->subject,
                 'description' => array_find(
-                    [$communication->text_body, $this->sanitizeHtml($communication->html_body)],
+                    [
+                        $communication->text_body,
+                        resolve_static(
+                            RichTextSanitizer::class,
+                            'sanitize',
+                            ['html' => $communication->html_body]
+                        ),
+                    ],
                     fn (?string $body): bool => mb_strlen(trim($body ?? '')) >= 12
                 ) ?? $communication->subject,
             ])
@@ -245,7 +255,7 @@ class CreateMailExecutedSubscriber
                     'model_type' => $matches[1],
                     'model_id' => $matches[2],
                     'comment' => nl2br(e(html_entity_decode($textBody ?? '')))
-                        ?: $this->sanitizeHtml($htmlBody)
+                        ?: $htmlBody
                         ?: e($message->subject),
                     'is_internal' => $commenter instanceof User,
                 ])
@@ -357,18 +367,6 @@ class CreateMailExecutedSubscriber
             ->replaceMatches('#^www\.#', '')
             ->trim('.')
             ->value();
-    }
-
-    protected function sanitizeHtml(?string $html): ?string
-    {
-        return is_null($html)
-            ? null
-            : (new HtmlSanitizer(
-                (new HtmlSanitizerConfig())
-                    ->allowSafeElements()
-                    ->withMaxInputLength(-1)
-            ))
-                ->sanitize($html);
     }
 
     protected function stripQuotedReply(?string $body): ?string
