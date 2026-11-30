@@ -89,7 +89,7 @@ class MediaUploadForm extends MediaForm
             $this->fill($owner);
 
             $id = filter_var(data_get($file, 'id'), FILTER_VALIDATE_INT) ?: null;
-            $shouldDelete = (bool) data_get($file, 'shouldDelete', false);
+            $shouldDelete = (bool) data_get($file, 'shouldDelete');
 
             if ($shouldDelete && ! $id) {
                 continue;
@@ -99,7 +99,7 @@ class MediaUploadForm extends MediaForm
 
             if (($id && ! $this->ownsMedia($id)) || (! $id && ! $upload)) {
                 throw ValidationException::withMessages([
-                    'stagedFiles' => [__('Your file upload failed. Please try again.')],
+                    'stagedFiles' => ['Your file upload failed. Please try again.'],
                 ]);
             }
 
