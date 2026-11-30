@@ -4,6 +4,7 @@ namespace FluxErp;
 
 use FluxErp\Actions\Passkey\StorePasskeyAction;
 use FluxErp\Assets\AssetManager;
+use FluxErp\Console\Commands\SettingsClearCacheCommand;
 use FluxErp\Facades\ProductType;
 use FluxErp\Helpers\Composer;
 use FluxErp\Helpers\Livewire\Features\SupportFormObjects;
@@ -109,7 +110,8 @@ class FluxServiceProvider extends ServiceProvider
 
         if ($this->app->runningInConsole()) {
             $this->optimizes('flux:optimize', 'flux:optimize-clear', 'flux');
-            $this->optimizes('settings:discover', 'settings:clear-cache', 'flux-settings');
+            // By class: a flux-commands.php cached by an older version does not register the command yet.
+            $this->optimizes('settings:discover', SettingsClearCacheCommand::class, 'flux-settings');
         }
 
         $this->bootRoutes();
