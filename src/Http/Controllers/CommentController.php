@@ -35,15 +35,18 @@ class CommentController extends Controller
                 ->orderBy('comments.id', 'DESC')
                 ->paginate()
                 // Rows written before comments were sanitized on save are still raw
-                ->through(function (Comment $comment): Comment {
-                    $comment->comment = resolve_static(
-                        RichTextSanitizer::class,
-                        'sanitize',
-                        ['html' => $comment->comment]
-                    );
-
-                    return $comment;
-                })
+                ->through(fn (Comment $comment): Comment => $this->sanitize($comment))
         );
+    }
+
+    protected function sanitize(Comment $comment): Comment
+    {
+        $comment->comment = resolve_static(RichTextSanitizer::class, 'sanitize', ['html' => $comment->comment]);
+
+        if ($comment->relationLoaded('children')) {
+            $comment->children->each(fn (Comment $child): Comment => $this->sanitize($child));
+        }
+
+        return $comment;
     }
 }

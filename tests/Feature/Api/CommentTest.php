@@ -336,6 +336,15 @@ test('show comments returns comments stored before sanitizing as sanitized html'
     DB::table('comments')->where('id', $this->comment->getKey())->update([
         'comment' => '<p>Old <strong>comment</strong></p><img src="x" onerror="alert(1)"><script>alert(2)</script>',
     ]);
+    $reply = Comment::factory()->create([
+        'model_type' => morph_alias(Ticket::class),
+        'model_id' => $this->ticket->getKey(),
+        'parent_id' => $this->comment->getKey(),
+        'comment' => 'Reply',
+    ]);
+    DB::table('comments')->where('id', $reply->getKey())->update([
+        'comment' => '<p>Reply</p><a href="javascript:alert(3)">Link</a>',
+    ]);
 
     $this->user->givePermissionTo($this->permissions['show']);
     Sanctum::actingAs($this->user, ['user']);
@@ -347,6 +356,8 @@ test('show comments returns comments stored before sanitizing as sanitized html'
 
     expect(data_get($response->json(), 'data.data.0.comment'))
         ->toBe('<p>Old <strong>comment</strong></p><img src="x" />')
+        ->and(data_get($response->json(), 'data.data.0.children.0.comment'))
+        ->toBe('<p>Reply</p><a>Link</a>')
         ->and(DB::table('comments')->where('id', $this->comment->getKey())->value('comment'))
         ->toContain('<script>');
 });
