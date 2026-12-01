@@ -284,11 +284,11 @@
                                     x-show="!$wire.isReadonly && !readOnly"
                                 >
                                     <div class="mb-4 w-full">
-                                        <input
+                                        <file-pond
                                             x-init="loadFilePond(countChildren)"
-                                            id="filepond-drop"
-                                            type="file"
-                                        />
+                                        >
+                                            <input type="file" />
+                                        </file-pond>
                                     </div>
                                     <x-button
                                         class="w-full md:w-auto md:self-end"
@@ -359,7 +359,7 @@
                                     class="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition group-hover:opacity-100"
                                 >
                                     <span
-                                        class="inline-flex items-center gap-2 rounded-full bg-white/95 px-4 py-1.5 text-sm font-medium text-gray-900"
+                                        class="dark:bg-dark-800/95 dark:text-dark-100 inline-flex items-center gap-2 rounded-full bg-white/95 px-4 py-1.5 text-sm font-medium text-gray-900"
                                     >
                                         <svg
                                             class="h-4 w-4"

@@ -1,10 +1,5 @@
-// leaflet's UMD exports itself on window.L; importing it first guarantees
-// the global is set before leaflet.markercluster's IIFE — which references
-// `L` as a free variable — evaluates. Keeping markercluster as a static
-// import eliminates the chunk-load race that broke L.markerClusterGroup()
-// in production.
 import leaflet from 'leaflet';
-import 'leaflet.markercluster';
+import { MarkerClusterGroup } from 'leaflet.markercluster';
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
@@ -28,8 +23,13 @@ export default function (
     userIcon = null,
     zoom = 13,
 ) {
+    let map = null;
+    let markers = null;
+    let userMarker = null;
+
     return {
         zoom: zoom,
+        markerCount: 0,
         async init() {
             if (autoload) {
                 this.$nextTick(() => {
@@ -49,7 +49,7 @@ export default function (
             }
         },
         _initMap() {
-            if (this.map) {
+            if (map) {
                 return;
             }
 
@@ -58,8 +58,8 @@ export default function (
                 return;
             }
 
-            this.map = L.map(el);
-            this.markers = L.markerClusterGroup({
+            map = L.map(el);
+            markers = new MarkerClusterGroup({
                 iconCreateFunction: function (cluster) {
                     let count = 0;
                     cluster.getAllChildMarkers().forEach((marker) => {
@@ -84,14 +84,14 @@ export default function (
                 maxZoom: 19,
                 attribution:
                     '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-            }).addTo(this.map);
+            }).addTo(map);
 
-            new ResizeObserver(() => this.map?.invalidateSize()).observe(el);
+            new ResizeObserver(() => map?.invalidateSize()).observe(el);
         },
         async addMarkers(addresses = null) {
             await this._initMap();
 
-            if (!this.markers) {
+            if (!markers) {
                 return;
             }
 
@@ -124,7 +124,7 @@ export default function (
                 address = [address];
             }
 
-            this.markers.clearLayers();
+            markers.clearLayers();
             address.forEach((address) => {
                 if (!address.latitude || !address.longitude) {
                     return;
@@ -149,12 +149,10 @@ export default function (
                 if (address.popup) marker.bindPopup(address.popup);
                 if (address.tooltip) marker.bindTooltip(address.tooltip);
 
-                this.markers.addLayer(marker);
+                markers.addLayer(marker);
             });
 
-            if (this.markers.getLayers().length > 0) {
-                this.markers.addTo(this.map);
-            }
+            this.markerCount = markers.getLayers().length;
 
             if (navigator.geolocation) {
                 this.addUserMarker();
@@ -162,22 +160,23 @@ export default function (
 
             this.$nextTick(() => {
                 this.resizeMap();
+
+                if (this.markerCount > 0) {
+                    markers.addTo(map);
+                }
             });
         },
         resizeMap() {
-            this.map.invalidateSize();
+            map.invalidateSize();
 
             let allMarkersBounds = null;
-            let hasMarkerBounds = this.markers.getBounds().isValid();
-            let userMarkerBounds = this.userMarker
-                ? L.latLngBounds(
-                      this.userMarker.getLatLng(),
-                      this.userMarker.getLatLng(),
-                  )
+            let hasMarkerBounds = markers.getBounds().isValid();
+            let userMarkerBounds = userMarker
+                ? L.latLngBounds(userMarker.getLatLng(), userMarker.getLatLng())
                 : null;
 
             if (hasMarkerBounds) {
-                allMarkersBounds = this.markers.getBounds();
+                allMarkersBounds = markers.getBounds();
 
                 if (userMarkerBounds) {
                     allMarkersBounds.extend(userMarkerBounds);
@@ -188,32 +187,32 @@ export default function (
 
             // Check if we have valid bounds to fit the map view
             if (allMarkersBounds && allMarkersBounds.isValid()) {
-                this.map.fitBounds(allMarkersBounds, { padding: [50, 50] });
-                let boundZoom = this.map.getBoundsZoom(allMarkersBounds);
+                map.fitBounds(allMarkersBounds, { padding: [50, 50] });
+                let boundZoom = map.getBoundsZoom(allMarkersBounds);
 
                 // Adjust the zoom level if necessary
                 let finalZoom = boundZoom > this.zoom ? this.zoom : boundZoom;
-                if (this.map.getZoom() !== finalZoom) {
-                    this.map.setZoom(finalZoom);
+                if (map.getZoom() !== finalZoom) {
+                    map.setZoom(finalZoom);
                 }
             } else {
                 let defaultZoom = 2;
-                this.map.setView([0, 0], defaultZoom);
+                map.setView([0, 0], defaultZoom);
             }
         },
         onChange() {
             this.$nextTick(async () => {
                 await this._initMap();
 
-                if (this.map) {
-                    this.map.invalidateSize();
+                if (map) {
+                    map.invalidateSize();
                 }
 
                 this.addMarkers();
             });
         },
         get showMap() {
-            return this.markers?.getLayers().length > 0 ?? false;
+            return this.markerCount > 0;
         },
         addUserMarker() {
             navigator.geolocation.getCurrentPosition((position) => {
@@ -229,19 +228,16 @@ export default function (
                     });
                 }
 
-                this.userMarker = L.marker(
+                userMarker = L.marker(
                     [position.coords.latitude, position.coords.longitude],
                     options,
-                ).addTo(this.map);
+                ).addTo(map);
 
                 this.$nextTick(() => {
                     this.resizeMap();
                 });
             });
         },
-        userMarker: null,
-        map: null,
-        markers: null,
         lat: null,
         long: null,
     };

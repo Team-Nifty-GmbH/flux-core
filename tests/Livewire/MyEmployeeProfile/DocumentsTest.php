@@ -12,7 +12,12 @@ use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
-    config(['filesystems.disks.private' => ['driver' => 'local', 'root' => storage_path('app/private')]]);
+    config([
+        'filesystems.disks.private' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private'),
+        ],
+    ]);
     Storage::fake('private');
     Queue::fake();
 
@@ -101,7 +106,9 @@ test('offers only document types the employee may upload', function (): void {
     ]);
 
     Livewire::test(Documents::class)
-        ->assertViewHas('documentTypes', [['label' => 'Certificate', 'value' => $this->documentType->getKey()]]);
+        ->assertViewHas('documentTypes', [
+            ['label' => 'Certificate', 'value' => $this->documentType->getKey()],
+        ]);
 });
 
 test('shows the review note of a rejected document to the employee', function (): void {

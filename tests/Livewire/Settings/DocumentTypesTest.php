@@ -37,7 +37,13 @@ test('saving the form marks a document type as payroll record', function (): voi
         ->assertHasNoErrors()
         ->assertReturned(true);
 
-    expect(DocumentType::query()->where('name', 'Employment contract')->sole()->is_payroll_record)->toBeTrue();
+    expect(
+        DocumentType::query()
+            ->where('name', 'Employment contract')
+            ->sole()
+            ->is_payroll_record
+    )
+        ->toBeTrue();
 });
 
 test('saving a payroll record without retention is refused', function (): void {

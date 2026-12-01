@@ -78,7 +78,9 @@
                     class="w-full"
                     x-on:click="
                         $wire.save().then((success) => {
-                            isEditing = false;
+                            if (success) {
+                                isEditing = false;
+                            }
                         })
                     "
                     :text="__('Save')"

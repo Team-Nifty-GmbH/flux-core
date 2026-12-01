@@ -63,13 +63,17 @@ class Activity extends BaseActivity
 
     protected function attributeChanges(): Attribute
     {
-        return Attribute::get(fn (mixed $value): ?Collection => $this->withoutHiddenSubjectAttributes($value))
+        return Attribute::get(
+            fn (mixed $value): ?Collection => $this->withoutHiddenSubjectAttributes($value)
+        )
             ->withoutObjectCaching();
     }
 
     protected function properties(): Attribute
     {
-        return Attribute::get(fn (mixed $value): ?Collection => $this->withoutHiddenSubjectAttributes($value))
+        return Attribute::get(
+            fn (mixed $value): ?Collection => $this->withoutHiddenSubjectAttributes($value)
+        )
             ->withoutObjectCaching();
     }
 
@@ -89,8 +93,12 @@ class Activity extends BaseActivity
             return collect(Arr::except($changes, ['attributes', 'old']));
         }
 
-        $subjectClass = $this->subject_type ? morphed_model($this->subject_type) ?? $this->subject_type : null;
-        $hidden = $subjectClass && class_exists($subjectClass) ? app($subjectClass)->getHidden() : [];
+        $subjectClass = $this->subject_type
+            ? morphed_model($this->subject_type) ?? $this->subject_type
+            : null;
+        $hidden = $subjectClass && class_exists($subjectClass)
+            ? app($subjectClass)->getHidden()
+            : [];
 
         foreach (['attributes', 'old'] as $key) {
             if (is_array($changes[$key] ?? null)) {

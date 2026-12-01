@@ -43,7 +43,11 @@ class UpdateSalaryComponent extends FluxAction
         $validFrom = $this->getData('valid_from', $salaryComponent->valid_from);
         $validUntil = $this->getData('valid_until', $salaryComponent->valid_until);
 
-        if ($validFrom && $validUntil && Carbon::parse($validUntil)->lt(Carbon::parse($validFrom))) {
+        if (
+            $validFrom
+            && $validUntil
+            && Carbon::parse($validUntil)->lt(Carbon::parse($validFrom))
+        ) {
             throw ValidationException::withMessages([
                 'valid_until' => ['The valid until date must be on or after the valid from date.'],
             ])
