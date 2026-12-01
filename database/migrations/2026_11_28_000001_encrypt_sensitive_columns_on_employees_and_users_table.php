@@ -2,8 +2,8 @@
 
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -130,28 +130,39 @@ return new class() extends Migration
         foreach ($this->columns() as $table => $columns) {
             DB::table($tableName)
                 ->where('subject_type', data_get($this->morphAliases(), $table))
+                ->where(function (Builder $query) use ($jsonColumns, $columns): void {
+                    foreach ($jsonColumns as $jsonColumn) {
+                        foreach ($columns as $column) {
+                            $query->orWhere($jsonColumn, 'like', '%"' . $column . '"%');
+                        }
+                    }
+                })
                 ->select(array_merge(['id'], $jsonColumns))
                 ->chunkById(500, function (Collection $rows) use ($tableName, $jsonColumns, $columns): void {
                     foreach ($rows as $row) {
                         $values = [];
 
                         foreach ($jsonColumns as $jsonColumn) {
-                            $changes = json_decode($row->{$jsonColumn} ?? '', true);
-
-                            if (! is_array($changes)) {
-                                continue;
-                            }
-
-                            $cleaned = $changes;
+                            $changes = json_decode($row->{$jsonColumn} ?? '');
+                            $changed = false;
 
                             foreach (['attributes', 'old'] as $key) {
-                                if (is_array(data_get($cleaned, $key))) {
-                                    $cleaned[$key] = Arr::except($cleaned[$key], $columns);
+                                $logged = data_get($changes, $key);
+
+                                if (! $logged instanceof stdClass) {
+                                    continue;
+                                }
+
+                                foreach ($columns as $column) {
+                                    if (property_exists($logged, $column)) {
+                                        unset($logged->{$column});
+                                        $changed = true;
+                                    }
                                 }
                             }
 
-                            if ($cleaned !== $changes) {
-                                $values[$jsonColumn] = json_encode($cleaned);
+                            if ($changed) {
+                                $values[$jsonColumn] = json_encode($changes);
                             }
                         }
 

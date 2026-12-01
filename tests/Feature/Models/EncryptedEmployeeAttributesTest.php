@@ -201,3 +201,34 @@ test('the migration removes the plain values from the activity log', function ()
         ->and(json_decode(DB::table('activity_log')->where('id', $otherLog)->value('attribute_changes'), true))
         ->toEqual(['attributes' => ['iban' => 'DE89']]);
 });
+
+test('the migration keeps empty objects in the activity log', function (): void {
+    $log = DB::table('activity_log')->insertGetId([
+        'log_name' => 'model_events',
+        'description' => 'updated',
+        'subject_type' => 'employee',
+        'subject_id' => $this->employee->getKey(),
+        'event' => 'updated',
+        'attribute_changes' => json_encode(['attributes' => ['iban' => 'DE89'], 'old' => new stdClass()]),
+        'properties' => json_encode([
+            'attributes' => ['iban' => 'DE89'],
+            'old' => new stdClass(),
+            'meta' => new stdClass(),
+        ]),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    encryptEmployeeAttributesMigration()->up();
+
+    $row = DB::table('activity_log')->where('id', $log)->first();
+    $properties = json_decode($row->properties);
+    $changes = json_decode($row->attribute_changes);
+
+    expect($properties->attributes)->toBeInstanceOf(stdClass::class)
+        ->and((array) $properties->attributes)->toBe([])
+        ->and($properties->old)->toBeInstanceOf(stdClass::class)
+        ->and($properties->meta)->toBeInstanceOf(stdClass::class)
+        ->and($changes->attributes)->toBeInstanceOf(stdClass::class)
+        ->and($changes->old)->toBeInstanceOf(stdClass::class);
+});
