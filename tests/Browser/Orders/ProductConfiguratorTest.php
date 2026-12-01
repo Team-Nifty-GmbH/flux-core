@@ -29,7 +29,11 @@ test('configure a product in an order, see a rule violation and save', function 
         'name' => 'Extras',
         'selection_type_enum' => ConfigurationSelectionTypeEnum::Multiple,
     ]);
-    $heater = configurationItem($extras, configurationProduct(['name' => 'Heater']), ['surcharge' => 5]);
+    $heater = configurationItem(
+        $extras,
+        configurationProduct(['name' => 'Heater']),
+        ['surcharge' => 5]
+    );
     attachConfigurationGroup($server, $storage, isRequired: true);
     attachConfigurationGroup($server, $extras, sort: 1);
     $server->productConfigurationDefaults()->create([

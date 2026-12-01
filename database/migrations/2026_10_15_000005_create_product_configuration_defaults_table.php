@@ -14,7 +14,10 @@ return new class() extends Migration
                 ->constrained('products', indexName: 'pc_defaults_product_id_foreign')
                 ->cascadeOnDelete();
             $table->foreignId('product_configuration_group_item_id')
-                ->constrained('product_configuration_group_items', indexName: 'pc_defaults_item_id_foreign')
+                ->constrained(
+                    'product_configuration_group_items',
+                    indexName: 'pc_defaults_item_id_foreign'
+                )
                 ->cascadeOnDelete();
             $table->unsignedInteger('amount')->default(1);
 
@@ -23,7 +26,10 @@ return new class() extends Migration
             $table->timestamp('updated_at')->nullable();
             $table->string('updated_by')->nullable();
 
-            $table->unique(['product_id', 'product_configuration_group_item_id'], 'pc_defaults_product_item_unique');
+            $table->unique(
+                ['product_id', 'product_configuration_group_item_id'],
+                'pc_defaults_product_item_unique'
+            );
         });
     }
 

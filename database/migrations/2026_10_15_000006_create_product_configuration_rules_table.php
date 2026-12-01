@@ -11,12 +11,18 @@ return new class() extends Migration
         Schema::create('product_configuration_rules', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('product_configuration_group_item_id')
-                ->constrained('product_configuration_group_items', indexName: 'pc_rules_item_id_foreign')
+                ->constrained(
+                    'product_configuration_group_items',
+                    indexName: 'pc_rules_item_id_foreign'
+                )
                 ->cascadeOnDelete();
             $table->string('rule_type_enum');
             $table->foreignId('target_group_id')
                 ->nullable()
-                ->constrained('product_configuration_groups', indexName: 'pc_rules_target_group_id_foreign')
+                ->constrained(
+                    'product_configuration_groups',
+                    indexName: 'pc_rules_target_group_id_foreign'
+                )
                 ->cascadeOnDelete();
 
             $table->timestamp('created_at')->nullable();

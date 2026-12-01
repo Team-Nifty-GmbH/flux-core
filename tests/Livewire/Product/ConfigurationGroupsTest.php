@@ -13,7 +13,11 @@ beforeEach(function (): void {
     $this->productForm = new ProductForm(Livewire::new(ConfigurationGroups::class), 'product');
     $this->productForm->fill($this->product);
     $this->group = configurationGroup(['name' => 'Storage']);
-    $this->ssd = configurationItem($this->group, configurationProduct(['name' => 'SSD']), ['max_amount' => 2]);
+    $this->ssd = configurationItem(
+        $this->group,
+        configurationProduct(['name' => 'SSD']),
+        ['max_amount' => 2]
+    );
 });
 
 test('renders successfully', function (): void {
@@ -31,7 +35,13 @@ test('attach a group, mark it required and store a default', function (): void {
         ->call('save')
         ->assertReturned(true);
 
-    expect((bool) $this->product->productConfigurationGroups()->first()->pivot->is_required)->toBeTrue()
+    expect(
+        (bool) $this->product->productConfigurationGroups()
+            ->first()
+            ->pivot
+            ->is_required
+    )
+        ->toBeTrue()
         ->and($this->product->defaultConfiguration())
         ->toBe([['product_configuration_group_item_id' => $this->ssd->getKey(), 'amount' => 2]]);
 
@@ -49,7 +59,9 @@ test('shows a warning for requires rules on groups that are not attached', funct
     ]);
 
     Livewire::test(ConfigurationGroups::class, ['product' => $this->productForm])
-        ->assertSet('warnings', ['SSD requires an option from a group that is not attached to this product.']);
+        ->assertSet('warnings', [
+            'SSD requires an option from a group that is not attached to this product.',
+        ]);
 });
 
 test('shows a warning when the stored defaults no longer validate', function (): void {

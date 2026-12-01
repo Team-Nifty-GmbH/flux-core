@@ -22,7 +22,10 @@ class DeleteProductProductConfigurationGroup extends FluxAction
 
     public function performAction(): ?bool
     {
-        $productProductConfigurationGroup = resolve_static(ProductProductConfigurationGroup::class, 'query')
+        $productProductConfigurationGroup = resolve_static(
+            ProductProductConfigurationGroup::class,
+            'query'
+        )
             ->whereKey($this->getData('pivot_id'))
             ->first();
 

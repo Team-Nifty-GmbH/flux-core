@@ -25,7 +25,10 @@ class CreateProductConfigurationRule extends FluxAction
     {
         $targetItems = Arr::pull($this->data, 'target_items') ?? [];
 
-        $productConfigurationRule = app(ProductConfigurationRule::class, ['attributes' => $this->data]);
+        $productConfigurationRule = app(
+            ProductConfigurationRule::class,
+            ['attributes' => $this->data]
+        );
         $productConfigurationRule->save();
 
         if (! $productConfigurationRule->target_group_id) {

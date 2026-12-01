@@ -78,7 +78,9 @@ test('groups, options and rules created in the teleported modals are shown again
     $page->click(ruleModal(' button:has-text("Save")'));
     $page->wait(1);
 
-    $rule = ProductConfigurationRule::query()->where('product_configuration_group_item_id', $item->getKey())->sole();
+    $rule = ProductConfigurationRule::query()
+        ->where('product_configuration_group_item_id', $item->getKey())
+        ->sole();
     expect($rule->target_group_id)->toBe($other->getKey());
 
     $page->click(itemModal(' button:has-text("Cancel")'));
@@ -114,17 +116,29 @@ test('groups, options and rules created in the teleported modals are shown again
 
     $page->script(configurationGroupsComponent('$wire.edit(' . $group->getKey() . ')'));
     $page->wait(1);
-    $page->assertValue(groupModal(' input[wire\\:model="productConfigurationGroupForm.name"]'), 'Browser Group')
+    $page->assertValue(
+        groupModal(' input[wire\\:model="productConfigurationGroupForm.name"]'),
+        'Browser Group'
+    )
         ->assertSee('Browser Option Product')
         ->assertSee('Other Group');
 
     $page->script(configurationGroupsComponent('$wire.editItem(' . $item->getKey() . ')'));
     $page->wait(1);
-    $page->assertValue(itemModal(' input[wire\\:model="productConfigurationGroupItemForm.surcharge"]'), '12.5');
+    $page->assertValue(
+        itemModal(' input[wire\\:model="productConfigurationGroupItemForm.surcharge"]'),
+        '12.5'
+    );
 
-    $page->script(configurationGroupsComponent('$wire.editRule(' . $item->getKey() . ', ' . $rule->getKey() . ')'));
+    $page->script(configurationGroupsComponent(
+        '$wire.editRule(' . $item->getKey() . ', ' . $rule->getKey() . ')'
+    ));
     $page->wait(1);
     $page->assertScript(
-        "document.querySelector('" . ruleModal(' input[name=\"rule-target-group\"]:checked') . "')?.value === '" . $other->getKey() . "'"
+        "document.querySelector('"
+            . ruleModal(' input[name=\"rule-target-group\"]:checked')
+            . "')?.value === '"
+            . $other->getKey()
+            . "'"
     );
 });

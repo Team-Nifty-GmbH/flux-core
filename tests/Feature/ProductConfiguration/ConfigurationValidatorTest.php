@@ -30,7 +30,10 @@ beforeEach(function (): void {
     attachConfigurationGroup($this->product, $this->storage, isRequired: true);
     attachConfigurationGroup($this->product, $this->extras);
 
-    $this->validate = fn (array $configuration, bool $isDefault = false) => ConfigurationValidator::make($this->product)
+    $this->validate = fn (
+        array $configuration,
+        bool $isDefault = false
+    ) => ConfigurationValidator::make($this->product)
         ->validate($configuration, $isDefault);
     $this->entry = fn ($item, int $amount = 1) => [
         'product_configuration_group_item_id' => $item->getKey(),
@@ -104,7 +107,11 @@ test('check 6: requires on a group', function (): void {
 
     expect(($this->messages)([($this->entry)($this->ssd)]))
         ->toBe(['SSD requires a selection in Extras.'])
-        ->and(($this->messages)([($this->entry)($this->ssd), ($this->entry)($this->fan), ($this->entry)($this->led)]))
+        ->and(($this->messages)([
+            ($this->entry)($this->ssd),
+            ($this->entry)($this->fan),
+            ($this->entry)($this->led),
+        ]))
         ->toBe([]);
 });
 
@@ -115,7 +122,11 @@ test('check 6: excludes on a group', function (): void {
         'target_group_id' => $this->extras->getKey(),
     ]);
 
-    expect(($this->messages)([($this->entry)($this->hdd), ($this->entry)($this->fan), ($this->entry)($this->led)]))
+    expect(($this->messages)([
+        ($this->entry)($this->hdd),
+        ($this->entry)($this->fan),
+        ($this->entry)($this->led),
+    ]))
         ->toBe(['HDD cannot be combined with a selection in Extras.'])
         ->and(($this->messages)([($this->entry)($this->hdd)]))->toBe([]);
 });
@@ -127,9 +138,17 @@ test('check 6: requires one of several options', function (): void {
     ]);
     $rule->targetItems()->attach([$this->fan->getKey(), $this->wifi->getKey()]);
 
-    expect(($this->messages)([($this->entry)($this->ssd), ($this->entry)($this->led), ($this->entry)($this->dock)]))
+    expect(($this->messages)([
+        ($this->entry)($this->ssd),
+        ($this->entry)($this->led),
+        ($this->entry)($this->dock),
+    ]))
         ->toBe(['SSD requires one of Fan, WiFi.'])
-        ->and(($this->messages)([($this->entry)($this->ssd), ($this->entry)($this->wifi), ($this->entry)($this->dock)]))
+        ->and(($this->messages)([
+            ($this->entry)($this->ssd),
+            ($this->entry)($this->wifi),
+            ($this->entry)($this->dock),
+        ]))
         ->toBe([]);
 });
 
@@ -140,9 +159,17 @@ test('check 6: excludes options', function (): void {
     ]);
     $rule->targetItems()->attach([$this->led->getKey()]);
 
-    expect(($this->messages)([($this->entry)($this->ssd), ($this->entry)($this->led), ($this->entry)($this->fan)]))
+    expect(($this->messages)([
+        ($this->entry)($this->ssd),
+        ($this->entry)($this->led),
+        ($this->entry)($this->fan),
+    ]))
         ->toBe(['SSD cannot be combined with LED.'])
-        ->and(($this->messages)([($this->entry)($this->ssd), ($this->entry)($this->fan), ($this->entry)($this->dock)]))
+        ->and(($this->messages)([
+            ($this->entry)($this->ssd),
+            ($this->entry)($this->fan),
+            ($this->entry)($this->dock),
+        ]))
         ->toBe([]);
 });
 
@@ -160,7 +187,8 @@ test('check 6: requires on a group that is not attached can never be met, exclud
         'target_group_id' => $detached->getKey(),
     ]);
 
-    expect(($this->messages)([($this->entry)($this->ssd)]))->toBe(['SSD requires a selection in Cooling.'])
+    expect(($this->messages)([($this->entry)($this->ssd)]))
+        ->toBe(['SSD requires a selection in Cooling.'])
         ->and(($this->messages)([($this->entry)($this->hdd)]))->toBe([])
         ->and(ConfigurationValidator::make($this->product)->unsatisfiableRules())
         ->toBe(['SSD requires an option from a group that is not attached to this product.']);
@@ -186,7 +214,8 @@ test('rejects an option whose product was deleted', function (): void {
     $this->ssd->product->delete();
 
     expect(($this->messages)([($this->entry)($this->ssd)]))->toBe(['SSD is no longer available.'])
-        ->and(($this->messages)([($this->entry)($this->ssd)], true))->toBe(['SSD is no longer available.']);
+        ->and(($this->messages)([($this->entry)($this->ssd)], true))
+        ->toBe(['SSD is no longer available.']);
 });
 
 test('rejects the same option twice', function (): void {

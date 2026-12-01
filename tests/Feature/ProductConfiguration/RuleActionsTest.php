@@ -56,7 +56,9 @@ test('a rule cannot point at its own option or group', function (array $target):
     CreateProductConfigurationRule::assertValidationErrors(array_merge([
         'product_configuration_group_item_id' => $this->gpu->getKey(),
         'rule_type_enum' => 'excludes',
-    ], $target === ['group'] ? ['target_group_id' => $this->graphics->getKey()] : ['target_items' => [$this->gpu->getKey()]]), 'target_group_id');
+    ], $target === ['group']
+        ? ['target_group_id' => $this->graphics->getKey()]
+        : ['target_items' => [$this->gpu->getKey()]]), 'target_group_id');
 })->with([
     'own group' => [['group']],
     'own option' => [['option']],

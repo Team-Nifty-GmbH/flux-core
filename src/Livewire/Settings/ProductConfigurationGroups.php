@@ -206,12 +206,18 @@ class ProductConfigurationGroups extends ProductConfigurationGroupList
                 ])
                 ->all(),
             'items' => resolve_static(ProductConfigurationGroupItem::class, 'query')
-                ->where('product_configuration_group_id', '!=', $this->productConfigurationGroupForm->id)
+                ->where(
+                    'product_configuration_group_id',
+                    '!=',
+                    $this->productConfigurationGroupForm->id
+                )
                 ->with(['product:id,name', 'productConfigurationGroup:id,name'])
                 ->get(['id', 'product_id', 'product_configuration_group_id'])
                 ->map(fn (ProductConfigurationGroupItem $item) => [
                     'id' => $item->getKey(),
-                    'name' => $item->productConfigurationGroup?->name . ': ' . $item->product?->name,
+                    'name' => $item->productConfigurationGroup?->name
+                        . ': '
+                        . $item->product?->name,
                 ])
                 ->all(),
         ];
@@ -305,9 +311,13 @@ class ProductConfigurationGroups extends ProductConfigurationGroupList
                 'rules' => $item->productConfigurationRules
                     ->map(fn (ProductConfigurationRule $rule) => [
                         'id' => $rule->getKey(),
-                        'rule_type' => ConfigurationRuleTypeEnum::toArray()[$rule->rule_type_enum->value],
+                        'rule_type' => ConfigurationRuleTypeEnum::toArray()[
+                            $rule->rule_type_enum->value
+                        ],
                         'target' => $rule->targetGroup?->name
-                            ?? $rule->targetItems->map(fn ($target) => $target->product?->name)->implode(', '),
+                            ?? $rule->targetItems
+                                ->map(fn ($target) => $target->product?->name)
+                                ->implode(', '),
                     ])
                     ->all(),
             ])

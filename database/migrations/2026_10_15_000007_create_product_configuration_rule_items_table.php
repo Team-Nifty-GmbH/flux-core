@@ -11,10 +11,16 @@ return new class() extends Migration
         Schema::create('product_configuration_rule_items', function (Blueprint $table): void {
             $table->id('pivot_id');
             $table->foreignId('product_configuration_rule_id')
-                ->constrained('product_configuration_rules', indexName: 'pc_rule_items_rule_id_foreign')
+                ->constrained(
+                    'product_configuration_rules',
+                    indexName: 'pc_rule_items_rule_id_foreign'
+                )
                 ->cascadeOnDelete();
             $table->foreignId('product_configuration_group_item_id')
-                ->constrained('product_configuration_group_items', indexName: 'pc_rule_items_item_id_foreign')
+                ->constrained(
+                    'product_configuration_group_items',
+                    indexName: 'pc_rule_items_item_id_foreign'
+                )
                 ->cascadeOnDelete();
 
             $table->unique(

@@ -12,7 +12,10 @@ class ProductConfigurationRuleItem extends FluxPivot
 
     public function productConfigurationGroupItem(): BelongsTo
     {
-        return $this->belongsTo(ProductConfigurationGroupItem::class, 'product_configuration_group_item_id');
+        return $this->belongsTo(
+            ProductConfigurationGroupItem::class,
+            'product_configuration_group_item_id'
+        );
     }
 
     public function productConfigurationRule(): BelongsTo

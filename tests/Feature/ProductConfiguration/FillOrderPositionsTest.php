@@ -77,13 +77,26 @@ test('fill builds children from the configuration', function (): void {
 
 test('fill falls back to defaults and keeps the configuration of an existing position', function (): void {
     ($this->fill)([]);
-    $parent = OrderPosition::query()->whereNull('parent_id')->where('order_id', $this->order->getKey())->sole();
+    $parent = OrderPosition::query()
+        ->whereNull('parent_id')
+        ->where('order_id', $this->order->getKey())
+        ->sole();
 
     expect($parent->currentConfiguration())
         ->toBe([['product_configuration_group_item_id' => $this->hdd->getKey(), 'amount' => 1]]);
 
-    ($this->fill)(['configuration' => [['product_configuration_group_item_id' => $this->ssd->getKey(), 'amount' => 1]]]);
-    $parent = OrderPosition::query()->whereNull('parent_id')->where('order_id', $this->order->getKey())->sole();
+    ($this->fill)([
+        'configuration' => [
+            [
+                'product_configuration_group_item_id' => $this->ssd->getKey(),
+                'amount' => 1,
+            ],
+        ],
+    ]);
+    $parent = OrderPosition::query()
+        ->whereNull('parent_id')
+        ->where('order_id', $this->order->getKey())
+        ->sole();
     ($this->fill)(['id' => $parent->getKey(), 'amount' => 3]);
 
     expect($parent->refresh()->currentConfiguration())
@@ -230,7 +243,10 @@ test('fill rejects new children on an existing configured position sent without 
 
 test('fill keeps an empty configuration empty instead of applying the defaults', function (): void {
     ($this->fill)(['configuration' => []]);
-    $parent = OrderPosition::query()->whereNull('parent_id')->where('order_id', $this->order->getKey())->sole();
+    $parent = OrderPosition::query()
+        ->whereNull('parent_id')
+        ->where('order_id', $this->order->getKey())
+        ->sole();
 
     expect($parent->currentConfiguration())->toBe([]);
 

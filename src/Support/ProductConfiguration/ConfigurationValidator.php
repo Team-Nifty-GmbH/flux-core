@@ -29,7 +29,8 @@ class ConfigurationValidator
             ->with([
                 'product' => fn (Relation $query) => $query->withTrashed(),
                 'productConfigurationGroup' => fn (Relation $query) => $query->withTrashed(),
-                'productConfigurationRules.targetGroup' => fn (Relation $query) => $query->withTrashed(),
+                'productConfigurationRules.targetGroup' => fn (Relation $query) => $query
+                    ->withTrashed(),
                 'productConfigurationRules.targetItems.product:id,name',
             ])
             ->get()
@@ -51,7 +52,10 @@ class ConfigurationValidator
             ->where('rule_type_enum', ConfigurationRuleTypeEnum::Requires->value)
             ->whereHas(
                 'productConfigurationGroupItem',
-                fn (Builder $query) => $query->whereIntegerInRaw('product_configuration_group_id', $groups->keys()->all())
+                fn (Builder $query) => $query->whereIntegerInRaw(
+                    'product_configuration_group_id',
+                    $groups->keys()->all()
+                )
             )
             ->with([
                 'productConfigurationGroupItem.product:id,name',
@@ -61,7 +65,9 @@ class ConfigurationValidator
             ->filter(fn (ProductConfigurationRule $rule) => $rule->target_group_id
                 ? ! $groups->has($rule->target_group_id)
                 : $rule->targetItems->doesntContain(
-                    fn (ProductConfigurationGroupItem $target) => $groups->has($target->product_configuration_group_id)
+                    fn (ProductConfigurationGroupItem $target) => $groups->has(
+                        $target->product_configuration_group_id
+                    )
                 ))
             ->map(fn (ProductConfigurationRule $rule) => __(
                 ':item requires an option from a group that is not attached to this product.',
@@ -113,7 +119,9 @@ class ConfigurationValidator
 
         $this->throwIfAny($messages);
 
-        $selectedByGroup = $selection->groupBy(fn (array $entry) => $entry['item']->product_configuration_group_id);
+        $selectedByGroup = $selection->groupBy(
+            fn (array $entry) => $entry['item']->product_configuration_group_id
+        );
         $selectedIds = $selection->map(fn (array $entry) => $entry['item']->getKey());
 
         foreach ($groups as $group) {
@@ -121,7 +129,8 @@ class ConfigurationValidator
                 $messages,
                 $this->groupViolations(
                     $group,
-                    $selectedByGroup->get($group->getKey(), collect())->count(),
+                    $selectedByGroup->get($group->getKey(), collect())
+                        ->count(),
                     $isDefault
                 )
             );
@@ -129,7 +138,12 @@ class ConfigurationValidator
 
         foreach ($selection as $entry) {
             foreach ($entry['item']->productConfigurationRules as $rule) {
-                if ($message = $this->ruleViolation($entry['item'], $rule, $selectedByGroup, $selectedIds)) {
+                if ($message = $this->ruleViolation(
+                    $entry['item'],
+                    $rule,
+                    $selectedByGroup,
+                    $selectedIds
+                )) {
                     $messages[] = $message;
                 }
             }
@@ -145,8 +159,11 @@ class ConfigurationValidator
             ->all();
     }
 
-    protected function groupViolations(ProductConfigurationGroup $group, int $count, bool $isDefault): array
-    {
+    protected function groupViolations(
+        ProductConfigurationGroup $group,
+        int $count,
+        bool $isDefault
+    ): array {
         $messages = [];
         $isRequired = (bool) $group->pivot->is_required;
 
@@ -203,8 +220,14 @@ class ConfigurationValidator
             $replace = ['item' => $name, 'group' => $rule->targetGroup?->name];
 
             return match (true) {
-                $requires && ! $hasSelection => __(':item requires a selection in :group.', $replace),
-                ! $requires && $hasSelection => __(':item cannot be combined with a selection in :group.', $replace),
+                $requires && ! $hasSelection => __(
+                    ':item requires a selection in :group.',
+                    $replace
+                ),
+                ! $requires && $hasSelection => __(
+                    ':item cannot be combined with a selection in :group.',
+                    $replace
+                ),
                 default => null,
             };
         }
