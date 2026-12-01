@@ -18,26 +18,47 @@ beforeEach(function (): void {
     $this->priceList = PriceList::factory()->create(['is_net' => true]);
     $this->order = configurationOrder($this->priceList);
 
-    $this->server = configurationProduct(['is_configurable' => true, 'vat_rate_id' => $this->vatRate->getKey()]);
+    $this->server = configurationProduct([
+        'is_configurable' => true,
+        'vat_rate_id' => $this->vatRate->getKey(),
+    ]);
     configurationPrice($this->server, $this->priceList, '100');
     $this->storage = configurationGroup(['name' => 'Storage']);
-    $this->ssdProduct = configurationProduct(['name' => 'SSD', 'vat_rate_id' => $this->vatRate->getKey()]);
+    $this->ssdProduct = configurationProduct([
+        'name' => 'SSD',
+        'vat_rate_id' => $this->vatRate->getKey(),
+    ]);
     configurationPrice($this->ssdProduct, $this->priceList, '500');
-    $this->ssd = configurationItem($this->storage, $this->ssdProduct, ['surcharge' => 10, 'max_amount' => 4]);
-    $this->hdd = configurationItem($this->storage, configurationProduct(['name' => 'HDD']), ['surcharge' => 5]);
+    $this->ssd = configurationItem(
+        $this->storage,
+        $this->ssdProduct,
+        ['surcharge' => 10, 'max_amount' => 4]
+    );
+    $this->hdd = configurationItem(
+        $this->storage,
+        configurationProduct(['name' => 'HDD']),
+        ['surcharge' => 5]
+    );
     attachConfigurationGroup($this->server, $this->storage);
 
     $this->parent = CreateOrderPosition::make([
         'order_id' => $this->order->getKey(),
         'product_id' => $this->server->getKey(),
         'amount' => 1,
-        'configuration' => [['product_configuration_group_item_id' => $this->ssd->getKey(), 'amount' => 2]],
+        'configuration' => [
+            [
+                'product_configuration_group_item_id' => $this->ssd->getKey(),
+                'amount' => 2,
+            ],
+        ],
     ])->validate()->execute();
     $this->child = OrderPosition::query()->where('parent_id', $this->parent->getKey())->sole();
 });
 
 test('changing the parent amount scales children and keeps the surcharge price', function (): void {
-    UpdateOrderPosition::make(['id' => $this->parent->getKey(), 'amount' => 3])->validate()->execute();
+    UpdateOrderPosition::make(['id' => $this->parent->getKey(), 'amount' => 3])
+        ->validate()
+        ->execute();
 
     $child = $this->child->refresh();
     $this->order->calculatePrices()->save();
@@ -51,7 +72,12 @@ test('changing the parent amount scales children and keeps the surcharge price',
 test('a new configuration replaces all children', function (): void {
     UpdateOrderPosition::make([
         'id' => $this->parent->getKey(),
-        'configuration' => [['product_configuration_group_item_id' => $this->hdd->getKey(), 'amount' => 1]],
+        'configuration' => [
+            [
+                'product_configuration_group_item_id' => $this->hdd->getKey(),
+                'amount' => 1,
+            ],
+        ],
     ])->validate()->execute();
 
     expect($this->parent->refresh()->currentConfiguration())
@@ -64,7 +90,12 @@ test('a locked order cannot change its configuration', function (): void {
 
     UpdateOrderPosition::assertValidationErrors([
         'id' => $this->parent->getKey(),
-        'configuration' => [['product_configuration_group_item_id' => $this->hdd->getKey(), 'amount' => 1]],
+        'configuration' => [
+            [
+                'product_configuration_group_item_id' => $this->hdd->getKey(),
+                'amount' => 1,
+            ],
+        ],
     ], 'is_locked');
 });
 
@@ -81,7 +112,12 @@ test('the configuration is fixed once a child posted stock', function (): void {
 
     UpdateOrderPosition::assertValidationErrors([
         'id' => $this->parent->getKey(),
-        'configuration' => [['product_configuration_group_item_id' => $this->hdd->getKey(), 'amount' => 1]],
+        'configuration' => [
+            [
+                'product_configuration_group_item_id' => $this->hdd->getKey(),
+                'amount' => 1,
+            ],
+        ],
     ], 'configuration');
 });
 
@@ -115,7 +151,9 @@ test('children cannot be deleted, moved or swapped on their own', function (): v
 test('a child without amount bundle still scales with its configured parent', function (): void {
     OrderPosition::query()->whereKey($this->child->getKey())->update(['amount_bundle' => null]);
 
-    UpdateOrderPosition::make(['id' => $this->parent->getKey(), 'amount' => 3])->validate()->execute();
+    UpdateOrderPosition::make(['id' => $this->parent->getKey(), 'amount' => 3])
+        ->validate()
+        ->execute();
 
     expect(bccomp($this->child->refresh()->amount, '6', 2))->toBe(0);
 });
@@ -156,7 +194,12 @@ test('configuration on a normal position is rejected', function (): void {
 
     UpdateOrderPosition::assertValidationErrors([
         'id' => $normal->getKey(),
-        'configuration' => [['product_configuration_group_item_id' => $this->ssd->getKey(), 'amount' => 1]],
+        'configuration' => [
+            [
+                'product_configuration_group_item_id' => $this->ssd->getKey(),
+                'amount' => 1,
+            ],
+        ],
     ], 'configuration');
 });
 
@@ -167,10 +210,14 @@ test('deleting the parent removes its children', function (): void {
 });
 
 test('editing a configured position after one of its options was deleted', function (): void {
-    DeleteProductConfigurationGroupItem::make(['id' => $this->ssd->getKey()])->validate()->execute();
+    DeleteProductConfigurationGroupItem::make(['id' => $this->ssd->getKey()])
+        ->validate()
+        ->execute();
     $orphan = $this->child->refresh();
 
-    UpdateOrderPosition::make(['id' => $this->parent->getKey(), 'amount' => 2])->validate()->execute();
+    UpdateOrderPosition::make(['id' => $this->parent->getKey(), 'amount' => 2])
+        ->validate()
+        ->execute();
 
     expect($orphan->product_configuration_group_item_id)->toBeNull()
         ->and(bccomp($orphan->refresh()->amount, '4', 2))->toBe(0)
@@ -178,16 +225,30 @@ test('editing a configured position after one of its options was deleted', funct
 
     UpdateOrderPosition::make([
         'id' => $this->parent->getKey(),
-        'configuration' => [['product_configuration_group_item_id' => $this->hdd->getKey(), 'amount' => 1]],
+        'configuration' => [
+            [
+                'product_configuration_group_item_id' => $this->hdd->getKey(),
+                'amount' => 1,
+            ],
+        ],
     ])->validate()->execute();
 
-    expect(OrderPosition::query()->where('parent_id', $this->parent->getKey())->pluck('product_id')->all())
+    expect(
+        OrderPosition::query()
+            ->where('parent_id', $this->parent->getKey())
+            ->pluck('product_id')
+            ->all()
+    )
         ->toBe([$this->hdd->product_id]);
 });
 
 test('switching a normal position to a configurable product validates the new configuration', function (): void {
     $ram = configurationGroup(['name' => 'RAM']);
-    $ram16 = configurationItem($ram, configurationProduct(['name' => '16 GB']), ['surcharge' => 20]);
+    $ram16 = configurationItem(
+        $ram,
+        configurationProduct(['name' => '16 GB']),
+        ['surcharge' => 20]
+    );
     attachConfigurationGroup($this->server, $ram, true, 1);
     $normal = CreateOrderPosition::make([
         'order_id' => $this->order->getKey(),
@@ -203,10 +264,23 @@ test('switching a normal position to a configurable product validates the new co
     UpdateOrderPosition::make([
         'id' => $normal->getKey(),
         'product_id' => $this->server->getKey(),
-        'configuration' => [['product_configuration_group_item_id' => $ram16->getKey(), 'amount' => 1]],
+        'configuration' => [
+            [
+                'product_configuration_group_item_id' => $ram16->getKey(),
+                'amount' => 1,
+            ],
+        ],
     ])->validate()->execute();
 
-    expect(bccomp(OrderPosition::query()->where('parent_id', $normal->getKey())->sum('total_net_price'), '20', 2))
+    expect(
+        bccomp(
+            OrderPosition::query()
+                ->where('parent_id', $normal->getKey())
+                ->sum('total_net_price'),
+            '20',
+            2
+        )
+    )
         ->toBe(0);
 });
 

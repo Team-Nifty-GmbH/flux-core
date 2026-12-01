@@ -18,8 +18,10 @@ test('enums carry the spec values', function (): void {
 
 test('every new model is in the morph map', function (): void {
     expect(morph_alias(ProductConfigurationGroup::class))->toBe('product_configuration_group')
-        ->and(morph_alias(ProductConfigurationGroupItem::class))->toBe('product_configuration_group_item')
-        ->and(morph_alias(ProductProductConfigurationGroup::class))->toBe('product_product_configuration_group');
+        ->and(morph_alias(ProductConfigurationGroupItem::class))
+        ->toBe('product_configuration_group_item')
+        ->and(morph_alias(ProductProductConfigurationGroup::class))
+        ->toBe('product_product_configuration_group');
 });
 
 test('a product reaches its groups and items', function (): void {

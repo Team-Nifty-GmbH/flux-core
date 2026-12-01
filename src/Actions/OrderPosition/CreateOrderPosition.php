@@ -307,10 +307,16 @@ class CreateOrderPosition extends FluxAction
         }
 
         if (! $this->getData('created_from_id')
-            && resolve_static(OrderPosition::class, 'hasConfiguredParent', ['parentId' => $this->getData('parent_id')])
+            && resolve_static(
+                OrderPosition::class,
+                'hasConfiguredParent',
+                ['parentId' => $this->getData('parent_id')]
+            )
         ) {
             $errors += [
-                'parent_id' => [__('Configuration positions can only be changed through the configuration.')],
+                'parent_id' => [
+                    __('Configuration positions can only be changed through the configuration.'),
+                ],
             ];
         }
 

@@ -12,7 +12,10 @@ return new class() extends Migration
             $table->foreignId('product_configuration_group_item_id')
                 ->nullable()
                 ->after('product_id')
-                ->constrained('product_configuration_group_items', indexName: 'order_positions_pcg_item_id_foreign')
+                ->constrained(
+                    'product_configuration_group_items',
+                    indexName: 'order_positions_pcg_item_id_foreign'
+                )
                 ->nullOnDelete();
         });
     }

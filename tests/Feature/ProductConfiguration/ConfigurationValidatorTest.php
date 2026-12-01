@@ -15,7 +15,11 @@ beforeEach(function (): void {
         'min_selections' => 2,
         'max_selections' => 3,
     ]);
-    $this->ssd = configurationItem($this->storage, configurationProduct(['name' => 'SSD']), ['max_amount' => 2]);
+    $this->ssd = configurationItem(
+        $this->storage,
+        configurationProduct(['name' => 'SSD']),
+        ['max_amount' => 2]
+    );
     $this->hdd = configurationItem($this->storage, configurationProduct(['name' => 'HDD']));
     $this->fan = configurationItem($this->extras, configurationProduct(['name' => 'Fan']));
     $this->led = configurationItem($this->extras, configurationProduct(['name' => 'LED']));
@@ -96,7 +100,9 @@ test('check 7: deleted groups and deleted options are rejected', function (): vo
     attachConfigurationGroup($this->product, $trashedGroup);
     $trashedGroup->delete();
 
-    expect(($this->messages)([['product_configuration_group_item_id' => $deletedItemId, 'amount' => 1]]))
+    expect(($this->messages)([
+        ['product_configuration_group_item_id' => $deletedItemId, 'amount' => 1],
+    ]))
         ->toBe(['The selected option no longer exists.'])
         ->and(($this->messages)([($this->entry)($this->ssd), ($this->entry)($oldItem)]))
         ->toBe(['Old has been deleted.']);

@@ -21,7 +21,10 @@ class CreateProductConfigurationGroupItem extends FluxAction
 
     public function performAction(): ProductConfigurationGroupItem
     {
-        $productConfigurationGroupItem = app(ProductConfigurationGroupItem::class, ['attributes' => $this->data]);
+        $productConfigurationGroupItem = app(
+            ProductConfigurationGroupItem::class,
+            ['attributes' => $this->data]
+        );
         $productConfigurationGroupItem->save();
 
         return $productConfigurationGroupItem->refresh();
@@ -34,7 +37,10 @@ class CreateProductConfigurationGroupItem extends FluxAction
 
         $this->addRules([
             'product_id' => Rule::unique('product_configuration_group_items', 'product_id')
-                ->where('product_configuration_group_id', $this->getData('product_configuration_group_id') ?? 0),
+                ->where(
+                    'product_configuration_group_id',
+                    $this->getData('product_configuration_group_id') ?? 0
+                ),
         ]);
     }
 }

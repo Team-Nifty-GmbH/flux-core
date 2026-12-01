@@ -41,7 +41,8 @@ class CalculateProductConfigurationPrice extends FluxAction
         );
 
         $vatRateId = $this->getData('vat_rate_id');
-        $unitPrice = $this->getData('unit_price') ?? $pricing->productUnitPrice($product, $vatRateId);
+        $unitPrice = $this->getData('unit_price')
+            ?? $pricing->productUnitPrice($product, $vatRateId);
         $positions = ConfigurationValidator::make($product)
             ->selection($this->getData('configuration'))
             ->map(fn (array $entry) => [
@@ -53,7 +54,10 @@ class CalculateProductConfigurationPrice extends FluxAction
 
         $piecePrice = array_reduce(
             $positions,
-            fn (string $carry, array $position) => bcadd($carry, bcmul($position['unit_price'], $position['amount'])),
+            fn (string $carry, array $position) => bcadd(
+                $carry,
+                bcmul($position['unit_price'], $position['amount'])
+            ),
             $unitPrice
         );
 

@@ -23,7 +23,10 @@ class CreateProductConfigurationGroup extends FluxAction
 
     public function performAction(): ProductConfigurationGroup
     {
-        $productConfigurationGroup = app(ProductConfigurationGroup::class, ['attributes' => $this->data]);
+        $productConfigurationGroup = app(
+            ProductConfigurationGroup::class,
+            ['attributes' => $this->data]
+        );
         $productConfigurationGroup->save();
 
         return $productConfigurationGroup->refresh();
@@ -34,7 +37,9 @@ class CreateProductConfigurationGroup extends FluxAction
         $this->data['selection_type_enum'] ??= ConfigurationSelectionTypeEnum::Single->value;
         $this->data['price_mode_enum'] ??= ConfigurationPriceModeEnum::Surcharge->value;
 
-        if ($this->getData('selection_type_enum') === ConfigurationSelectionTypeEnum::Single->value) {
+        if ($this->getData('selection_type_enum')
+            === ConfigurationSelectionTypeEnum::Single->value
+        ) {
             $this->data['min_selections'] = null;
             $this->data['max_selections'] = null;
         }

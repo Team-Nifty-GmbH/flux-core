@@ -58,9 +58,15 @@ class DeleteOrderPosition extends FluxAction
             ];
         }
 
-        if (resolve_static(OrderPosition::class, 'hasConfiguredParent', ['parentId' => $orderPosition->parent_id])) {
+        if (resolve_static(
+            OrderPosition::class,
+            'hasConfiguredParent',
+            ['parentId' => $orderPosition->parent_id]
+        )) {
             $errors += [
-                'parent_id' => [__('Configuration positions can only be changed through the configuration.')],
+                'parent_id' => [
+                    __('Configuration positions can only be changed through the configuration.'),
+                ],
             ];
         }
 

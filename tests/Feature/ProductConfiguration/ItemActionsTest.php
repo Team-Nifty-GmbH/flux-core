@@ -107,7 +107,11 @@ test('update accepts a plain product', function (): void {
 test('delete removes the option', function (): void {
     $item = configurationItem($this->group);
 
-    expect(DeleteProductConfigurationGroupItem::make(['id' => $item->getKey()])->validate()->execute())
+    expect(
+        DeleteProductConfigurationGroupItem::make(['id' => $item->getKey()])
+            ->validate()
+            ->execute()
+    )
         ->toBeTrue();
     $this->assertDatabaseMissing('product_configuration_group_items', ['id' => $item->getKey()]);
 });

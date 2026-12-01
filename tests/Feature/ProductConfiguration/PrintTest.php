@@ -13,8 +13,16 @@ test('configuration children print amount and price, a zero surcharge prints no 
     $server = configurationProduct(['is_configurable' => true]);
     configurationPrice($server, $priceList, '100');
     $group = configurationGroup(['selection_type_enum' => 'multiple']);
-    $free = configurationItem($group, configurationProduct(['name' => 'Free Cable']), ['surcharge' => 0]);
-    $paid = configurationItem($group, configurationProduct(['name' => 'Paid Fan']), ['surcharge' => 25]);
+    $free = configurationItem(
+        $group,
+        configurationProduct(['name' => 'Free Cable']),
+        ['surcharge' => 0]
+    );
+    $paid = configurationItem(
+        $group,
+        configurationProduct(['name' => 'Paid Fan']),
+        ['surcharge' => 25]
+    );
     attachConfigurationGroup($server, $group);
 
     $parent = CreateOrderPosition::make([
@@ -35,7 +43,10 @@ test('configuration children print amount and price, a zero surcharge prints no 
             'isNet' => true,
         ])->render();
     };
-    $children = OrderPosition::query()->where('parent_id', $parent->getKey())->get()->keyBy('product_configuration_group_item_id');
+    $children = OrderPosition::query()
+        ->where('parent_id', $parent->getKey())
+        ->get()
+        ->keyBy('product_configuration_group_item_id');
 
     $freeHtml = $render($children->get($free->getKey()));
     $paidHtml = $render($children->get($paid->getKey()));

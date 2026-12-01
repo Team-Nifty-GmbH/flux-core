@@ -237,7 +237,8 @@ class FillOrderPositions extends FluxAction
 
         if ($orderPosition->product?->is_configurable) {
             $configurationChildren = is_null($configuration)
-                ? $orderPosition->children()->get()
+                ? $orderPosition->children()
+                    ->get()
                 : resolve_static(
                     ConfigurationPositions::class,
                     'childrenFor',
@@ -340,7 +341,9 @@ class FillOrderPositions extends FluxAction
                         ->value('parent_id'),
                 ]
             )) {
-                $errors['parent_id'] = [__('Configuration positions can only be changed through the configuration.')];
+                $errors['parent_id'] = [
+                    __('Configuration positions can only be changed through the configuration.'),
+                ];
             }
         }
 
@@ -524,9 +527,13 @@ class FillOrderPositions extends FluxAction
 
         if ($orderPosition['configuration'] ?? false) {
             if ($validated['is_free_text'] ?? false) {
-                $errors['configuration'] = [__('A free text position cannot carry a configuration.')];
+                $errors['configuration'] = [
+                    __('A free text position cannot carry a configuration.'),
+                ];
             } elseif (! $configurableProduct) {
-                $errors['configuration'] = [__('Only configurable products accept a configuration.')];
+                $errors['configuration'] = [
+                    __('Only configurable products accept a configuration.'),
+                ];
             }
         }
 
@@ -537,15 +544,25 @@ class FillOrderPositions extends FluxAction
                 ->first();
 
             if ($children) {
-                $errors['children'] = [__('Configurable products take a configuration instead of children.')];
+                $errors['children'] = [
+                    __('Configurable products take a configuration instead of children.'),
+                ];
             } elseif (! array_key_exists('configuration', $errors)) {
                 if ($isSent
                     && $existing?->children()
-                        ->where(fn (Builder $query) => $query->whereHas('stockPostings')->orWhereHas('descendants'))
+                        ->where(
+                            fn (Builder $query) => $query
+                                ->whereHas('stockPostings')
+                                ->orWhereHas('descendants')
+                        )
                         ->exists()
                 ) {
-                    $errors['configuration'] = [__('The configuration cannot be changed after stock was posted.')];
-                } elseif ($isSent || (int) $existing?->product_id !== $configurableProduct->getKey()) {
+                    $errors['configuration'] = [
+                        __('The configuration cannot be changed after stock was posted.'),
+                    ];
+                } elseif ($isSent
+                    || (int) $existing?->product_id !== $configurableProduct->getKey()
+                ) {
                     try {
                         $order = resolve_static(Order::class, 'query')
                             ->whereKey($this->data['order_id'])

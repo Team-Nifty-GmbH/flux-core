@@ -17,12 +17,18 @@ beforeEach(function (): void {
     $this->netList = PriceList::factory()->create(['is_net' => true]);
     $this->grossList = PriceList::factory()->create(['is_net' => false]);
 
-    $this->server = configurationProduct(['is_configurable' => true, 'vat_rate_id' => $this->vatRate->getKey()]);
+    $this->server = configurationProduct([
+        'is_configurable' => true,
+        'vat_rate_id' => $this->vatRate->getKey(),
+    ]);
     configurationPrice($this->server, $this->netList, '100');
     configurationPrice($this->server, $this->grossList, '119');
 
     $this->storage = configurationGroup(['name' => 'Storage']);
-    $this->ssdProduct = configurationProduct(['name' => 'SSD', 'vat_rate_id' => $this->vatRate->getKey()]);
+    $this->ssdProduct = configurationProduct([
+        'name' => 'SSD',
+        'vat_rate_id' => $this->vatRate->getKey(),
+    ]);
     configurationPrice($this->ssdProduct, $this->netList, '999');
     $this->ssd = configurationItem($this->storage, $this->ssdProduct, ['surcharge' => 10]);
 
@@ -31,10 +37,17 @@ beforeEach(function (): void {
         'selection_type_enum' => ConfigurationSelectionTypeEnum::Multiple,
         'price_mode_enum' => ConfigurationPriceModeEnum::ProductPrice,
     ]);
-    $this->fanProduct = configurationProduct(['name' => 'Fan', 'vat_rate_id' => $this->vatRate->getKey()]);
+    $this->fanProduct = configurationProduct([
+        'name' => 'Fan',
+        'vat_rate_id' => $this->vatRate->getKey(),
+    ]);
     configurationPrice($this->fanProduct, $this->netList, '20');
     configurationPrice($this->fanProduct, $this->grossList, '23.80');
-    $this->fan = configurationItem($this->extras, $this->fanProduct, ['surcharge' => 5, 'max_amount' => 3]);
+    $this->fan = configurationItem(
+        $this->extras,
+        $this->fanProduct,
+        ['surcharge' => 5, 'max_amount' => 3]
+    );
 
     attachConfigurationGroup($this->server, $this->storage);
     attachConfigurationGroup($this->server, $this->extras);
@@ -102,7 +115,12 @@ test('a negative surcharge lowers the total', function (): void {
     $this->ssd->update(['surcharge' => -30]);
 
     $result = ($this->calculate)([
-        'configuration' => [['product_configuration_group_item_id' => $this->ssd->getKey(), 'amount' => 1]],
+        'configuration' => [
+            [
+                'product_configuration_group_item_id' => $this->ssd->getKey(),
+                'amount' => 1,
+            ],
+        ],
         'price_list_id' => $this->netList->getKey(),
     ]);
 
@@ -113,7 +131,12 @@ test('a configuration whose total drops below zero is rejected', function (): vo
     $this->ssd->update(['surcharge' => -130]);
 
     expect(fn () => ($this->calculate)([
-        'configuration' => [['product_configuration_group_item_id' => $this->ssd->getKey(), 'amount' => 1]],
+        'configuration' => [
+            [
+                'product_configuration_group_item_id' => $this->ssd->getKey(),
+                'amount' => 1,
+            ],
+        ],
         'price_list_id' => $this->netList->getKey(),
     ]))->toThrow(ValidationException::class, 'The configuration total must not be negative.');
 });
@@ -126,6 +149,11 @@ test('the preview only accepts configurable products and valid configurations', 
 
     CalculateProductConfigurationPrice::assertValidationErrors([
         'product_id' => $this->server->getKey(),
-        'configuration' => [['product_configuration_group_item_id' => $this->fan->getKey(), 'amount' => 4]],
+        'configuration' => [
+            [
+                'product_configuration_group_item_id' => $this->fan->getKey(),
+                'amount' => 4,
+            ],
+        ],
     ], 'configuration');
 });
