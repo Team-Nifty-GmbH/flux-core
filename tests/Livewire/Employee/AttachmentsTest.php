@@ -64,3 +64,17 @@ test('creating documents needs access to the employee', function (): void {
 
     expect($this->employee->media()->where('collection_name', 'documents')->exists())->toBeFalse();
 });
+
+test('hides document creation and signature links without access to the employee', function (): void {
+    Permission::findOrCreate(route_to_permission('human-resources.employees.id', false), 'web');
+
+    Livewire::test(Attachments::class, ['modelId' => $this->employee->getKey()])
+        ->assertDontSeeText(__('Create Documents'))
+        ->assertDontSeeLivewire('employee.signature-link-generator');
+
+    $this->user->givePermissionTo(route_to_permission('human-resources.employees.id', false));
+
+    Livewire::test(Attachments::class, ['modelId' => $this->employee->getKey()])
+        ->assertSeeText(__('Create Documents'))
+        ->assertSeeLivewire('employee.signature-link-generator');
+});

@@ -1,6 +1,6 @@
 <div>
-    {{ $this->renderCreateDocumentsModal() }}
     @if ($hasPrintLayouts)
+        {{ $this->renderCreateDocumentsModal() }}
         <div class="mb-4 flex flex-col gap-4 md:flex-row md:items-start">
             <x-button
                 color="indigo"

@@ -23,23 +23,25 @@ class Attachments extends FolderTree
             'flux::livewire.employee.attachments',
             array_merge(
                 parent::render()->getData(),
-                ['hasPrintLayouts' => (bool) $this->getPrintLayouts()]
+                ['hasPrintLayouts' => $this->canManageDocuments() && $this->getPrintLayouts()]
             )
         );
     }
 
     public function createDocuments(): void
     {
-        abort_unless(
-            PermissionSet::make()->allows(route_to_permission('human-resources.employees.id', false)),
-            403
-        );
+        abort_unless($this->canManageDocuments(), 403);
 
         $this->createDocumentFromItems(
             resolve_static(Employee::class, 'query')->whereKey($this->modelId)->firstOrFail()
         );
 
         $this->mediaTree = $this->getTree();
+    }
+
+    protected function canManageDocuments(): bool
+    {
+        return PermissionSet::make()->allows(route_to_permission('human-resources.employees.id', false));
     }
 
     protected function getPrintLayouts(): array
