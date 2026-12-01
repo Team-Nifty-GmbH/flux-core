@@ -40,7 +40,12 @@ class UpdateDocumentType extends FluxAction
                 ->with('documentType')
                 ->get()
                 ->each(fn (Media $media) => $media
-                    ->forceFill(['retain_until' => max($media->retain_until, app(DocumentRetention::class)($media))])
+                    ->forceFill([
+                        'retain_until' => max(
+                            $media->retain_until,
+                            app(DocumentRetention::class)($media)
+                        ),
+                    ])
                     ->save()
                 );
         }
