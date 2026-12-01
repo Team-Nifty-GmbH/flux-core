@@ -355,6 +355,12 @@
                                                 $event.detail.select?.bank_name;
                                             $wire.purchaseInvoiceForm.account_holder =
                                                 $event.detail.select?.account_holder;
+                                            $wire.purchaseInvoiceForm.account_number =
+                                                null;
+                                            $wire.purchaseInvoiceForm.bank_code =
+                                                null;
+                                            $wire.purchaseInvoiceForm.bank_country_id =
+                                                null;
                                         "
                                         wire:model="purchaseInvoiceForm.lay_out_user_id"
                                         select="label:label|value:id"
@@ -381,19 +387,7 @@
                                     wire:model="purchaseInvoiceForm.bic"
                                     :label="__('BIC')"
                                 />
-                                <div
-                                    class="contents"
-                                    x-data="{
-                                        bankCountryIsos: @js(resolve_static(\FluxErp\Models\Country::class, 'query')->whereIn('iso_alpha2', ['US', 'AU'])->pluck('iso_alpha2', 'id')),
-                                        bankCodeLabel(countryId) {
-                                            return (
-                                                { US: @js(__('Routing number')), AU: @js(__('BSB')) }[
-                                                    this.bankCountryIsos[countryId]
-                                                ] ?? @js(__('Bank code'))
-                                            );
-                                        },
-                                    }"
-                                >
+                                <x-flux::bank-code-labels class="contents">
                                     <x-input
                                         wire:model="purchaseInvoiceForm.account_number"
                                         :label="__('Account number')"
@@ -427,7 +421,7 @@
                                             ],
                                         ]"
                                     />
-                                </div>
+                                </x-flux::bank-code-labels>
                                 <x-input
                                     wire:model="purchaseInvoiceForm.bank_name"
                                     :label="__('Bank Name')"

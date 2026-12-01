@@ -1,18 +1,6 @@
 <div>
     <x-modal id="edit-contact-bank-connection">
-        <div
-            class="flex flex-col gap-1.5"
-            x-data="{
-                bankCountryIsos: @js(resolve_static(\FluxErp\Models\Country::class, 'query')->whereIn('iso_alpha2', ['US', 'AU'])->pluck('iso_alpha2', 'id')),
-                bankCodeLabel(countryId) {
-                    return (
-                        { US: @js(__('Routing number')), AU: @js(__('BSB')) }[
-                            this.bankCountryIsos[countryId]
-                        ] ?? @js(__('Bank code'))
-                    );
-                },
-            }"
-        >
+        <x-flux::bank-code-labels class="flex flex-col gap-1.5">
             <x-input
                 wire:model="contactBankConnection.iban"
                 :label="__('IBAN')"
@@ -58,7 +46,7 @@
                 wire:model="contactBankConnection.account_holder"
                 :label="__('Account holder')"
             />
-        </div>
+        </x-flux::bank-code-labels>
         <x-slot:footer>
             <x-button
                 color="secondary"

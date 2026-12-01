@@ -221,19 +221,7 @@
                 </div>
             </div>
             <x-input x-model="$wire.$parent.order.bic" :label="__('BIC')" />
-            <div
-                class="flex flex-col gap-4"
-                x-data="{
-                    bankCountryIsos: @js(resolve_static(\FluxErp\Models\Country::class, 'query')->whereIn('iso_alpha2', ['US', 'AU'])->pluck('iso_alpha2', 'id')),
-                    bankCodeLabel(countryId) {
-                        return (
-                            { US: @js(__('Routing number')), AU: @js(__('BSB')) }[
-                                this.bankCountryIsos[countryId]
-                            ] ?? @js(__('Bank code'))
-                        );
-                    },
-                }"
-            >
+            <x-flux::bank-code-labels class="flex flex-col gap-4">
                 <x-input
                     x-model="$wire.$parent.order.account_number"
                     :label="__('Account number')"
@@ -263,7 +251,7 @@
                         ],
                     ]"
                 />
-            </div>
+            </x-flux::bank-code-labels>
             <x-input
                 x-model="$wire.$parent.order.bank_name"
                 :label="__('Bank Name')"
