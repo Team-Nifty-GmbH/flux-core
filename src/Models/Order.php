@@ -218,8 +218,8 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
 
                 $order->calculateBalance();
 
-                if (is_null($order->payment_reminder_next_date) && ! is_null($order->invoice_date)) {
-                    $order->payment_reminder_next_date = $order->invoice_date->addDays(
+                if (is_null($order->payment_reminder_next_date) && ! is_null($order->payment_target_date)) {
+                    $order->payment_reminder_next_date = $order->payment_target_date->copy()->addDays(
                         $order->payment_reminder_days_1
                     );
                 }
@@ -481,6 +481,18 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
         return 'document-text';
     }
 
+    // Number and commission first, then the texts written on the order. The invoice address is left out: Meilisearch
+    // fails the whole batch on a key missing from a json column, and the snapshot does not always carry every key.
+    protected static function embedderDocumentTemplate(): ?string
+    {
+        return implode("\n", [
+            '{{ doc.order_number }} {{ doc.invoice_number }} {{ doc.commission }}',
+            '{{ doc.header | strip_html }}',
+            '{{ doc.footer | strip_html }}',
+            '{{ doc.logistic_note }}',
+        ]);
+    }
+
     protected function casts(): array
     {
         return [
@@ -655,6 +667,11 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
     public function purchaseInvoice(): HasOne
     {
         return $this->hasOne(PurchaseInvoice::class);
+    }
+
+    public function rebateAgreement(): HasOne
+    {
+        return $this->hasOne(RebateAgreement::class, 'rebate_order_id');
     }
 
     public function responsibleUser(): BelongsTo
@@ -1504,6 +1521,7 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
     {
         $paid = $this->transactions()
             ->withPivot(['amount', 'order_currency_amount'])
+            ->wherePivot('is_accepted', true)
             ->get()
             ->reduce(
                 fn (string $carry, Transaction $transaction) => bcadd(

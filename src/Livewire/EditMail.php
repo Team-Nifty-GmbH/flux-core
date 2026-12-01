@@ -15,6 +15,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Bus;
 use Laravel\SerializableClosure\SerializableClosure;
+use Laravel\SerializableClosure\Serializers\Signed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Renderless;
 use Livewire\Component;
@@ -570,10 +571,7 @@ class EditMail extends Component
 
                 $data['template_id'] = $selectedTemplateId;
 
-                $bladeParams = data_get($mailMessage, 'blade_parameters');
-                if (data_get($mailMessage, 'blade_parameters_serialized') && is_string($bladeParams)) {
-                    $bladeParams = unserialize($bladeParams);
-                }
+                $bladeParams = $this->getBladeParameters($data);
 
                 if ($bladeParams instanceof SerializableClosure) {
                     $data['blade_parameters'] = serialize($bladeParams);
@@ -654,10 +652,7 @@ class EditMail extends Component
 
                 $data['template_id'] = $selectedTemplateId;
 
-                $bladeParams = data_get($mailMessage, 'blade_parameters');
-                if (data_get($mailMessage, 'blade_parameters_serialized') && is_string($bladeParams)) {
-                    $bladeParams = unserialize($bladeParams);
-                }
+                $bladeParams = $this->getBladeParameters($data);
 
                 if ($bladeParams instanceof SerializableClosure) {
                     $data['blade_parameters'] = serialize($bladeParams);
@@ -730,10 +725,19 @@ class EditMail extends Component
         $bladeParameters = data_get($mailMessage, 'blade_parameters');
 
         if (data_get($mailMessage, 'blade_parameters_serialized') && is_string($bladeParameters)) {
-            $bladeParameters = unserialize($bladeParameters);
+            try {
+                $bladeParameters = unserialize(
+                    $bladeParameters,
+                    ['allowed_classes' => [SerializableClosure::class, Signed::class]]
+                );
+            } catch (Throwable) {
+                return null;
+            }
         }
 
-        return $bladeParameters;
+        return $bladeParameters instanceof SerializableClosure || is_array($bladeParameters)
+            ? $bladeParameters
+            : null;
     }
 
     protected function renderMessageContent(array $message, array|object $bladeParams): array
