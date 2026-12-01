@@ -176,3 +176,15 @@ test('update requires bic when an account number is added', function (): void {
         'bic'
     );
 });
+
+test('create credit account without iban', function (): void {
+    $conn = CreateContactBankConnection::make([
+        'contact_id' => $this->contact->getKey(),
+        'is_credit_account' => true,
+        'bank_name' => 'X',
+    ])->validate()->execute();
+
+    expect($conn)
+        ->is_credit_account->toBeTrue()
+        ->iban->toBeNull();
+});
