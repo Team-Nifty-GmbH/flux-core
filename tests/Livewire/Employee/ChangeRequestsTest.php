@@ -5,6 +5,7 @@ use FluxErp\Enums\EmployeeChangeRequestStateEnum;
 use FluxErp\Livewire\Employee\ChangeRequests;
 use FluxErp\Models\Employee;
 use FluxErp\Models\User;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -130,4 +131,17 @@ test('the raw request data is not offered as column', function (): void {
     expect($cols)->toContain('state')
         ->not->toContain('data')
         ->not->toContain('previous_data');
+});
+
+test('does not accept another employee from the client', function (): void {
+    $otherEmployee = app(Employee::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'firstname' => 'Erika',
+        'lastname' => 'Musterfrau',
+        'is_active' => true,
+    ]);
+
+    expect(fn () => Livewire::test(ChangeRequests::class, ['employeeId' => $this->employee->getKey()])
+        ->set('employeeId', $otherEmployee->getKey())
+    )->toThrow(CannotUpdateLockedPropertyException::class);
 });
