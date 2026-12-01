@@ -66,8 +66,10 @@ function configurationPrice(Product $product, PriceList $priceList, string $pric
     ]);
 }
 
-function configurationOrder(PriceList $priceList, OrderTypeEnum $orderTypeEnum = OrderTypeEnum::Order): Order
-{
+function configurationOrder(
+    PriceList $priceList,
+    OrderTypeEnum $orderTypeEnum = OrderTypeEnum::Order
+): Order {
     Warehouse::default() ?? Warehouse::factory()->create(['is_default' => true]);
     $contact = Contact::factory()->create();
     $address = Address::factory()->create(['contact_id' => $contact->getKey()]);

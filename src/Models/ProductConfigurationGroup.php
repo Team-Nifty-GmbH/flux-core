@@ -32,7 +32,8 @@ class ProductConfigurationGroup extends FluxModel
 
     public function productConfigurationGroupItems(): HasMany
     {
-        return $this->hasMany(ProductConfigurationGroupItem::class)->orderBy('sort');
+        return $this->hasMany(ProductConfigurationGroupItem::class)
+            ->orderBy('sort');
     }
 
     public function products(): BelongsToMany

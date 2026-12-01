@@ -85,7 +85,9 @@ test('switching a group to single clears min and max', function (): void {
 test('delete soft deletes an unused group', function (): void {
     $group = configurationGroup();
 
-    $result = DeleteProductConfigurationGroup::make(['id' => $group->getKey()])->validate()->execute();
+    $result = DeleteProductConfigurationGroup::make(['id' => $group->getKey()])
+        ->validate()
+        ->execute();
 
     expect($result)->toBeTrue();
     $this->assertSoftDeleted('product_configuration_groups', ['id' => $group->getKey()]);

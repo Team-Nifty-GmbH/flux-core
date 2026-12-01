@@ -39,7 +39,8 @@ class UpdateProductConfigurationGroup extends FluxAction
             ->whereKey($this->getData('id'))
             ->first(['id', 'selection_type_enum']);
 
-        $selectionType = $this->getData('selection_type_enum') ?? $stored?->selection_type_enum?->value;
+        $selectionType = $this->getData('selection_type_enum')
+            ?? $stored?->selection_type_enum?->value;
 
         if ($selectionType === ConfigurationSelectionTypeEnum::Single->value) {
             $this->data['min_selections'] = null;

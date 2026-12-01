@@ -12,7 +12,9 @@ use FluxErp\Models\VatRate;
 require_once __DIR__ . '/Helpers.php';
 
 test('a new product can be configurable', function (): void {
-    $product = CreateProduct::make(['name' => 'Server', 'is_configurable' => true])->validate()->execute();
+    $product = CreateProduct::make(['name' => 'Server', 'is_configurable' => true])
+        ->validate()
+        ->execute();
 
     expect($product->is_configurable)->toBeTrue();
 });
@@ -165,7 +167,11 @@ test('detaching a group removes only that assignment', function (): void {
 
     expect($product->productConfigurationGroups()->pluck('product_configuration_groups.id')->all())
         ->toBe([$power->getKey()])
-        ->and($otherProduct->productConfigurationGroups()->pluck('product_configuration_groups.id')->all())
+        ->and(
+            $otherProduct->productConfigurationGroups()
+                ->pluck('product_configuration_groups.id')
+                ->all()
+        )
         ->toBe([$storage->getKey()]);
 });
 
@@ -174,7 +180,9 @@ test('switching is_configurable off detaches groups', function (): void {
     $group = configurationGroup();
     attachConfigurationGroup($product, $group);
 
-    UpdateProduct::make(['id' => $product->getKey(), 'is_configurable' => false])->validate()->execute();
+    UpdateProduct::make(['id' => $product->getKey(), 'is_configurable' => false])
+        ->validate()
+        ->execute();
 
     expect($product->productConfigurationGroups()->count())->toBe(0);
 });

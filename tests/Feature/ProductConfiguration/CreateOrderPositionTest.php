@@ -16,7 +16,10 @@ beforeEach(function (): void {
     $this->priceList = PriceList::factory()->create(['is_net' => true]);
     $this->order = configurationOrder($this->priceList);
 
-    $this->server = configurationProduct(['is_configurable' => true, 'vat_rate_id' => $this->vatRate->getKey()]);
+    $this->server = configurationProduct([
+        'is_configurable' => true,
+        'vat_rate_id' => $this->vatRate->getKey(),
+    ]);
     configurationPrice($this->server, $this->priceList, '100');
 
     $this->storage = configurationGroup(['name' => 'Storage']);
@@ -41,7 +44,12 @@ beforeEach(function (): void {
 
 test('a configuration creates priced children under the parent', function (): void {
     $parent = ($this->create)([
-        'configuration' => [['product_configuration_group_item_id' => $this->ssd->getKey(), 'amount' => 2]],
+        'configuration' => [
+            [
+                'product_configuration_group_item_id' => $this->ssd->getKey(),
+                'amount' => 2,
+            ],
+        ],
     ]);
 
     $child = OrderPosition::query()->where('parent_id', $parent->getKey())->sole();
@@ -72,7 +80,12 @@ test('without configuration a required group blocks the position', function (): 
 
 test('the order total counts parent and children', function (): void {
     ($this->create)([
-        'configuration' => [['product_configuration_group_item_id' => $this->ssd->getKey(), 'amount' => 2]],
+        'configuration' => [
+            [
+                'product_configuration_group_item_id' => $this->ssd->getKey(),
+                'amount' => 2,
+            ],
+        ],
     ]);
 
     $this->order->calculatePrices()->save();
@@ -82,8 +95,16 @@ test('the order total counts parent and children', function (): void {
 
 test('an invalid configuration blocks the position', function (): void {
     expect(fn () => ($this->create)([
-        'configuration' => [['product_configuration_group_item_id' => $this->ssd->getKey(), 'amount' => 5]],
-    ]))->toThrow(Illuminate\Validation\ValidationException::class, 'SSD needs an amount between 1 and 4.');
+        'configuration' => [
+            [
+                'product_configuration_group_item_id' => $this->ssd->getKey(),
+                'amount' => 5,
+            ],
+        ],
+    ]))->toThrow(
+        Illuminate\Validation\ValidationException::class,
+        'SSD needs an amount between 1 and 4.'
+    );
 
     expect(OrderPosition::query()->where('order_id', $this->order->getKey())->count())->toBe(0);
 });
@@ -92,7 +113,12 @@ test('configuration is forbidden for a normal product', function (): void {
     CreateOrderPosition::assertValidationErrors([
         'order_id' => $this->order->getKey(),
         'product_id' => $this->ssd->product_id,
-        'configuration' => [['product_configuration_group_item_id' => $this->ssd->getKey(), 'amount' => 1]],
+        'configuration' => [
+            [
+                'product_configuration_group_item_id' => $this->ssd->getKey(),
+                'amount' => 1,
+            ],
+        ],
     ], 'configuration');
 });
 
@@ -102,7 +128,12 @@ test('a free text position cannot carry a configuration', function (): void {
         'product_id' => $this->server->getKey(),
         'name' => 'Free',
         'is_free_text' => true,
-        'configuration' => [['product_configuration_group_item_id' => $this->ssd->getKey(), 'amount' => 1]],
+        'configuration' => [
+            [
+                'product_configuration_group_item_id' => $this->ssd->getKey(),
+                'amount' => 1,
+            ],
+        ],
     ], 'configuration');
 });
 
@@ -110,13 +141,26 @@ test('creating a position whose configuration total is negative fails', function
     $this->ssd->update(['surcharge' => -60]);
 
     expect(fn () => ($this->create)([
-        'configuration' => [['product_configuration_group_item_id' => $this->ssd->getKey(), 'amount' => 2]],
-    ]))->toThrow(Illuminate\Validation\ValidationException::class, 'The configuration total must not be negative.');
+        'configuration' => [
+            [
+                'product_configuration_group_item_id' => $this->ssd->getKey(),
+                'amount' => 2,
+            ],
+        ],
+    ]))->toThrow(
+        Illuminate\Validation\ValidationException::class,
+        'The configuration total must not be negative.'
+    );
 });
 
 test('a child cannot be added to a configured position by hand', function (): void {
     $parent = ($this->create)([
-        'configuration' => [['product_configuration_group_item_id' => $this->hdd->getKey(), 'amount' => 1]],
+        'configuration' => [
+            [
+                'product_configuration_group_item_id' => $this->hdd->getKey(),
+                'amount' => 1,
+            ],
+        ],
     ]);
 
     CreateOrderPosition::assertValidationErrors([
@@ -128,7 +172,12 @@ test('a child cannot be added to a configured position by hand', function (): vo
 
 test('replicating an order copies the configured position once', function (): void {
     ($this->create)([
-        'configuration' => [['product_configuration_group_item_id' => $this->ssd->getKey(), 'amount' => 2]],
+        'configuration' => [
+            [
+                'product_configuration_group_item_id' => $this->ssd->getKey(),
+                'amount' => 2,
+            ],
+        ],
     ]);
 
     $copy = ReplicateOrder::make([

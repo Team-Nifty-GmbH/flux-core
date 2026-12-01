@@ -22,7 +22,10 @@ class UpdateProductConfigurationGroupItem extends FluxAction
 
     public function performAction(): Model
     {
-        $productConfigurationGroupItem = resolve_static(ProductConfigurationGroupItem::class, 'query')
+        $productConfigurationGroupItem = resolve_static(
+            ProductConfigurationGroupItem::class,
+            'query'
+        )
             ->whereKey($this->getData('id'))
             ->first();
 
