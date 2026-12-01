@@ -55,7 +55,9 @@ class LoanInstallment extends FluxModel implements InteractsWithDataTables
 
     public static function openPrincipalSql(): string
     {
-        return 'GREATEST(principal_amount - GREATEST(' . static::coverageSql() . ' - interest_amount, 0), 0)';
+        return 'GREATEST(principal_amount - GREATEST('
+            . static::coverageSql()
+            . ' - interest_amount, 0), 0)';
     }
 
     protected function casts(): array
