@@ -31,6 +31,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
@@ -488,4 +489,20 @@ test('a signed link works for a logged in user without the template print permis
         ->assertReturned(true);
 
     expect($this->employee->media()->where('collection_name', 'documents')->exists())->toBeTrue();
+});
+
+test('a new lifecycle of a worker sees templates created elsewhere', function (): void {
+    $template = documentTemplate();
+    expect($this->employee->resolvePrintViews())->toHaveKey($template->printViewName());
+
+    $id = DB::table('document_templates')->insertGetId([
+        'uuid' => Str::uuid()->toString(),
+        'model_type' => morph_alias(Employee::class),
+        'name' => 'Zeugnis',
+        'is_signable' => false,
+        'is_active' => true,
+    ]);
+    app()->forgetScopedInstances();
+
+    expect($this->employee->resolvePrintViews())->toHaveKey('document-template-' . $id);
 });
