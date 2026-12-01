@@ -54,6 +54,22 @@ class FakePayrollTarget implements PayrollTarget
     }
 }
 
+class BytePayrollTarget implements PayrollTarget
+{
+    public static function label(): string
+    {
+        return 'Bytes';
+    }
+
+    public function export(PayrollRun $run): array
+    {
+        return [
+            'bom.csv' => "\xEF\xBB\xBF 1;2\r\n",
+            'empty.txt' => '',
+        ];
+    }
+}
+
 function payrollEmployee(array $attributes = []): Employee
 {
     return app(Employee::class)->create(array_merge([
@@ -594,4 +610,17 @@ test('export files of another tenant stay hidden from users who may see payroll 
     $this->actingAs($this->user->fresh(), 'web');
 
     expect(resolve_static(Media::class, 'query')->whereKey($mediaIds)->exists())->toBeFalse();
+});
+
+test('export stores the files of the target byte for byte', function (): void {
+    app(PayrollTargetManager::class)->register('bytes', BytePayrollTarget::class);
+    payrollEmployee();
+    $run = closePayrollRun(createPayrollRun());
+
+    $media = ExportPayrollRun::make(['id' => $run->getKey(), 'payroll_target' => 'bytes'])
+        ->validate()
+        ->execute();
+
+    expect(file_get_contents($media->first()->getPath()))->toBe("\xEF\xBB\xBF 1;2\r\n")
+        ->and(file_get_contents($media->last()->getPath()))->toBe('');
 });

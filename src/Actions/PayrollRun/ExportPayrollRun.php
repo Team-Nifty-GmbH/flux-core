@@ -5,6 +5,7 @@ namespace FluxErp\Actions\PayrollRun;
 use FluxErp\Actions\FluxAction;
 use FluxErp\Actions\Media\UploadMedia;
 use FluxErp\Enums\PayrollRunStateEnum;
+use FluxErp\Models\Media;
 use FluxErp\Models\PayrollRun;
 use FluxErp\Rulesets\PayrollRun\ExportPayrollRunRuleset;
 use FluxErp\Support\Payroll\PayrollTargetManager;
@@ -42,19 +43,24 @@ class ExportPayrollRun extends FluxAction
             ->export($payrollRun);
 
         $media = collect($files)
-            ->map(fn (string $contents, string $fileName) => UploadMedia::make([
-                'model_type' => $payrollRun->getMorphClass(),
-                'model_id' => $payrollRun->getKey(),
-                'collection_name' => 'exports',
-                'media' => $contents,
-                'media_type' => 'string',
-                'name' => $fileName,
-                'file_name' => $fileName,
-            ])
-                ->force()
-                ->validate()
-                ->execute()
-            )
+            ->map(function (string $contents, string $fileName) use ($payrollRun): Media {
+                $stream = fopen('php://temp', 'r+');
+                fwrite($stream, $contents);
+                rewind($stream);
+
+                return UploadMedia::make([
+                    'model_type' => $payrollRun->getMorphClass(),
+                    'model_id' => $payrollRun->getKey(),
+                    'collection_name' => 'exports',
+                    'media' => $stream,
+                    'media_type' => 'stream',
+                    'name' => $fileName,
+                    'file_name' => $fileName,
+                ])
+                    ->force()
+                    ->validate()
+                    ->execute();
+            })
             ->values();
 
         $payrollRun->fill([
