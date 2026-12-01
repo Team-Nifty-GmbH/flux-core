@@ -32,6 +32,6 @@ class PayrollRunLine extends FluxModel
 
     public function wageType(): BelongsTo
     {
-        return $this->belongsTo(WageType::class);
+        return $this->belongsTo(WageType::class)->withTrashed();
     }
 }

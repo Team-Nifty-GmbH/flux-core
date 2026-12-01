@@ -729,3 +729,13 @@ test('a failing target is reported and turned into a validation error', function
     expect($run->refresh()->getMedia('exports'))->toBeEmpty()
         ->and($run->exported_at)->toBeNull();
 });
+
+test('a line keeps its soft deleted wage type', function (): void {
+    $wageType = app(WageType::class)->create(['name' => 'Salary', 'code' => '2000', 'is_base_salary' => true]);
+    payrollEmployee();
+    $run = createPayrollRun();
+
+    $wageType->delete();
+
+    expect($run->lines()->sole()->wageType?->getKey())->toBe($wageType->getKey());
+});
