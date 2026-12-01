@@ -90,7 +90,11 @@ class NetAmountByLedgerAccountAndMonth extends Component
             ];
             $this->rows[$id]['months'][$row->month] = $amount;
             $this->rows[$id]['total'] = bcadd($this->rows[$id]['total'], $amount, 2);
-            $this->totals[$row->month] = bcadd(data_get($this->totals, $row->month, '0'), $amount, 2);
+            $this->totals[$row->month] = bcadd(
+                data_get($this->totals, $row->month, '0'),
+                $amount,
+                2
+            );
             $this->total = bcadd($this->total, $amount, 2);
         }
 
@@ -107,7 +111,9 @@ class NetAmountByLedgerAccountAndMonth extends Component
             ['ledger_account_number', 'ledger_account_name', 'month', 'total_net']
         ))
             ->download(
-                'net-amount-by-ledger-account-and-month_' . now()->toDateTimeLocalString('minute') . '.xlsx'
+                'net-amount-by-ledger-account-and-month_'
+                    . now()->toDateTimeLocalString('minute')
+                    . '.xlsx'
             );
     }
 
@@ -187,17 +193,26 @@ class NetAmountByLedgerAccountAndMonth extends Component
             'month'
         );
 
-        // Positions are stored signed: refunds and retoures are negative on sales, purchases negative
-        // and purchase refunds positive. Flipping the purchase side shows expenses as positive amounts.
+        // Positions are stored signed: refunds and retoures are negative on sales, purchases
+        // negative and purchase refunds positive. Flipping the purchase side shows expenses as
+        // positive amounts.
         $sign = $this->isPurchase() ? -1 : 1;
 
         return $query
             ->join('orders', 'orders.id', '=', 'order_positions.order_id')
-            ->leftJoin('ledger_accounts', 'ledger_accounts.id', '=', 'order_positions.ledger_account_id')
+            ->leftJoin(
+                'ledger_accounts',
+                'ledger_accounts.id',
+                '=',
+                'order_positions.ledger_account_id'
+            )
             ->where('order_positions.is_alternative', false)
             ->whereHas(
                 'order',
-                $this->orderConstraint($this->getStart()->toDateString(), $this->getEnd()->toDateString())
+                $this->orderConstraint(
+                    $this->getStart()->toDateString(),
+                    $this->getEnd()->toDateString()
+                )
             )
             ->select([
                 'order_positions.ledger_account_id',
@@ -205,7 +220,9 @@ class NetAmountByLedgerAccountAndMonth extends Component
                 'ledger_accounts.name as ledger_account_name',
             ])
             ->selectRaw($month . ' as month')
-            ->selectRaw('ROUND(SUM(order_positions.total_net_price) * ' . $sign . ', 2) as total_net')
+            ->selectRaw(
+                'ROUND(SUM(order_positions.total_net_price) * ' . $sign . ', 2) as total_net'
+            )
             ->groupBy(
                 'order_positions.ledger_account_id',
                 'ledger_accounts.number',

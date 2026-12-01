@@ -89,7 +89,11 @@ beforeEach(function (): void {
     $this->march = ($this->createInvoice)(OrderTypeEnum::Order, '2026-03-15', [
         ['ledger_account_id' => $this->revenueAccount->getKey(), 'total_net_price' => 100],
         ['ledger_account_id' => $this->revenueAccount->getKey(), 'total_net_price' => 50],
-        ['ledger_account_id' => $this->revenueAccount->getKey(), 'total_net_price' => 999, 'is_alternative' => true],
+        [
+            'ledger_account_id' => $this->revenueAccount->getKey(),
+            'total_net_price' => 999,
+            'is_alternative' => true,
+        ],
         ['ledger_account_id' => null, 'total_net_price' => 10],
     ]);
     $this->refund = ($this->createInvoice)(OrderTypeEnum::Refund, '2026-03-20', [
@@ -181,20 +185,45 @@ test('show filters order positions of the clicked cell', function (): void {
         ->call('show', $this->revenueAccount->getKey(), '2026-03')
         ->assertRedirect(route('orders.order-positions'));
 
-    $sessionFilter = SessionFilter::retrieve(Livewire::new(OrderPositionList::class)->getCacheKey());
+    $sessionFilter = SessionFilter::retrieve(
+        Livewire::new(OrderPositionList::class)->getCacheKey()
+    );
     $query = OrderPosition::query();
     $sessionFilter->getClosure()($query);
 
-    expect($query->pluck('order_id')->unique()->sort()->values()->all())
-        ->toBe(collect([$this->march->getKey(), $this->refund->getKey()])->sort()->values()->all())
-        ->and($query->sum('total_net_price'))->toEqual(120);
+    expect(
+        $query->pluck('order_id')
+            ->unique()
+            ->sort()
+            ->values()
+            ->all()
+    )
+        ->toBe(
+            collect([$this->march->getKey(), $this->refund->getKey()])
+                ->sort()
+                ->values()
+                ->all()
+        )
+        ->and($query->sum('total_net_price'))
+        ->toEqual(120);
 });
 
 test('show filters purchase positions of the clicked cell', function (): void {
     netAmountWidget('purchase')->call('show', $this->expenseAccount->getKey(), '2026-03');
 
-    expect(filteredPositions()->pluck('order_id')->sort()->values()->all())
-        ->toBe(collect([$this->purchase->getKey(), $this->purchaseRefund->getKey()])->sort()->values()->all());
+    expect(
+        filteredPositions()
+            ->pluck('order_id')
+            ->sort()
+            ->values()
+            ->all()
+    )
+        ->toBe(
+            collect([$this->purchase->getKey(), $this->purchaseRefund->getKey()])
+                ->sort()
+                ->values()
+                ->all()
+        );
 });
 
 test('show keeps the drill down inside the time frame', function (): void {
@@ -210,7 +239,14 @@ test('show keeps the drill down inside the time frame', function (): void {
         ->assertSet('totals', ['2026-03' => '160.00'])
         ->call('show', $this->revenueAccount->getKey(), '2026-03');
 
-    expect(filteredPositions()->pluck('order_id')->unique()->values()->all())->toBe([$this->march->getKey()]);
+    expect(
+        filteredPositions()
+            ->pluck('order_id')
+            ->unique()
+            ->values()
+            ->all()
+    )
+        ->toBe([$this->march->getKey()]);
 });
 
 test('show opens the clicked month on a day the month does not have', function (): void {
@@ -221,7 +257,14 @@ test('show opens the clicked month on a day the month does not have', function (
 
     netAmountWidget()->call('show', $this->revenueAccount->getKey(), '2026-02');
 
-    expect(filteredPositions()->pluck('order_id')->unique()->values()->all())->toBe([$february->getKey()]);
+    expect(
+        filteredPositions()
+            ->pluck('order_id')
+            ->unique()
+            ->values()
+            ->all()
+    )
+        ->toBe([$february->getKey()]);
 });
 
 test('show ignores a month that is not in the table', function (): void {
@@ -229,17 +272,27 @@ test('show ignores a month that is not in the table', function (): void {
         ->call('show', $this->revenueAccount->getKey(), '2026-13')
         ->assertNoRedirect();
 
-    expect(SessionFilter::retrieve(Livewire::new(OrderPositionList::class)->getCacheKey()))->toBeNull();
+    expect(
+        SessionFilter::retrieve(Livewire::new(OrderPositionList::class)->getCacheKey())
+    )
+        ->toBeNull();
 });
 
 test('show filters positions without ledger account', function (): void {
     netAmountWidget()->call('show', null, '2026-03');
 
-    $sessionFilter = SessionFilter::retrieve(Livewire::new(OrderPositionList::class)->getCacheKey());
+    $sessionFilter = SessionFilter::retrieve(
+        Livewire::new(OrderPositionList::class)->getCacheKey()
+    );
     $query = OrderPosition::query();
     $sessionFilter->getClosure()($query);
 
-    expect($query->pluck('total_net_price')->map(fn ($value) => (float) $value)->all())->toBe([10.0]);
+    expect(
+        $query->pluck('total_net_price')
+            ->map(fn ($value) => (float) $value)
+            ->all()
+    )
+        ->toBe([10.0]);
 });
 
 test('export downloads the aggregated rows as xlsx', function (): void {
@@ -271,7 +324,8 @@ test('switching direction recalculates', function (): void {
 function filteredPositions(): Illuminate\Support\Collection
 {
     $query = OrderPosition::query();
-    SessionFilter::retrieve(Livewire::new(OrderPositionList::class)->getCacheKey())->getClosure()($query);
+    SessionFilter::retrieve(Livewire::new(OrderPositionList::class)->getCacheKey())
+        ->getClosure()($query);
 
     return $query->get();
 }
