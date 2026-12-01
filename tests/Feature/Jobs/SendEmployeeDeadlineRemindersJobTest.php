@@ -181,3 +181,23 @@ test('an inactive supervisor user is skipped for the department manager', functi
     Notification::assertSentTo($managerUser, EmployeeDeadlineNotification::class);
     Notification::assertNotSentTo($this->supervisorUser, EmployeeDeadlineNotification::class);
 });
+
+test('a reminder that could not be sent is not marked as sent', function (): void {
+    app(Employee::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'firstname' => 'Max',
+        'lastname' => 'Mustermann',
+        'supervisor_id' => $this->supervisor->getKey(),
+        'probation_period_until' => now()->addDays(30)->toDateString(),
+    ]);
+    Notification::swap(new class() extends Illuminate\Support\Testing\Fakes\NotificationFake
+    {
+        public function send($notifiables, $notification): void
+        {
+            throw new RuntimeException('queue unavailable');
+        }
+    });
+
+    expect(fn () => (new SendEmployeeDeadlineRemindersJob())->handle())->toThrow(RuntimeException::class)
+        ->and(Illuminate\Support\Facades\DB::table('employee_deadline_reminders')->count())->toBe(0);
+});

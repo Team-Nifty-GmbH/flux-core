@@ -79,17 +79,21 @@ class SendEmployeeDeadlineRemindersJob implements Repeatable, ShouldQueue
                         return;
                     }
 
-                    $isNew = DB::table('employee_deadline_reminders')->insertOrIgnore([
-                        'employee_id' => $employee->getKey(),
-                        'field' => $field,
-                        'deadline' => $employee->{$field}->toDateString(),
-                        'created_at' => now(),
-                        'updated_at' => now(),
-                    ]);
+                    DB::transaction(function () use ($employee, $field, $recipient): void {
+                        $isNew = DB::table('employee_deadline_reminders')->insertOrIgnore([
+                            'employee_id' => $employee->getKey(),
+                            'field' => $field,
+                            'deadline' => $employee->{$field}->toDateString(),
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ]);
 
-                    if ($isNew) {
-                        $recipient->notify(EmployeeDeadlineNotification::make($employee->withoutRelations(), $field));
-                    }
+                        if ($isNew) {
+                            $recipient->notify(
+                                EmployeeDeadlineNotification::make($employee->withoutRelations(), $field)
+                            );
+                        }
+                    });
                 });
         }
     }
