@@ -42,12 +42,18 @@ test('books, reverses and lists the depreciations', function (): void {
         ->assertHasNoErrors()
         ->assertSet('fixedAsset.book_value', 35000.0);
 
-    $bookings = Livewire::test(FixedAssetLedgerBookings::class, ['fixedAssetId' => $this->fixedAsset->getKey()])
+    $bookings = Livewire::test(
+        FixedAssetLedgerBookings::class,
+        ['fixedAssetId' => $this->fixedAsset->getKey()]
+    )
         ->call('loadData')
         ->assertOk()
         ->instance()
         ->getDataForTesting();
-    $depreciations = Livewire::test(FixedAssetDepreciations::class, ['fixedAssetId' => $this->fixedAsset->getKey()])
+    $depreciations = Livewire::test(
+        FixedAssetDepreciations::class,
+        ['fixedAssetId' => $this->fixedAsset->getKey()]
+    )
         ->call('loadData')
         ->assertOk()
         ->instance()
@@ -80,7 +86,10 @@ test('marks the months depreciated elsewhere in the schedule', function (): void
         ->call('save')
         ->assertHasNoErrors();
 
-    $depreciations = Livewire::test(FixedAssetDepreciations::class, ['fixedAssetId' => $this->fixedAsset->getKey()])
+    $depreciations = Livewire::test(
+        FixedAssetDepreciations::class,
+        ['fixedAssetId' => $this->fixedAsset->getKey()]
+    )
         ->call('loadData')
         ->instance()
         ->getDataForTesting();

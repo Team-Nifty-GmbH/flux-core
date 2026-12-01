@@ -175,7 +175,8 @@ class FixedAsset extends Component
         return resolve_static(FixedAssetModel::class, 'query')
             ->whereKey($id)
             ->withExists([
-                'depreciations as has_booked_depreciations' => fn (Builder $query): Builder => $query->booked(),
+                'depreciations as has_booked_depreciations' => fn (Builder $query): Builder => $query
+                    ->booked(),
             ])
             ->firstOrFail();
     }
