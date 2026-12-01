@@ -47,7 +47,9 @@ class CreateContact extends FluxAction
             $contact->tenants()->attach(
                 collect($tenants)
                     ->mapWithKeys(fn (int $tenantId): array => [
-                        $tenantId => ['expense_ledger_account_id' => data_get($expenseLedgerAccounts, $tenantId)],
+                        $tenantId => [
+                            'expense_ledger_account_id' => data_get($expenseLedgerAccounts, $tenantId),
+                        ],
                     ])
                     ->all()
             );

@@ -46,7 +46,9 @@ test('update tenant sets a clearing ledger account of its own', function (): voi
 });
 
 test('update tenant rejects a clearing ledger account of another tenant', function (): void {
-    $ledgerAccount = LedgerAccount::factory()->create(['tenant_id' => Tenant::factory()->create()->getKey()]);
+    $ledgerAccount = LedgerAccount::factory()->create([
+        'tenant_id' => Tenant::factory()->create()->getKey(),
+    ]);
 
     UpdateTenant::assertValidationErrors([
         'id' => $this->dbTenant->getKey(),

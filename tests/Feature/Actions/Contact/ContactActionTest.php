@@ -324,11 +324,15 @@ test('update contact sets an expense ledger account per tenant', function (): vo
     UpdateContact::make([
         'id' => $contact->getKey(),
         'expense_ledger_accounts' => [
-            ['tenant_id' => $otherTenant->getKey(), 'expense_ledger_account_id' => $ledgerAccount->getKey()],
+            [
+                'tenant_id' => $otherTenant->getKey(),
+                'expense_ledger_account_id' => $ledgerAccount->getKey(),
+            ],
         ],
     ])->validate()->execute();
 
-    expect($contact->expenseLedgerAccountIdFor($otherTenant->getKey()))->toBe($ledgerAccount->getKey())
+    expect($contact->expenseLedgerAccountIdFor($otherTenant->getKey()))
+        ->toBe($ledgerAccount->getKey())
         ->and($contact->expenseLedgerAccountIdFor($this->dbTenant->getKey()))->toBeNull();
 });
 
@@ -345,7 +349,10 @@ test('update contact rejects a per tenant expense account of a different tenant'
     UpdateContact::assertValidationErrors([
         'id' => $contact->getKey(),
         'expense_ledger_accounts' => [
-            ['tenant_id' => $otherTenant->getKey(), 'expense_ledger_account_id' => $ledgerAccount->getKey()],
+            [
+                'tenant_id' => $otherTenant->getKey(),
+                'expense_ledger_account_id' => $ledgerAccount->getKey(),
+            ],
         ],
     ], 'expense_ledger_accounts.0.expense_ledger_account_id');
 
@@ -363,7 +370,10 @@ test('update contact rejects a per tenant expense account for a tenant the conta
     UpdateContact::assertValidationErrors([
         'id' => $contact->getKey(),
         'expense_ledger_accounts' => [
-            ['tenant_id' => $otherTenant->getKey(), 'expense_ledger_account_id' => $ledgerAccount->getKey()],
+            [
+                'tenant_id' => $otherTenant->getKey(),
+                'expense_ledger_account_id' => $ledgerAccount->getKey(),
+            ],
         ],
     ], 'expense_ledger_accounts.0.tenant_id');
 });
@@ -378,7 +388,10 @@ test('update contact rejects a per tenant ledger account that is no expense acco
     UpdateContact::assertValidationErrors([
         'id' => $contact->getKey(),
         'expense_ledger_accounts' => [
-            ['tenant_id' => $this->dbTenant->getKey(), 'expense_ledger_account_id' => $ledgerAccount->getKey()],
+            [
+                'tenant_id' => $this->dbTenant->getKey(),
+                'expense_ledger_account_id' => $ledgerAccount->getKey(),
+            ],
         ],
     ], 'expense_ledger_accounts.0.expense_ledger_account_id');
 });
@@ -393,7 +406,8 @@ test('the expense ledger account of a tenant falls back to the default account o
         ->hasAttached([$this->dbTenant, $otherTenant], relationship: 'tenants')
         ->create(['expense_ledger_account_id' => $ledgerAccount->getKey()]);
 
-    expect($contact->expenseLedgerAccountIdFor($this->dbTenant->getKey()))->toBe($ledgerAccount->getKey())
+    expect($contact->expenseLedgerAccountIdFor($this->dbTenant->getKey()))
+        ->toBe($ledgerAccount->getKey())
         ->and($contact->expenseLedgerAccountIdFor($otherTenant->getKey()))->toBeNull();
 });
 
@@ -406,9 +420,13 @@ test('create contact sets an expense ledger account per tenant', function (): vo
     $contact = CreateContact::make([
         'tenants' => [$this->dbTenant->getKey()],
         'expense_ledger_accounts' => [
-            ['tenant_id' => $this->dbTenant->getKey(), 'expense_ledger_account_id' => $ledgerAccount->getKey()],
+            [
+                'tenant_id' => $this->dbTenant->getKey(),
+                'expense_ledger_account_id' => $ledgerAccount->getKey(),
+            ],
         ],
     ])->validate()->execute();
 
-    expect($contact->expenseLedgerAccountIdFor($this->dbTenant->getKey()))->toBe($ledgerAccount->getKey());
+    expect($contact->expenseLedgerAccountIdFor($this->dbTenant->getKey()))
+        ->toBe($ledgerAccount->getKey());
 });

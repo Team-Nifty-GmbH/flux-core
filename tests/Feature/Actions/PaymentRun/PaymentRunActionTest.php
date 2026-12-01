@@ -788,8 +788,16 @@ test('a netted position with orders of two tenants books each order on the accou
         ->update(['expense_ledger_account_id' => $otherCreditor->getKey()]);
 
     $orders = [
-        'invoice' => createPaymentRunOrder(OrderTypeEnum::Purchase, '-500.00', ['contact_id' => $contact->getKey()]),
-        'creditNote' => createPaymentRunOrder(OrderTypeEnum::PurchaseRefund, '500.00', ['contact_id' => $contact->getKey()]),
+        'invoice' => createPaymentRunOrder(
+            OrderTypeEnum::Purchase,
+            '-500.00',
+            ['contact_id' => $contact->getKey()]
+        ),
+        'creditNote' => createPaymentRunOrder(
+            OrderTypeEnum::PurchaseRefund,
+            '500.00',
+            ['contact_id' => $contact->getKey()]
+        ),
         'otherInvoice' => createPaymentRunOrder(OrderTypeEnum::Purchase, '-300.00', [
             'contact_id' => $contact->getKey(),
             'tenant_id' => $otherTenant->getKey(),
@@ -819,19 +827,28 @@ test('a netted position with orders of two tenants books each order on the accou
     $bookings = LedgerBooking::query()->get()->keyBy('source_id');
 
     expect($bookings)->toHaveCount(4)
-        ->and($bookings[$orders['invoice']->getKey()]->only(['tenant_id', 'debit_ledger_account_id', 'credit_ledger_account_id']))
+        ->and(
+            $bookings[$orders['invoice']->getKey()]
+                ->only(['tenant_id', 'debit_ledger_account_id', 'credit_ledger_account_id'])
+        )
         ->toEqual([
             'tenant_id' => $this->dbTenant->getKey(),
             'debit_ledger_account_id' => $creditor->getKey(),
             'credit_ledger_account_id' => $clearing->getKey(),
         ])
-        ->and($bookings[$orders['otherInvoice']->getKey()]->only(['tenant_id', 'debit_ledger_account_id', 'credit_ledger_account_id']))
+        ->and(
+            $bookings[$orders['otherInvoice']->getKey()]
+                ->only(['tenant_id', 'debit_ledger_account_id', 'credit_ledger_account_id'])
+        )
         ->toEqual([
             'tenant_id' => $otherTenant->getKey(),
             'debit_ledger_account_id' => $otherCreditor->getKey(),
             'credit_ledger_account_id' => $otherClearing->getKey(),
         ])
-        ->and($bookings[$orders['otherCreditNote']->getKey()]->only(['tenant_id', 'debit_ledger_account_id', 'credit_ledger_account_id']))
+        ->and(
+            $bookings[$orders['otherCreditNote']->getKey()]
+                ->only(['tenant_id', 'debit_ledger_account_id', 'credit_ledger_account_id'])
+        )
         ->toEqual([
             'tenant_id' => $otherTenant->getKey(),
             'debit_ledger_account_id' => $otherClearing->getKey(),

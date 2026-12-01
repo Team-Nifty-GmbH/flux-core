@@ -66,7 +66,9 @@ class UpdateTenant extends FluxAction
                 ->doesntExist()
         ) {
             throw ValidationException::withMessages([
-                'clearing_ledger_account_id' => ['The clearing ledger account must belong to the tenant.'],
+                'clearing_ledger_account_id' => [
+                    'The clearing ledger account must belong to the tenant.',
+                ],
             ])
                 ->errorBag('updateTenant');
         }

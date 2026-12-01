@@ -188,7 +188,10 @@ class ContactForm extends FluxForm
                 array_map(
                     fn (array $tenant): array => [
                         'tenant_id' => $tenant['id'],
-                        'expense_ledger_account_id' => data_get($tenant, 'pivot.expense_ledger_account_id'),
+                        'expense_ledger_account_id' => data_get(
+                            $tenant,
+                            'pivot.expense_ledger_account_id'
+                        ),
                     ],
                     $values['tenants'] ?? []
                 ),

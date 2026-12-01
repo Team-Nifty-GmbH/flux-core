@@ -79,12 +79,20 @@ test('the expense ledger account per tenant is loaded and saved through the cont
     );
 
     Livewire::test(Contact::class, ['id' => $this->contact->id])
-        ->assertSet('contact.expense_ledger_accounts.' . $otherTenant->getKey(), $otherLedgerAccount->getKey())
+        ->assertSet(
+            'contact.expense_ledger_accounts.' . $otherTenant->getKey(),
+            $otherLedgerAccount->getKey()
+        )
         ->set('edit', true)
-        ->set('contact.expense_ledger_accounts.' . $this->dbTenant->getKey(), $ledgerAccount->getKey())
+        ->set(
+            'contact.expense_ledger_accounts.' . $this->dbTenant->getKey(),
+            $ledgerAccount->getKey()
+        )
         ->call('save')
         ->assertHasNoErrors();
 
-    expect($this->contact->expenseLedgerAccountIdFor($this->dbTenant->getKey()))->toBe($ledgerAccount->getKey())
-        ->and($this->contact->expenseLedgerAccountIdFor($otherTenant->getKey()))->toBe($otherLedgerAccount->getKey());
+    expect($this->contact->expenseLedgerAccountIdFor($this->dbTenant->getKey()))
+        ->toBe($ledgerAccount->getKey())
+        ->and($this->contact->expenseLedgerAccountIdFor($otherTenant->getKey()))
+        ->toBe($otherLedgerAccount->getKey());
 });
