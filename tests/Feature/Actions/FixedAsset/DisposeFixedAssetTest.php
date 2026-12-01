@@ -69,7 +69,13 @@ test('the depreciation of the disposal month is booked on the disposal date', fu
         ->map(fn ($date): string => $date->toDateString())
         ->all();
 
-    expect($bookingDates)->toBe(['2026-03-31', '2026-04-30', '2026-05-31', '2026-06-30', '2026-07-10']);
+    expect($bookingDates)->toBe([
+        '2026-03-31',
+        '2026-04-30',
+        '2026-05-31',
+        '2026-06-30',
+        '2026-07-10',
+    ]);
 });
 
 test('disposal within the last month depreciated elsewhere only books the remaining book value', function (): void {
@@ -85,7 +91,12 @@ test('disposal within the last month depreciated elsewhere only books the remain
 test('a disposed asset is not depreciated after the disposal month', function (): void {
     disposeFixedAsset('2026-07-10');
 
-    expect(BookFixedAssetDepreciations::make(['until' => '2027-12-31'])->validate()->execute())->toBe(0);
+    expect(
+        BookFixedAssetDepreciations::make(['until' => '2027-12-31'])
+            ->validate()
+            ->execute()
+    )
+        ->toBe(0);
 });
 
 test('reverting the disposal removes the disposal booking and resumes the plan', function (): void {
@@ -98,7 +109,12 @@ test('reverting the disposal removes the disposal booking and resumes the plan',
     expect($fixedAsset->disposed_at)->toBeNull()
         ->and($fixedAsset->ledgerBookings()->count())->toBe(0)
         ->and($fixedAsset->book_value)->toEqual(33500)
-        ->and(BookFixedAssetDepreciations::make(['until' => '2026-08-31'])->validate()->execute())->toBe(1);
+        ->and(
+            BookFixedAssetDepreciations::make(['until' => '2026-08-31'])
+                ->validate()
+                ->execute()
+        )
+        ->toBe(1);
 });
 
 test('disposal bookings cannot be deleted as ledger bookings', function (): void {
@@ -179,7 +195,10 @@ test('a disposed asset cannot be changed beyond its name', function (): void {
         ->execute();
 
     expect($renamed->name)->toBe('Sold van')
-        ->and(fn () => UpdateFixedAsset::make(['id' => $this->fixedAsset->getKey(), 'acquisition_cost' => 40000])
+        ->and(fn () => UpdateFixedAsset::make([
+            'id' => $this->fixedAsset->getKey(),
+            'acquisition_cost' => 40000,
+        ])
             ->validate()
             ->execute())
         ->toThrow(ValidationException::class);

@@ -109,14 +109,23 @@ test('disposes the fixed asset and reverts the disposal', function (): void {
         ->set('disposalLedgerAccountId', $disposalAccount->getKey())
         ->call('dispose')
         ->assertHasNoErrors()
-        ->assertSet('fixedAsset.disposed_at', fn (?string $value): bool => str_starts_with((string) $value, '2026-04-10'))
+        ->assertSet(
+            'fixedAsset.disposed_at',
+            fn (?string $value): bool => str_starts_with((string) $value, '2026-04-10')
+        )
         ->assertSet('fixedAsset.book_value', 0.0);
 
-    $bookings = Livewire::test(FixedAssetLedgerBookings::class, ['fixedAssetId' => $this->fixedAsset->getKey()])
+    $bookings = Livewire::test(
+        FixedAssetLedgerBookings::class,
+        ['fixedAssetId' => $this->fixedAsset->getKey()]
+    )
         ->call('loadData')
         ->instance()
         ->getDataForTesting();
-    $depreciations = Livewire::test(FixedAssetDepreciations::class, ['fixedAssetId' => $this->fixedAsset->getKey()])
+    $depreciations = Livewire::test(
+        FixedAssetDepreciations::class,
+        ['fixedAssetId' => $this->fixedAsset->getKey()]
+    )
         ->call('loadData')
         ->instance()
         ->getDataForTesting();

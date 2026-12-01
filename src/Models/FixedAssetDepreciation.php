@@ -30,7 +30,9 @@ class FixedAssetDepreciation extends FluxModel
 
     public static function afterDisposal(Builder $query): Builder
     {
-        return $query->whereRaw('fixed_asset_depreciations.booking_date > LAST_DAY(fixed_assets.disposed_at)');
+        return $query->whereRaw(
+            'fixed_asset_depreciations.booking_date > LAST_DAY(fixed_assets.disposed_at)'
+        );
     }
 
     public static function externallyDepreciated(Builder $query): Builder
@@ -65,7 +67,10 @@ class FixedAssetDepreciation extends FluxModel
     // Scopes
     protected function scopeBeforeDisposal(Builder $query): void
     {
-        $query->whereDoesntHave('fixedAsset', fn (Builder $query): Builder => static::afterDisposal($query));
+        $query->whereDoesntHave(
+            'fixedAsset',
+            fn (Builder $query): Builder => static::afterDisposal($query)
+        );
     }
 
     protected function scopeBooked(Builder $query): void
