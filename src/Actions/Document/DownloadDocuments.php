@@ -43,8 +43,14 @@ class DownloadDocuments extends FluxAction
 
                 $media->setCustomProperty(
                     'zip_filename_prefix',
-                    collect([$label ?: $media->model_id, $media->document_date?->year, $media->documentType?->name])
-                        ->map(fn (mixed $segment) => str_replace(['/', '\\'], '-', (string) $segment))
+                    collect([
+                        $label ?: $media->model_id,
+                        $media->document_date?->year,
+                        $media->documentType?->name,
+                    ])
+                        ->map(
+                            fn (mixed $segment) => str_replace(['/', '\\'], '-', (string) $segment)
+                        )
                         ->implode('/') . '/'
                 );
             });

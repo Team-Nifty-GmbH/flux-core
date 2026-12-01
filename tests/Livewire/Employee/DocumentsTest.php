@@ -13,7 +13,12 @@ use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
-    config(['filesystems.disks.private' => ['driver' => 'local', 'root' => storage_path('app/private')]]);
+    config([
+        'filesystems.disks.private' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private'),
+        ],
+    ]);
     Storage::fake('private');
     Queue::fake();
 
