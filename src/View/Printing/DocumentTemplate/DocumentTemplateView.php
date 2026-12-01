@@ -57,9 +57,11 @@ class DocumentTemplateView extends PrintableView
 
     public function getSubject(): string
     {
-        return trim($this->getTemplate()->name . ' ' . (method_exists($this->model, 'getLabel')
+        $label = method_exists($this->model, 'getLabel')
             ? $this->model->getLabel()
-            : ''));
+            : '';
+
+        return trim($this->getTemplate()->name . ' ' . $label);
     }
 
     public function getTemplate(): DocumentTemplate

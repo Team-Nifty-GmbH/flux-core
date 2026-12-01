@@ -43,7 +43,11 @@ trait Printable
     public function getPrintViewLabel(string $printViewName): string
     {
         $viewClass = data_get(
-            array_merge($this->getPrintViews(), static::$registeredPrintViews, $this->getDocumentTemplatePrintViews()),
+            array_merge(
+                $this->getPrintViews(),
+                static::$registeredPrintViews,
+                $this->getDocumentTemplatePrintViews()
+            ),
             $printViewName
         );
 
@@ -67,7 +71,11 @@ trait Printable
         $user = Auth::user();
 
         $printViews = array_filter(
-            array_merge($this->getPrintViews(), static::$registeredPrintViews, $this->getDocumentTemplatePrintViews()),
+            array_merge(
+                $this->getPrintViews(),
+                static::$registeredPrintViews,
+                $this->getDocumentTemplatePrintViews()
+            ),
             function (string|int $key) use ($user) {
                 if ($user?->hasRole('Super Admin')) {
                     return true;

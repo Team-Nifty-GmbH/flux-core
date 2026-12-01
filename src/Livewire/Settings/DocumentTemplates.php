@@ -68,7 +68,11 @@ class DocumentTemplates extends DocumentTemplateList
     protected function getModelTypes(): array
     {
         return collect(Relation::morphMap())
-            ->filter(fn (string $modelClass) => is_a(resolve_static($modelClass, 'class'), OffersPrinting::class, true))
+            ->filter(fn (string $modelClass) => is_a(
+                resolve_static($modelClass, 'class'),
+                OffersPrinting::class,
+                true
+            ))
             ->map(fn (string $modelClass, string $key) => [
                 'value' => $key,
                 'label' => __(Str::headline($key)),
