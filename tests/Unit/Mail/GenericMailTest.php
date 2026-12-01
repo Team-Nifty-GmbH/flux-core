@@ -77,7 +77,8 @@ test('the mail text is not evaluated as a template', function (): void {
 
     $mail->build();
 
-    expect((string) data_get($mail->mailMessageForm, 'subject'))->toBe('Order {{ strtoupper($name) }}')
+    expect((string) data_get($mail->mailMessageForm, 'subject'))
+        ->toBe('Order {{ strtoupper($name) }}')
         ->and((string) data_get($mail->mailMessageForm, 'html_body'))
         ->not->toContain('executed')
         ->not->toContain('JOHN')

@@ -108,7 +108,8 @@ class EditorManager
         array_walk_recursive(
             static::$variables,
             function (mixed $value, string|int $key) use ($expression, &$isRegistered): void {
-                $isRegistered = $isRegistered || ($key === 'expression' && $value === $expression);
+                $isRegistered = $isRegistered
+                    || ($key === 'expression' && $value === $expression);
             }
         );
 

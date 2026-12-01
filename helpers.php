@@ -679,8 +679,11 @@ if (! function_exists('private_storage_folder')) {
 }
 
 if (! function_exists('render_editor_blade')) {
-    function render_editor_blade(?string $html, array $data = [], bool $isTemplate = false): Illuminate\Support\HtmlString
-    {
+    function render_editor_blade(
+        ?string $html,
+        array $data = [],
+        bool $isTemplate = false
+    ): Illuminate\Support\HtmlString {
         if (is_null($html)) {
             return new Illuminate\Support\HtmlString('');
         }
@@ -690,12 +693,19 @@ if (! function_exists('render_editor_blade')) {
             function (array $matches) use ($data, $isTemplate): string {
                 $value = html_entity_decode($matches[1]);
                 $expression = FluxErp\Facades\Editor::resolveById($value)
-                    ?? ($isTemplate || FluxErp\Facades\Editor::isRegisteredExpression($value) ? $value : null);
+                    ?? (
+                        $isTemplate || FluxErp\Facades\Editor::isRegisteredExpression($value)
+                            ? $value
+                            : null
+                    );
 
                 preg_match('/\$(\w+)/', $expression ?? '', $variableMatches);
                 $variableName = $variableMatches[1] ?? null;
 
-                if (is_null($expression) || ($variableName && ! array_key_exists($variableName, $data))) {
+                if (
+                    is_null($expression)
+                    || ($variableName && ! array_key_exists($variableName, $data))
+                ) {
                     return $matches[0];
                 }
 
@@ -706,11 +716,17 @@ if (! function_exists('render_editor_blade')) {
             $isTemplate ? html_entity_decode($html) : $html
         ) ?? $html;
 
-        $rendered = $isTemplate ? Illuminate\Support\Facades\Blade::render($converted, $data) : $converted;
+        $rendered = $isTemplate
+            ? Illuminate\Support\Facades\Blade::render($converted, $data)
+            : $converted;
 
         do {
             $previous = $rendered;
-            $rendered = preg_replace('/<script\b[^>]*>.*?<\/script\s*>|<\/?script\b[^>]*>|<\?(php|=)?/is', '', $rendered) ?? $previous;
+            $rendered = preg_replace(
+                '/<script\b[^>]*>.*?<\/script\s*>|<\/?script\b[^>]*>|<\?(php|=)?/is',
+                '',
+                $rendered
+            ) ?? $previous;
         } while ($rendered !== $previous);
 
         return new Illuminate\Support\HtmlString($rendered);

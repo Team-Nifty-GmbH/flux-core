@@ -124,7 +124,13 @@ class SendMail extends DispatchableFluxAction
                 continue;
             }
 
-            if ($templateData && preg_match('/\{\{|\{!!|@(php|if|unless|isset|empty|foreach|forelse|for|while|switch)\b/', $givenValue)) {
+            if (
+                $templateData
+                && preg_match(
+                    '/\{\{|\{!!|@(php|if|unless|isset|empty|foreach|forelse|for|while|switch)\b/',
+                    $givenValue
+                )
+            ) {
                 throw ValidationException::withMessages([
                     $field => [__('Template code is only evaluated in the unchanged template, use placeholders in an edited text.')],
                 ])

@@ -651,7 +651,10 @@ test('an edited mail text with template code is refused', function (): void {
     ])
         ->validate()
         ->execute()
-    )->toThrow(ValidationException::class, __('Template code is only evaluated in the unchanged template, use placeholders in an edited text.'));
+    )->toThrow(
+        ValidationException::class,
+        __('Template code is only evaluated in the unchanged template, use placeholders in an edited text.')
+    );
 
     Mail::assertNothingSent();
 });
@@ -681,7 +684,8 @@ test('an edited mail text without template code is sent as written', function ()
         $mail->build();
 
         return (string) data_get($mail->mailMessageForm, 'subject') === 'Order for John'
-            && (string) data_get($mail->mailMessageForm, 'html_body') === '<p>Hello John, see you</p>';
+            && (string) data_get($mail->mailMessageForm, 'html_body')
+                === '<p>Hello John, see you</p>';
     });
 });
 

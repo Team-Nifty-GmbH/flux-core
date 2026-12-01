@@ -233,7 +233,8 @@ test('a bulk mail with an unchanged template renders the template per recipient'
                 $mail->build();
                 $htmlBody = (string) data_get($mail->mailMessageForm, 'html_body');
 
-                return (string) data_get($mail->mailMessageForm, 'subject') === 'Reminder ' . $name . ' (open)'
+                return (string) data_get($mail->mailMessageForm, 'subject')
+                        === 'Reminder ' . $name . ' (open)'
                     && str_contains($htmlBody, strtoupper($name))
                     && str_contains($htmlBody, str_repeat($name, 2));
             }

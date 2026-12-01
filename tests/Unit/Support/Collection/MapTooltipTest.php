@@ -12,7 +12,14 @@ test('the address map tooltip escapes the address', function (): void {
         'street' => 'Main Street 1',
     ]);
 
-    $tooltip = data_get(Address::query()->whereKey($address->getKey())->get()->toMap()->first(), 'tooltip');
+    $tooltip = data_get(
+        Address::query()
+            ->whereKey($address->getKey())
+            ->get()
+            ->toMap()
+            ->first(),
+        'tooltip'
+    );
 
     expect($tooltip)
         ->toContain('&lt;img src=x onerror=alert(1)&gt;')
@@ -31,7 +38,12 @@ test('the order map tooltip escapes the delivery address', function (): void {
         'longitude' => 10.31,
     ];
 
-    $tooltip = data_get((new OrderCollection([$order]))->toMap()->first(), 'tooltip');
+    $tooltip = data_get(
+        (new OrderCollection([$order]))
+            ->toMap()
+            ->first(),
+        'tooltip'
+    );
 
     expect($tooltip)
         ->toContain('&lt;img src=x onerror=alert(1)&gt;')
