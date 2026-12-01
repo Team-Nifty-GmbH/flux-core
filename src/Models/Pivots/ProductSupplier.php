@@ -13,11 +13,23 @@ class ProductSupplier extends FluxPivot
         'supplier_product_number' => ['label' => 'Supplier product number'],
         'supplier_product_name' => ['label' => 'Supplier product name'],
         'manufacturer_product_number' => ['label' => 'Manufacturer product number'],
-        'packaging_amount' => ['label' => 'Amount per Packaging', 'type' => 'number', 'step' => '0.01'],
+        'packaging_amount' => [
+            'label' => 'Amount per Packaging',
+            'type' => 'number',
+            'step' => '0.01',
+        ],
         'packaging_unit_id' => ['label' => 'Packaging Unit', 'type' => 'unit'],
-        'items_per_packaging' => ['label' => 'Items per Packaging', 'type' => 'number', 'step' => '1'],
+        'items_per_packaging' => [
+            'label' => 'Items per Packaging',
+            'type' => 'number',
+            'step' => '1',
+        ],
         'packaging_ean' => ['label' => 'Packaging EAN'],
-        'purchase_price' => ['label' => 'Purchase Price', 'type' => 'number', 'step' => '0.01'],
+        'purchase_price' => [
+            'label' => 'Purchase Price',
+            'type' => 'number',
+            'step' => '0.01',
+        ],
         'note' => ['label' => 'Note'],
     ];
 
@@ -30,7 +42,14 @@ class ProductSupplier extends FluxPivot
 
     public static function pivotColumns(): array
     {
-        return array_values(array_unique(array_merge(parent::pivotColumns(), array_keys(static::formFields()))));
+        return array_values(
+            array_unique(
+                array_merge(
+                    parent::pivotColumns(),
+                    array_keys(static::formFields())
+                )
+            )
+        );
     }
 
     // Relations
