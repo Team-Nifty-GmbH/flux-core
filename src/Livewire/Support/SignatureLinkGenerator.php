@@ -66,7 +66,8 @@ abstract class SignatureLinkGenerator extends Component
                 $this->getModel()->broadcastChannel(),
                 resolve_static(DocumentSignedEvent::class, 'class')
             );
-        } catch (UnauthorizedException|ValidationException) {
+        } catch (UnauthorizedException|ValidationException $exception) {
+            report($exception);
         }
 
         $this->generatedUrls[$printView] = URL::signedRoute(

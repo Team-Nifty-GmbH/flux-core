@@ -2,6 +2,7 @@
 
 use FluxErp\Actions\DocumentTemplate\CreateDocumentTemplate;
 use FluxErp\Actions\DocumentTemplate\DeleteDocumentTemplate;
+use FluxErp\Actions\EventSubscription\CreateEventSubscription;
 use FluxErp\Actions\Printing;
 use FluxErp\Console\Commands\Init\InitPermissions;
 use FluxErp\Enums\OrderTypeEnum;
@@ -448,3 +449,23 @@ test('a template chosen as print layout of an order type cannot be deleted', fun
 
     expect(resolve_static(DocumentTemplate::class, 'query')->whereKey($template->getKey())->exists())->toBeFalse();
 });
+
+test('a refused signature subscription still creates the link and is reported', function (): void {
+    Exceptions::fake();
+    app()->bind(CreateEventSubscription::class, RefusingCreateEventSubscription::class);
+    $template = documentTemplate(['is_signable' => true]);
+
+    Livewire::test(SignatureLinkGenerator::class, ['modelId' => $this->employee->getKey()])
+        ->call('setPublicLink', $template->printViewName())
+        ->assertSet('generatedUrls', fn (array $urls) => array_key_exists($template->printViewName(), $urls));
+
+    Exceptions::assertReported(ValidationException::class);
+});
+
+class RefusingCreateEventSubscription extends CreateEventSubscription
+{
+    protected function validateData(): void
+    {
+        throw ValidationException::withMessages(['channel' => ['Refused']]);
+    }
+}
