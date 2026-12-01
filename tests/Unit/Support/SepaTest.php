@@ -15,7 +15,7 @@ test('isSepaIban rejects non SEPA and empty values', function (): void {
 });
 
 test('COUNTRIES is the EPC list without XK', function (): void {
-    expect(Sepa::COUNTRIES)->toContain('DE', 'GB', 'CH', 'VA', 'RS')
+    expect(Sepa::COUNTRIES)->toContain('DE', 'GB', 'CH', 'VA', 'RS', 'GI')
         ->not->toContain('XK');
 });
 
