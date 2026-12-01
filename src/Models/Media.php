@@ -42,6 +42,16 @@ class Media extends BaseMedia
         'thumb_url',
     ];
 
+    protected static function booted(): void
+    {
+        static::creating(function (Media $media): void {
+            // Conversions of a non public original follow the original's disk.
+            if ($media->disk !== 'public') {
+                $media->conversions_disk = $media->disk;
+            }
+        });
+    }
+
     public function getThumbUrlAttribute(): string
     {
         return $this->hasGeneratedConversion('thumb_400x400')
