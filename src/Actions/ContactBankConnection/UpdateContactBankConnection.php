@@ -4,15 +4,16 @@ namespace FluxErp\Actions\ContactBankConnection;
 
 use FluxErp\Actions\FluxAction;
 use FluxErp\Models\ContactBankConnection;
-use FluxErp\Models\Country;
-use FluxErp\Rules\NationalBankCode;
 use FluxErp\Rulesets\ContactBankConnection\UpdateContactBankConnectionRuleset;
+use FluxErp\Traits\Action\ValidatesForeignBankAccount;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
 class UpdateContactBankConnection extends FluxAction
 {
+    use ValidatesForeignBankAccount;
+
     public static function models(): array
     {
         return [ContactBankConnection::class];
@@ -60,11 +61,7 @@ class UpdateContactBankConnection extends FluxAction
                 ->toString();
         }
 
-        foreach (['account_number', 'bank_code'] as $key) {
-            if (is_string($this->getData($key))) {
-                $this->data[$key] = preg_replace('/[\s-]+/', '', strtoupper($this->getData($key)));
-            }
-        }
+        $this->normalizeForeignBankAccount();
     }
 
     protected function validateData(): void
@@ -75,35 +72,17 @@ class UpdateContactBankConnection extends FluxAction
             ->whereKey($this->getData('id'))
             ->first();
 
-        // Values not sent fall back to the stored ones, so a partial update is validated as a whole.
-        $merged = array_merge(
-            $contactBankConnection->only(['iban', 'account_number', 'bank_code', 'bank_country_id', 'bic']),
-            $this->data
-        );
-
-        $rules = [];
+        // An existing connection keeps needing an IBAN or an account number, unless it is a credit account.
         if (
             ! $contactBankConnection->is_credit_account
             && (array_key_exists('iban', $this->data) || array_key_exists('account_number', $this->data))
         ) {
-            $rules['iban'] = 'required_without:account_number';
+            Validator::validate(
+                array_merge($contactBankConnection->only(['iban', 'account_number']), $this->data),
+                ['iban' => 'required_without:account_number']
+            );
         }
 
-        if (array_intersect_key($this->data, array_flip(['account_number', 'bank_code', 'bank_country_id', 'bic']))) {
-            $rules['bank_code'] = [
-                'required_with:account_number',
-                app(NationalBankCode::class, [
-                    'countryIso' => resolve_static(Country::class, 'query')
-                        ->whereKey(data_get($merged, 'bank_country_id'))
-                        ->value('iso_alpha2'),
-                ]),
-            ];
-            $rules['bank_country_id'] = 'required_with:account_number';
-            $rules['bic'] = 'required_with:account_number';
-        }
-
-        if ($rules) {
-            Validator::validate($merged, $rules);
-        }
+        $this->validateForeignBankAccount($contactBankConnection);
     }
 }

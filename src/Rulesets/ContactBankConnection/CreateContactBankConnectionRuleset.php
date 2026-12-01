@@ -4,8 +4,6 @@ namespace FluxErp\Rulesets\ContactBankConnection;
 
 use FluxErp\Models\Contact;
 use FluxErp\Models\ContactBankConnection;
-use FluxErp\Models\Country;
-use FluxErp\Rules\Bic;
 use FluxErp\Rules\Iban;
 use FluxErp\Rules\ModelExists;
 use FluxErp\Rulesets\FluxRuleset;
@@ -38,19 +36,6 @@ class CreateContactBankConnectionRuleset extends FluxRuleset
                 'nullable',
                 'string',
                 app(Iban::class),
-            ],
-            'bank_code' => 'required_with:account_number|string|nullable|max:35',
-            'bank_country_id' => [
-                'required_with:account_number',
-                'integer',
-                'nullable',
-                app(ModelExists::class, ['model' => Country::class]),
-            ],
-            'bic' => [
-                'required_with:account_number',
-                'string',
-                'nullable',
-                app(Bic::class),
             ],
             'bank_name' => [
                 'required_if_accepted:is_credit_account',

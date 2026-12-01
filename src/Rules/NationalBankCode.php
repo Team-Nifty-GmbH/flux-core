@@ -9,9 +9,15 @@ class NationalBankCode implements ValidationRule
 {
     public function __construct(protected ?string $countryIso = null) {}
 
+    // Account numbers and bank codes are stored and checked without separators, upper case.
+    public static function normalize(string $value): string
+    {
+        return preg_replace('/[\s-]+/', '', strtoupper($value));
+    }
+
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        $value = strtoupper(str_replace([' ', '-'], '', (string) $value));
+        $value = static::normalize((string) $value);
 
         $valid = match (strtoupper((string) $this->countryIso)) {
             'US' => $this->isValidAba($value),

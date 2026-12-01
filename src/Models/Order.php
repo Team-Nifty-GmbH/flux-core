@@ -54,6 +54,7 @@ use FluxErp\Traits\Model\HasUuid;
 use FluxErp\Traits\Model\InteractsWithMedia;
 use FluxErp\Traits\Model\LogsActivity;
 use FluxErp\Traits\Model\Mentionable;
+use FluxErp\Traits\Model\NormalizesBankAccount;
 use FluxErp\Traits\Model\Printable;
 use FluxErp\Traits\Model\Trackable;
 use FluxErp\Traits\Scout\Searchable;
@@ -92,7 +93,7 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
 {
     use CascadeSoftDeletes, Commentable, Communicatable, Conditionable, Filterable, HasFrontendAttributes,
         HasPackageFactory, HasParentChildRelations, HasSerialNumberRange, HasStates, HasTenantAssignment,
-        HasUserModification, HasUuid, InteractsWithMedia, LogsActivity, Mentionable, Printable;
+        HasUserModification, HasUuid, InteractsWithMedia, LogsActivity, Mentionable, NormalizesBankAccount, Printable;
     use Searchable {
         Searchable::scoutIndexSettings as baseScoutIndexSettings;
     }

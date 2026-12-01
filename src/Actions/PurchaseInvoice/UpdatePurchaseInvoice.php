@@ -11,11 +11,14 @@ use FluxErp\Models\Order;
 use FluxErp\Models\PurchaseInvoice;
 use FluxErp\Models\Tag;
 use FluxErp\Rulesets\PurchaseInvoice\UpdatePurchaseInvoiceRuleset;
+use FluxErp\Traits\Action\ValidatesForeignBankAccount;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 
 class UpdatePurchaseInvoice extends FluxAction
 {
+    use ValidatesForeignBankAccount;
+
     public static function models(): array
     {
         return [PurchaseInvoice::class];
@@ -58,6 +61,11 @@ class UpdatePurchaseInvoice extends FluxAction
         return $purchaseInvoice->withoutRelations()->fresh();
     }
 
+    protected function prepareForValidation(): void
+    {
+        $this->normalizeForeignBankAccount();
+    }
+
     protected function validateData(): void
     {
         parent::validateData();
@@ -65,6 +73,8 @@ class UpdatePurchaseInvoice extends FluxAction
         $purchaseInvoice = resolve_static(PurchaseInvoice::class, 'query')
             ->whereKey($this->data['id'])
             ->first();
+
+        $this->validateForeignBankAccount($purchaseInvoice);
 
         $invoiceNumber = data_get($this->data, 'invoice_number', $purchaseInvoice->invoice_number);
         $contactId = data_get($this->data, 'contact_id', $purchaseInvoice->contact_id);
