@@ -7,9 +7,11 @@ use FluxErp\Actions\EmployeeDepartment\CreateEmployeeDepartment;
 use FluxErp\Actions\WorkTimeModel\CreateWorkTimeModel;
 use FluxErp\Enums\AbsenceRequestDayPartEnum;
 use FluxErp\Enums\AbsenceRequestStateEnum;
+use FluxErp\Models\Tenant;
 use FluxErp\Models\User;
 use FluxErp\Notifications\AbsenceRequest\AbsenceRequestCreatedNotification;
 use FluxErp\Notifications\AbsenceRequest\AbsenceRequestSubstituteAssignedNotification;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\Notification;
 
 beforeEach(function (): void {
@@ -34,6 +36,40 @@ beforeEach(function (): void {
         'affects_overtime' => false,
         'affects_sick_leave' => false,
     ])->validate()->execute();
+
+    $this->createEmployee = fn (array $attributes = [], ?User $user = null, ?int $tenantId = null) => CreateEmployee::make(
+        array_merge([
+            'firstname' => 'Test',
+            'lastname' => 'Employee',
+            'employment_date' => '2020-01-01',
+            'tenant_id' => $tenantId ?? $this->dbTenant->getKey(),
+            'work_time_model_id' => $this->wtm->getKey(),
+            'user_id' => $user?->getKey(),
+        ], $attributes)
+    )
+        ->validate()
+        ->execute();
+
+    $this->createUser = function (?int $tenantId = null): User {
+        $user = User::factory()->create(['is_active' => true]);
+        $user->tenants()->attach($tenantId ?? $this->dbTenant->getKey());
+
+        return $user;
+    };
+
+    $this->requestAbsence = fn (int $employeeId, array $attributes = []) => CreateAbsenceRequest::make(
+        array_merge([
+            'employee_id' => $employeeId,
+            'absence_type_id' => $this->absenceType->getKey(),
+            'state' => AbsenceRequestStateEnum::Pending->value,
+            'day_part' => AbsenceRequestDayPartEnum::FullDay,
+            'start_date' => now()->addDays(7)->toDateString(),
+            'end_date' => now()->addDays(8)->toDateString(),
+        ], $attributes)
+    )
+        ->checkPermission()
+        ->validate()
+        ->execute();
 });
 
 test('creating notifies the department manager', function (): void {
@@ -385,4 +421,19 @@ test('an inactive supervisor user is skipped in favour of the department manager
 
     Notification::assertSentTo($managerUser, AbsenceRequestCreatedNotification::class);
     Notification::assertNotSentTo($supervisorUser, AbsenceRequestCreatedNotification::class);
+});
+
+test('a supervisor in another tenant than the acting user is notified', function (): void {
+    $foreignTenant = Tenant::factory()->create();
+    $supervisorUser = ($this->createUser)($foreignTenant->getKey());
+    $supervisor = ($this->createEmployee)([], $supervisorUser, $foreignTenant->getKey());
+    $employee = ($this->createEmployee)(['supervisor_id' => $supervisor->getKey()]);
+
+    $this->user->tenants()->syncWithoutDetaching([$this->dbTenant->getKey()]);
+    Context::forget('user_tenant_ids');
+    $this->actingAs($this->user, 'web');
+
+    ($this->requestAbsence)($employee->getKey());
+
+    Notification::assertSentTo($supervisorUser, AbsenceRequestCreatedNotification::class);
 });

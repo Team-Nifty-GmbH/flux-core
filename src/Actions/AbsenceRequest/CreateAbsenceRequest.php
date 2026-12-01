@@ -7,6 +7,8 @@ use FluxErp\Actions\FluxAction;
 use FluxErp\Enums\AbsenceRequestDayPartEnum;
 use FluxErp\Enums\AbsenceRequestStateEnum;
 use FluxErp\Models\AbsenceRequest;
+use FluxErp\Models\Employee;
+use FluxErp\Models\Scopes\UserTenantScope;
 use FluxErp\Models\User;
 use FluxErp\Notifications\AbsenceRequest\AbsenceRequestCreatedNotification;
 use FluxErp\Notifications\AbsenceRequest\AbsenceRequestSubstituteAssignedNotification;
@@ -44,11 +46,23 @@ class CreateAbsenceRequest extends FluxAction
 
         $authId = auth()->id();
         collect([
-            $absenceRequest->employee?->supervisor?->user,
-            $absenceRequest->employee?->employeeDepartment?->manager?->user,
+            $absenceRequest->employee
+                ?->supervisor()
+                ->withoutGlobalScope(UserTenantScope::class)
+                ->with('user')
+                ->first(),
+            $absenceRequest->employee
+                ?->employeeDepartment
+                ?->manager()
+                ->withoutGlobalScope(UserTenantScope::class)
+                ->with('user')
+                ->first(),
         ])
-            ->first(fn (?User $user): bool => $user?->is_active && $user->getKey() !== $authId)
-            ?->notify(AbsenceRequestCreatedNotification::make($absenceRequest));
+            ->first(fn (?Employee $approver): bool => $approver?->user?->is_active
+                && $approver->user->getKey() !== $authId
+            )
+            ?->user
+            ->notify(AbsenceRequestCreatedNotification::make($absenceRequest));
 
         $substituteUsers = $absenceRequest->substitutes
             ->pluck('user')
