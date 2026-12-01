@@ -117,14 +117,13 @@
                         <div class="space-y-2">
                             <x-number
                                 x-model="order.amount"
+                                x-on:change="$wire.$commit()"
                                 step="0.01"
                                 class="w-24"
                             />
                             <div
                                 x-cloak
-                                x-show="
-                                    Math.abs(parseFloat(order.amount)) > 50000
-                                "
+                                x-show="order.awv_hint"
                                 class="text-xs text-amber-600 dark:text-amber-400"
                             >
                                 {{ __('Check AWV reporting obligation: single payment above 50,000') }}

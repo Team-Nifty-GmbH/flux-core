@@ -220,3 +220,32 @@ test('download saves unsaved form changes before the first export', function ():
 
     expect($paymentRun->refresh()->instructed_execution_date->toDateString())->toBe($date);
 });
+
+test('an exported payment run cannot be deleted from the modal', function (): void {
+    $paymentRun = makeForeignTransferRun();
+
+    Livewire::test(PaymentRunList::class)
+        ->call('edit', $paymentRun)
+        ->call('downloadForeignTransferFile')
+        ->call('delete')
+        ->assertReturned(false)
+        ->assertHasErrors('paymentRunForm.id');
+
+    expect(PaymentRun::query()->whereKey($paymentRun->getKey())->exists())->toBeTrue();
+});
+
+test('the run modal flags only payments strictly above 50,000 for AWV', function (): void {
+    $paymentRun = makeForeignTransferRun();
+    $order = $paymentRun->orders()->first();
+    $paymentRun->orders()->updateExistingPivot($order->getKey(), ['amount' => '50000.00']);
+
+    Livewire::test(PaymentRunList::class)
+        ->call('edit', $paymentRun)
+        ->assertSet('paymentRunForm.orders.0.awv_hint', false);
+
+    $paymentRun->orders()->updateExistingPivot($order->getKey(), ['amount' => '50000.01']);
+
+    Livewire::test(PaymentRunList::class)
+        ->call('edit', $paymentRun)
+        ->assertSet('paymentRunForm.orders.0.awv_hint', true);
+});

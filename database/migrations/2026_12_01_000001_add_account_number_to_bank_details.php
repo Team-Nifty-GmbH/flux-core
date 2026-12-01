@@ -22,13 +22,14 @@ return new class() extends Migration
 
         Schema::table('payment_runs', function (Blueprint $table): void {
             $table->timestamp('exported_at')->nullable()->after('state');
+            $table->longText('export_file')->nullable()->after('exported_at');
         });
     }
 
     public function down(): void
     {
         Schema::table('payment_runs', function (Blueprint $table): void {
-            $table->dropColumn('exported_at');
+            $table->dropColumn(['exported_at', 'export_file']);
         });
 
         foreach (['contact_bank_connections', 'orders', 'purchase_invoices'] as $tableName) {

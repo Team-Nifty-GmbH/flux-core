@@ -509,3 +509,21 @@ test('shows a warning and stays when no order is left to pay', function (): void
 
     expect(PaymentRun::count())->toEqual(0);
 });
+
+test('the preview flags only payments strictly above 50,000 for AWV', function (): void {
+    $this->orders[0]->update(['balance' => -50000.00, 'total_gross_price' => -50000.00]);
+    $this->orders[1]->update(['balance' => -50000.01, 'total_gross_price' => -50000.01]);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id, $this->orders[1]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    Livewire::test(PaymentRunPreview::class)
+        ->assertSet('orders.' . $this->orders[0]->id . '.awv_hint', false)
+        ->assertSet('orders.' . $this->orders[1]->id . '.awv_hint', true)
+        ->set('orders.' . $this->orders[0]->id . '.amount', '50000.01')
+        ->assertSet('orders.' . $this->orders[0]->id . '.awv_hint', true)
+        ->set('orders.' . $this->orders[1]->id . '.amount', '50000.00')
+        ->assertSet('orders.' . $this->orders[1]->id . '.awv_hint', false);
+});

@@ -25,12 +25,17 @@ class ExportForeignTransferFile extends FluxAction
 
     public function performAction(): string
     {
+        // the lock keeps two concurrent first exports from building two different files
         $paymentRun = resolve_static(PaymentRun::class, 'query')
             ->whereKey($this->getData('id'))
+            ->lockForUpdate()
             ->first();
 
-        $isFirstExport = is_null($paymentRun->exported_at);
-        // The file carries exported_at, so it is fixed on the first export and every later download is identical.
+        // the file is stored on the first export, every later download returns exactly that file
+        if ($paymentRun->export_file) {
+            return $paymentRun->export_file;
+        }
+
         $paymentRun->exported_at ??= now()->startOfSecond();
 
         try {
@@ -40,17 +45,16 @@ class ExportForeignTransferFile extends FluxAction
                 ->errorBag('exportForeignTransferFile');
         }
 
-        if ($isFirstExport) {
-            $paymentRun->save();
+        $paymentRun->export_file = $xml;
+        $paymentRun->save();
 
-            if ($paymentRun->state instanceof Open) {
-                UpdatePaymentRun::make([
-                    'id' => $paymentRun->getKey(),
-                    'state' => Pending::$name,
-                ])
-                    ->validate()
-                    ->execute();
-            }
+        if ($paymentRun->state instanceof Open) {
+            UpdatePaymentRun::make([
+                'id' => $paymentRun->getKey(),
+                'state' => Pending::$name,
+            ])
+                ->validate()
+                ->execute();
         }
 
         return $xml;

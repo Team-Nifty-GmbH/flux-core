@@ -50,10 +50,7 @@
                             ></div>
                             <div
                                 x-cloak
-                                x-show="
-                                    Math.abs(parseFloat(order.pivot.amount)) >
-                                    50000
-                                "
+                                x-show="order.awv_hint"
                                 class="text-xs text-amber-600 dark:text-amber-400"
                             >
                                 {{ __('Check AWV reporting obligation: single payment above 50,000') }}
@@ -61,6 +58,8 @@
                         </x-slot:sub-value>
                         <x-slot:actions>
                             <x-button
+                                x-cloak
+                                x-show="!$wire.paymentRunForm.exported_at"
                                 color="red"
                                 :text="__('Delete')"
                                 x-on:click="
@@ -96,7 +95,14 @@
                 ></div>
             </div>
             <hr class="py-4" />
-            <div class="flex flex-col gap-6">
+            <fieldset
+                class="flex flex-col gap-6"
+                x-bind:disabled="!!$wire.paymentRunForm.exported_at"
+                x-bind:class="
+                    $wire.paymentRunForm.exported_at &&
+                    'pointer-events-none opacity-60'
+                "
+            >
                 @section('payment-properties')
                     <x-select.styled
                         wire:model="paymentRunForm.bank_connection_id"
@@ -167,12 +173,14 @@
                         </div>
                     </div>
                 @show
-            </div>
+            </fieldset>
         </div>
     </div>
     <x-slot:footer>
         <div class="flex justify-between">
             <x-button
+                x-cloak
+                x-show="!$wire.paymentRunForm.exported_at"
                 flat
                 color="red"
                 :text="__('Delete')"

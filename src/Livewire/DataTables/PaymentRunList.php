@@ -259,7 +259,10 @@ class PaymentRunList extends BaseDataTable
         $this->paymentRunForm->orders = $paymentRun->orders
             ->map(fn (Order $order) => array_merge(
                 $order->toArray(),
-                ['bank_details' => $order->payeeBankDetails()]
+                [
+                    'bank_details' => $order->payeeBankDetails(),
+                    'awv_hint' => PaymentRun::exceedsAwvThreshold($order->pivot->amount),
+                ]
             ))
             ->toArray();
     }
