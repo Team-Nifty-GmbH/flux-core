@@ -12,6 +12,8 @@ return new class() extends Migration
 {
     public function up(): void
     {
+        $this->ensureDecryptable();
+
         foreach ($this->columns() as $table => $columns) {
             $widen = array_filter(
                 $columns,
@@ -29,17 +31,21 @@ return new class() extends Migration
             $this->transform(
                 $table,
                 $columns,
-                fn (string $value): string => is_null($this->decrypt($value))
-                    ? Crypt::encryptString($value)
-                    : $value
+                fn (string $value): string => $this->isCiphertext($value) ? $value : Crypt::encryptString($value)
             );
         }
     }
 
     public function down(): void
     {
+        $this->ensureDecryptable();
+
         foreach ($this->columns() as $table => $columns) {
-            $this->transform($table, $columns, fn (string $value): string => $this->decrypt($value) ?? $value);
+            $this->transform(
+                $table,
+                $columns,
+                fn (string $value): string => $this->isCiphertext($value) ? $this->decrypt($value) : $value
+            );
 
             Schema::table($table, function (Blueprint $table) use ($columns): void {
                 foreach ($columns as $column) {
@@ -62,13 +68,44 @@ return new class() extends Migration
         ]);
     }
 
-    protected function decrypt(string $value): ?string
+    protected function decrypt(string $value): string
     {
         try {
             return Crypt::decryptString($value);
-        } catch (DecryptException) {
-            return null;
+        } catch (DecryptException $e) {
+            throw new RuntimeException(
+                'A value is encrypted with another key than the current APP_KEY. '
+                . 'Set the previous key in APP_PREVIOUS_KEYS and run the migration again.',
+                previous: $e
+            );
         }
+    }
+
+    protected function ensureDecryptable(): void
+    {
+        foreach ($this->columns() as $table => $columns) {
+            $this->transform(
+                $table,
+                $columns,
+                function (string $value): string {
+                    if ($this->isCiphertext($value)) {
+                        $this->decrypt($value);
+                    }
+
+                    return $value;
+                }
+            );
+        }
+    }
+
+    protected function isCiphertext(string $value): bool
+    {
+        $payload = json_decode(base64_decode($value, true) ?: '', true);
+
+        return is_array($payload)
+            && is_string(data_get($payload, 'iv'))
+            && is_string(data_get($payload, 'value'))
+            && is_string(data_get($payload, 'mac'));
     }
 
     protected function transform(string $table, array $columns, Closure $callback): void

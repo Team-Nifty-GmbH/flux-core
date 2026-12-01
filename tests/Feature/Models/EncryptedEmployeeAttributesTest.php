@@ -3,9 +3,22 @@
 use FluxErp\Livewire\DataTables\EmployeeList;
 use FluxErp\Models\Employee;
 use FluxErp\Models\User;
+use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
+
+function encryptEmployeeAttributesMigration(): object
+{
+    return require __DIR__
+        . '/../../../database/migrations/2026_11_28_000001_encrypt_sensitive_columns_on_employees_and_users_table.php';
+}
+
+function foreignCiphertext(string $value): string
+{
+    return (new Encrypter(random_bytes(32), 'aes-256-cbc'))->encryptString($value);
+}
 
 beforeEach(function (): void {
     $this->employee = app(Employee::class)->create([
@@ -61,8 +74,7 @@ test('the employee list does not offer encrypted columns', function (): void {
 });
 
 test('the migration encrypts plain values once', function (): void {
-    $migration = require __DIR__
-        . '/../../../database/migrations/2026_11_28_000001_encrypt_sensitive_columns_on_employees_and_users_table.php';
+    $migration = encryptEmployeeAttributesMigration();
     $encrypted = Crypt::encryptString('99999999999');
 
     DB::table('employees')->where('id', $this->employee->getKey())->update([
@@ -88,4 +100,48 @@ test('saving without an iban keeps it null', function (): void {
 
     expect(DB::table('employees')->where('id', $this->employee->getKey())->value('iban'))->toBeNull()
         ->and(DB::table('users')->where('id', $this->user->getKey())->value('iban'))->toBeNull();
+});
+
+test('the migration refuses ciphertext of another key', function (): void {
+    $foreign = foreignCiphertext('12 150590 M 123');
+
+    DB::table('employees')->where('id', $this->employee->getKey())->update(['social_security_number' => $foreign]);
+
+    expect(fn () => encryptEmployeeAttributesMigration()->up())->toThrow(RuntimeException::class)
+        ->and(DB::table('employees')->where('id', $this->employee->getKey())->value('social_security_number'))
+        ->toBe($foreign);
+});
+
+test('the migration widens string columns to text', function (): void {
+    Schema::table('employees', function (Illuminate\Database\Schema\Blueprint $table): void {
+        $table->string('iban')->nullable()->change();
+    });
+    DB::table('employees')->where('id', $this->employee->getKey())->update(['iban' => 'DE89370400440532013000']);
+
+    encryptEmployeeAttributesMigration()->up();
+
+    expect(Schema::getColumnType('employees', 'iban'))->toBe('text')
+        ->and(Crypt::decryptString(DB::table('employees')->where('id', $this->employee->getKey())->value('iban')))
+        ->toBe('DE89370400440532013000');
+});
+
+test('the migration decrypts and narrows the columns on rollback', function (): void {
+    encryptEmployeeAttributesMigration()->down();
+
+    $row = DB::table('employees')->where('id', $this->employee->getKey())->first();
+
+    expect(Schema::getColumnType('employees', 'social_security_number'))->toBe('varchar')
+        ->and($row->social_security_number)->toBe('12 150590 M 123')
+        ->and($row->iban)->toBe('DE89370400440532013000');
+});
+
+test('the migration refuses a rollback it cannot decrypt', function (): void {
+    $foreign = foreignCiphertext('12 150590 M 123');
+
+    DB::table('employees')->where('id', $this->employee->getKey())->update(['social_security_number' => $foreign]);
+
+    expect(fn () => encryptEmployeeAttributesMigration()->down())->toThrow(RuntimeException::class)
+        ->and(Schema::getColumnType('employees', 'social_security_number'))->toBe('text')
+        ->and(DB::table('employees')->where('id', $this->employee->getKey())->value('social_security_number'))
+        ->toBe($foreign);
 });
