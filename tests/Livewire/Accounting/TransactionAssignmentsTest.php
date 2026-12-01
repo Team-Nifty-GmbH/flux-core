@@ -323,3 +323,397 @@ test('a ledger account error stays off the sibling transaction forms', function 
             'transactionForm.amount',
         ]);
 });
+
+function createTransactionAssignmentsOrder(int $currencyId, float $balance): Order
+{
+    $contact = Contact::factory()->create();
+    $address = Address::factory()->create(['contact_id' => $contact->getKey()]);
+
+    return Order::factory()->create([
+        'address_invoice_id' => $address->getKey(),
+        'contact_id' => $contact->getKey(),
+        'tenant_id' => Tenant::default()->getKey(),
+        'language_id' => Language::default()->getKey(),
+        'price_list_id' => PriceList::default()->getKey(),
+        'payment_type_id' => PaymentType::default()->getKey(),
+        'currency_id' => $currencyId,
+        'order_type_id' => OrderType::factory()
+            ->create([
+                'order_type_enum' => OrderTypeEnum::Order,
+                'is_active' => true,
+            ])
+            ->getKey(),
+        'balance' => $balance,
+    ]);
+}
+
+function createTransactionAssignmentsTransaction(float $amount): Transaction
+{
+    return Transaction::factory()->create([
+        'bank_connection_id' => BankConnection::factory()->create()->getKey(),
+        'currency_id' => Currency::default()->getKey(),
+        'amount' => $amount,
+        'balance' => $amount,
+    ]);
+}
+
+test('assigning several foreign currency orders splits the remaining transaction amount', function (): void {
+    $transaction = createTransactionAssignmentsTransaction(859.38);
+    $usd = Currency::factory()->create(['iso' => 'USD', 'is_default' => false]);
+
+    $euroOrder = createTransactionAssignmentsOrder(Currency::default()->getKey(), 300);
+    $smallUsdOrder = createTransactionAssignmentsOrder($usd->getKey(), 23.74);
+    $largeUsdOrder = createTransactionAssignmentsOrder($usd->getKey(), 127.96);
+
+    Livewire::test(TransactionAssignments::class)
+        ->call('assignOrdersModal', $transaction)
+        ->set('selectedOrders', [$smallUsdOrder->getKey(), $euroOrder->getKey(), $largeUsdOrder->getKey()])
+        ->call('assignOrders')
+        ->assertOk();
+
+    $amounts = OrderTransaction::query()
+        ->where('transaction_id', $transaction->getKey())
+        ->pluck('amount', 'order_id');
+
+    expect($amounts)->toHaveCount(3)
+        ->and(bcround($amounts->sum(), 2))->toEqual('859.38')
+        ->and(bcround($amounts[$euroOrder->getKey()], 2))->toEqual('300.00')
+        ->and(bcround($amounts[$smallUsdOrder->getKey()], 2))->toEqual('87.54')
+        ->and(bcround($amounts[$largeUsdOrder->getKey()], 2))->toEqual('471.84');
+});
+
+test('foreign currency orders get no suggestion once the transaction amount is used up', function (): void {
+    $transaction = createTransactionAssignmentsTransaction(100);
+    $usd = Currency::factory()->create(['iso' => 'USD', 'is_default' => false]);
+
+    $euroOrder = createTransactionAssignmentsOrder(Currency::default()->getKey(), 120);
+    $usdOrder = createTransactionAssignmentsOrder($usd->getKey(), 50);
+
+    Livewire::test(TransactionAssignments::class)
+        ->call('assignOrdersModal', $transaction)
+        ->set('selectedOrders', [$euroOrder->getKey(), $usdOrder->getKey()])
+        ->call('assignOrders')
+        ->assertOk();
+
+    expect(OrderTransaction::query()
+        ->where('transaction_id', $transaction->getKey())
+        ->pluck('order_id')
+        ->all()
+    )->toEqual([$euroOrder->getKey()]);
+});
+
+test('a pending ledger account suggestion reduces the amount left for foreign currency orders', function (): void {
+    $transaction = createTransactionAssignmentsTransaction(100);
+    $usd = Currency::factory()->create(['iso' => 'USD', 'is_default' => false]);
+    $usdOrder = createTransactionAssignmentsOrder($usd->getKey(), 50);
+
+    FluxErp\Models\Pivots\LedgerAccountTransaction::factory()->create([
+        'ledger_account_id' => LedgerAccount::factory()
+            ->create([
+                'tenant_id' => Tenant::default()->getKey(),
+                'ledger_account_type_enum' => FluxErp\Enums\LedgerAccountTypeEnum::Expense,
+            ])
+            ->getKey(),
+        'transaction_id' => $transaction->getKey(),
+        'amount' => 40,
+        'is_accepted' => false,
+    ]);
+
+    Livewire::test(TransactionAssignments::class)
+        ->call('assignOrdersModal', $transaction)
+        ->set('selectedOrders', [$usdOrder->getKey()])
+        ->call('assignOrders')
+        ->assertOk();
+
+    expect(bcround(
+        OrderTransaction::query()
+            ->where('transaction_id', $transaction->getKey())
+            ->where('order_id', $usdOrder->getKey())
+            ->value('amount'),
+        2
+    ))->toEqual('60.00');
+});
+
+test('an order is assigned no more than the remaining transaction amount', function (): void {
+    $transaction = createTransactionAssignmentsTransaction(80);
+    $order = createTransactionAssignmentsOrder(Currency::default()->getKey(), 100);
+
+    Livewire::test(TransactionAssignments::class)
+        ->call('assignOrdersModal', $transaction)
+        ->set('selectedOrders', [$order->getKey()])
+        ->call('assignOrders')
+        ->assertOk();
+
+    expect(bcround(
+        OrderTransaction::query()
+            ->where('transaction_id', $transaction->getKey())
+            ->where('order_id', $order->getKey())
+            ->value('amount'),
+        2
+    ))->toEqual('80.00')
+        ->and(bcround($transaction->refresh()->balance, 2))->toEqual('0.00');
+});
+
+test('several orders share the remaining transaction amount', function (): void {
+    $transaction = createTransactionAssignmentsTransaction(150);
+    $firstOrder = createTransactionAssignmentsOrder(Currency::default()->getKey(), 100);
+    $secondOrder = createTransactionAssignmentsOrder(Currency::default()->getKey(), 100);
+
+    Livewire::test(TransactionAssignments::class)
+        ->call('assignOrdersModal', $transaction)
+        ->set('selectedOrders', [$firstOrder->getKey(), $secondOrder->getKey()])
+        ->call('assignOrders')
+        ->assertOk();
+
+    $amounts = OrderTransaction::query()
+        ->where('transaction_id', $transaction->getKey())
+        ->pluck('amount', 'order_id');
+
+    expect(bcround($amounts[$firstOrder->getKey()], 2))->toEqual('100.00')
+        ->and(bcround($amounts[$secondOrder->getKey()], 2))->toEqual('50.00');
+});
+
+test('an order smaller than the transaction is assigned its full balance', function (): void {
+    $transaction = createTransactionAssignmentsTransaction(500);
+    $order = createTransactionAssignmentsOrder(Currency::default()->getKey(), 100);
+
+    Livewire::test(TransactionAssignments::class)
+        ->call('assignOrdersModal', $transaction)
+        ->set('selectedOrders', [$order->getKey()])
+        ->call('assignOrders')
+        ->assertOk();
+
+    expect(bcround(
+        OrderTransaction::query()
+            ->where('transaction_id', $transaction->getKey())
+            ->value('amount'),
+        2
+    ))->toEqual('100.00');
+});
+
+test('a credit note is netted before the invoices are capped', function (): void {
+    $transaction = createTransactionAssignmentsTransaction(100);
+    $invoice = createTransactionAssignmentsOrder(Currency::default()->getKey(), 200);
+    $creditNote = createTransactionAssignmentsOrder(Currency::default()->getKey(), -50);
+
+    Livewire::test(TransactionAssignments::class)
+        ->call('assignOrdersModal', $transaction)
+        ->set('selectedOrders', [$invoice->getKey(), $creditNote->getKey()])
+        ->call('assignOrders')
+        ->assertOk();
+
+    $amounts = OrderTransaction::query()
+        ->where('transaction_id', $transaction->getKey())
+        ->pluck('amount', 'order_id');
+
+    expect(bcround($amounts[$invoice->getKey()], 2))->toEqual('150.00')
+        ->and(bcround($amounts[$creditNote->getKey()], 2))->toEqual('-50.00')
+        ->and(bcround($transaction->refresh()->balance, 2))->toEqual('0.00');
+});
+
+test('no order is assigned once the transaction amount is used up', function (): void {
+    $transaction = createTransactionAssignmentsTransaction(100);
+    $firstOrder = createTransactionAssignmentsOrder(Currency::default()->getKey(), 100);
+    $secondOrder = createTransactionAssignmentsOrder(Currency::default()->getKey(), 40);
+
+    Livewire::test(TransactionAssignments::class)
+        ->call('assignOrdersModal', $transaction)
+        ->set('selectedOrders', [$firstOrder->getKey(), $secondOrder->getKey()])
+        ->call('assignOrders')
+        ->assertOk();
+
+    expect(OrderTransaction::query()
+        ->where('transaction_id', $transaction->getKey())
+        ->pluck('order_id')
+        ->all()
+    )->toEqual([$firstOrder->getKey()]);
+});
+
+test('an order that cannot be assigned leaves the remaining amount for the next order', function (): void {
+    $transaction = createTransactionAssignmentsTransaction(100);
+    $subscriptionOrder = createTransactionAssignmentsOrder(Currency::default()->getKey(), 100);
+    $subscriptionOrder->orderType->update(['order_type_enum' => OrderTypeEnum::Subscription]);
+    $order = createTransactionAssignmentsOrder(Currency::default()->getKey(), 100);
+
+    Livewire::test(TransactionAssignments::class)
+        ->call('assignOrdersModal', $transaction)
+        ->set('selectedOrders', [$subscriptionOrder->getKey(), $order->getKey()])
+        ->call('assignOrders')
+        ->assertOk();
+
+    expect(OrderTransaction::query()
+        ->where('transaction_id', $transaction->getKey())
+        ->pluck('amount', 'order_id')
+        ->map(fn (string $amount) => bcround($amount, 2))
+        ->all()
+    )->toEqual([$order->getKey() => '100.00']);
+});
+
+test('orders skipped because nothing is left show a warning', function (): void {
+    $transaction = createTransactionAssignmentsTransaction(100);
+    OrderTransaction::query()->create([
+        'transaction_id' => $transaction->getKey(),
+        'order_id' => createTransactionAssignmentsOrder(Currency::default()->getKey(), 100)->getKey(),
+        'amount' => 100,
+        'is_accepted' => false,
+    ]);
+    $order = createTransactionAssignmentsOrder(Currency::default()->getKey(), 50);
+
+    Livewire::test(TransactionAssignments::class)
+        ->call('assignOrdersModal', $transaction)
+        ->set('selectedOrders', [$order->getKey()])
+        ->call('assignOrders')
+        ->assertOk()
+        ->assertToastNotification(type: 'warning');
+
+    expect(OrderTransaction::query()
+        ->where('order_id', $order->getKey())
+        ->exists()
+    )->toBeFalse();
+});
+
+test('assigning orders to a deleted transaction shows an error and assigns nothing', function (): void {
+    $transaction = createTransactionAssignmentsTransaction(80);
+    $order = createTransactionAssignmentsOrder(Currency::default()->getKey(), 100);
+
+    $component = Livewire::test(TransactionAssignments::class)
+        ->call('assignOrdersModal', $transaction)
+        ->set('selectedOrders', [$order->getKey()]);
+
+    $transaction->delete();
+
+    $component->call('assignOrders')
+        ->assertOk()
+        ->assertToastNotification(type: 'error')
+        ->assertSet('selectedOrders', []);
+
+    expect(OrderTransaction::query()->where('order_id', $order->getKey())->exists())->toBeFalse();
+});
+
+test('an order without balance does not claim the transaction amount is used up', function (): void {
+    $transaction = createTransactionAssignmentsTransaction(100);
+    $order = createTransactionAssignmentsOrder(Currency::default()->getKey(), 0);
+
+    Livewire::test(TransactionAssignments::class)
+        ->call('assignOrdersModal', $transaction)
+        ->set('selectedOrders', [$order->getKey()])
+        ->call('assignOrders')
+        ->assertOk()
+        ->assertNotDispatched(
+            'ts-ui:toast',
+            fn (string $eventName, array $params) => data_get($params, 'type') === 'warning'
+        );
+});
+
+test('an invoice and a credit note that cancel out are assigned when nothing is left', function (): void {
+    $transaction = createTransactionAssignmentsTransaction(100);
+    OrderTransaction::query()->create([
+        'transaction_id' => $transaction->getKey(),
+        'order_id' => createTransactionAssignmentsOrder(Currency::default()->getKey(), 100)->getKey(),
+        'amount' => 100,
+        'is_accepted' => false,
+    ]);
+    $invoice = createTransactionAssignmentsOrder(Currency::default()->getKey(), 100);
+    $creditNote = createTransactionAssignmentsOrder(Currency::default()->getKey(), -100);
+
+    Livewire::test(TransactionAssignments::class)
+        ->call('assignOrdersModal', $transaction)
+        ->set('selectedOrders', [$invoice->getKey(), $creditNote->getKey()])
+        ->call('assignOrders')
+        ->assertOk();
+
+    $amounts = OrderTransaction::query()
+        ->where('transaction_id', $transaction->getKey())
+        ->pluck('amount', 'order_id');
+
+    expect(bcround($amounts[$invoice->getKey()], 2))->toEqual('100.00')
+        ->and(bcround($amounts[$creditNote->getKey()], 2))->toEqual('-100.00');
+});
+
+test('an invoice is not assigned when pending suggestions exceed the transaction amount', function (): void {
+    $transaction = createTransactionAssignmentsTransaction(100);
+
+    foreach ([1, 2] as $ignored) {
+        OrderTransaction::query()->create([
+            'transaction_id' => $transaction->getKey(),
+            'order_id' => createTransactionAssignmentsOrder(Currency::default()->getKey(), 100)->getKey(),
+            'amount' => 100,
+            'is_accepted' => false,
+        ]);
+    }
+
+    $invoice = createTransactionAssignmentsOrder(Currency::default()->getKey(), 200);
+
+    Livewire::test(TransactionAssignments::class)
+        ->call('assignOrdersModal', $transaction)
+        ->set('selectedOrders', [$invoice->getKey()])
+        ->call('assignOrders')
+        ->assertOk()
+        ->assertToastNotification(type: 'warning');
+
+    expect(OrderTransaction::query()->where('order_id', $invoice->getKey())->exists())->toBeFalse();
+});
+
+test('saving an attachment does not touch media of another record', function (string $owner): void {
+    $transaction = Transaction::factory()->create([
+        'bank_connection_id' => BankConnection::factory()->create()->getKey(),
+    ]);
+    $foreign = match ($owner) {
+        'contact' => Contact::factory()->create()
+            ->addMedia(UploadedFile::fake()->image('keep.png'))
+            ->toMediaCollection('attachment'),
+        'transaction' => Transaction::factory()->create(['bank_connection_id' => $transaction->bank_connection_id])
+            ->addMedia(UploadedFile::fake()->image('keep.png'))
+            ->toMediaCollection('attachment'),
+        'collection' => $transaction->addMedia(UploadedFile::fake()->image('keep.png'))
+            ->toMediaCollection('default'),
+    };
+
+    Livewire::test(TransactionAssignments::class)
+        ->call('attachmentModal', $transaction)
+        ->set('attachment.stagedFiles', [['id' => $foreign->getKey(), 'shouldDelete' => true]])
+        ->call('saveAttachment')
+        ->assertReturned(false);
+
+    expect($foreign->fresh())->not->toBeNull();
+})->with([
+    'another model' => 'contact',
+    'another transaction' => 'transaction',
+    'another collection' => 'collection',
+]);
+
+test('saving an attachment ignores a media id that is not an integer', function (): void {
+    $transaction = Transaction::factory()->create([
+        'bank_connection_id' => BankConnection::factory()->create()->getKey(),
+    ]);
+    $foreign = Contact::factory()->create()
+        ->addMedia(UploadedFile::fake()->image('keep.png'))
+        ->toMediaCollection('attachment');
+    $foreign->newQuery()->whereKey($foreign->getKey())->update(['id' => 1]);
+    $foreign = $foreign->newQuery()->whereKey(1)->firstOrFail();
+    $own = $transaction->addMedia(UploadedFile::fake()->image('own.png'))->toMediaCollection('attachment');
+
+    Livewire::test(TransactionAssignments::class)
+        ->call('attachmentModal', $transaction)
+        ->set('attachment.stagedFiles', [['id' => [$own->getKey()], 'shouldDelete' => true]])
+        ->call('saveAttachment');
+
+    expect($foreign->fresh())->not->toBeNull()
+        ->and($own->fresh())->not->toBeNull();
+});
+
+test('an attachment of the transaction can be deleted', function (): void {
+    $transaction = Transaction::factory()->create([
+        'bank_connection_id' => BankConnection::factory()->create()->getKey(),
+    ]);
+    $own = $transaction->addMedia(UploadedFile::fake()->image('old.png'))->toMediaCollection('attachment');
+
+    Livewire::test(TransactionAssignments::class)
+        ->call('attachmentModal', $transaction)
+        ->assertSet('attachment.stagedFiles.0.id', $own->getKey())
+        ->set('attachment.stagedFiles.0.shouldDelete', true)
+        ->call('saveAttachment')
+        ->assertHasNoErrors();
+
+    expect($own->fresh())->toBeNull();
+});
