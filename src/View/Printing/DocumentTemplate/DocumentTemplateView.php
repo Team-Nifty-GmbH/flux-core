@@ -19,9 +19,9 @@ class DocumentTemplateView extends PrintableView
 
     public static function getLabel(string $printViewName): string
     {
-        return resolve_static(DocumentTemplate::class, 'query')
-            ->whereKey(Str::after($printViewName, 'document-template-'))
-            ->value('name') ?? parent::getLabel($printViewName);
+        return resolve_static(DocumentTemplate::class, 'printTemplates')
+            ->get(Str::after($printViewName, 'document-template-'))
+            ?->name ?? parent::getLabel($printViewName);
     }
 
     public function render(): View|Factory

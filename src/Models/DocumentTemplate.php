@@ -6,12 +6,27 @@ use FluxErp\Traits\Model\HasPackageFactory;
 use FluxErp\Traits\Model\HasUserModification;
 use FluxErp\Traits\Model\HasUuid;
 use FluxErp\Traits\Model\LogsActivity;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Once;
 use Illuminate\Support\Str;
 use TeamNiftyGmbH\DataTable\Contracts\InteractsWithDataTables;
 
 class DocumentTemplate extends FluxModel implements InteractsWithDataTables
 {
     use HasPackageFactory, HasUserModification, HasUuid, LogsActivity;
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => Once::flush());
+        static::deleted(fn () => Once::flush());
+    }
+
+    public static function printTemplates(): Collection
+    {
+        return once(fn () => resolve_static(static::class, 'query')
+            ->get(['id', 'model_type', 'name', 'is_signable', 'is_active'])
+            ->keyBy('id'));
+    }
 
     protected function casts(): array
     {

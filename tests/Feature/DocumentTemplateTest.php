@@ -20,8 +20,10 @@ use FluxErp\Models\PriceList;
 use FluxErp\Models\Role;
 use FluxErp\Notifications\Order\DocumentSignedNotification;
 use FluxErp\View\Printing\DocumentTemplate\SignableDocumentTemplateView;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -363,3 +365,33 @@ class FailingSignableDocumentTemplateView extends SignableDocumentTemplateView
         throw new RuntimeException('Filing failed');
     }
 }
+
+test('templates are loaded once per request for print views and labels', function (): void {
+    $template = documentTemplate(['name' => 'Arbeitsvertrag', 'is_signable' => true]);
+    $employees = collect([$this->employee])->merge(
+        app(Employee::class)->newQuery()->whereKeyNot($this->employee->getKey())->get()
+    )->push(app(Employee::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'firstname' => 'Max',
+        'lastname' => 'Mustermann',
+        'is_active' => true,
+    ]));
+    $queries = 0;
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        if (str_contains($query->sql, 'from `document_templates`')) {
+            $queries++;
+        }
+    });
+
+    $employees->each(function (Employee $employee) use ($template): void {
+        $employee->resolvePrintViews();
+        $employee->getPrintViewLabel($template->printViewName());
+    });
+
+    expect(SignableDocumentTemplateView::getLabel($template->printViewName()))->toBe('Arbeitsvertrag')
+        ->and($queries)->toBe(1);
+
+    $later = documentTemplate(['name' => 'Zeugnis']);
+
+    expect($this->employee->refresh()->resolvePrintViews())->toHaveKey($later->printViewName());
+});
