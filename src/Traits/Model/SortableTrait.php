@@ -73,18 +73,29 @@ trait SortableTrait
         $this->setIsSorted();
 
         $orderColumnName = $this->determineOrderColumnName();
-        $maxOrder = $this->getHighestOrderNumber();
 
-        // Check if this is a new record
-        $exists = static::buildSortQuery()
-            ->whereKey($this->getKey())
-            ->exists();
+        // Positions are 1..n without gaps, otherwise a drop index points at the wrong neighbour
+        $sortNumbers = static::buildSortQuery()
+            ->orderBy($orderColumnName)
+            ->orderBy($this->getKeyName())
+            ->pluck($orderColumnName, $this->getKeyName());
+
+        foreach ($sortNumbers->keys() as $index => $key) {
+            if ((int) $sortNumbers[$key] !== $index + 1) {
+                static::buildSortQuery()->whereKey($key)->update([$orderColumnName => $index + 1]);
+            }
+        }
+
+        $exists = $sortNumbers->has($this->getKey());
+        $maxOrder = $sortNumbers->count();
 
         // Get current position (for existing records) or max+1 (for new records)
-        $currentOrder = $exists ? $this->$orderColumnName : $maxOrder + 1;
+        $currentOrder = $exists
+            ? $sortNumbers->keys()->search($this->getKey()) + 1
+            : $maxOrder + 1;
 
-        // Ensure the new position is valid (between 1 and max+1)
-        $newPosition = max(1, min($newPosition, $maxOrder + 1));
+        // Existing records can move up to the last position, new ones may append behind it
+        $newPosition = max(1, min($newPosition, $exists ? $maxOrder : $maxOrder + 1));
 
         if (! $exists) {
             // For new records: make space at the target position
