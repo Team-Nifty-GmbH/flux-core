@@ -59,6 +59,10 @@
         @endif
     </div>
 
+    <p class="text-sm text-gray-500 dark:text-gray-400">
+        {{ __('Amounts are taken for the whole month. Joining or leaving within the month and salary components starting or ending within it are not prorated, the payroll service does that from the dates.') }}
+    </p>
+
     @unless ($isOpen)
         <x-card :header="__('Export')">
             <div class="flex flex-col gap-4">

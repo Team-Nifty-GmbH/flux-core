@@ -55,6 +55,11 @@ test('renders successfully', function (): void {
         ->assertSee(__('Recalculate'));
 });
 
+test('says that amounts are not prorated', function (): void {
+    Livewire::test(PayrollRunView::class, ['id' => $this->payrollRun->getKey()])
+        ->assertSee(__('Amounts are taken for the whole month. Joining or leaving within the month and salary components starting or ending within it are not prorated, the payroll service does that from the dates.'));
+});
+
 test('recalculate takes the current salary', function (): void {
     $this->employee->update(['base_salary' => 3500]);
 

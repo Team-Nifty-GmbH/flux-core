@@ -414,6 +414,7 @@
     "Amount Packed Products": "Anzahl verpackter Produkte",
     "Amount per Packaging": "Menge je Gebinde",
     "Amount the supplier sells in. An order position entered in the purchase unit is multiplied by it.": "Menge, in der der Lieferant verkauft. Eine Position, die in der Einkaufseinheit erfasst wird, wird damit multipliziert.",
+    "Amounts are taken for the whole month. Joining or leaving within the month and salary components starting or ending within it are not prorated, the payroll service does that from the dates.": "Beträge gelten für den ganzen Monat. Ein und Austritt im Monat sowie Gehaltsbestandteile, die im Monat beginnen oder enden, werden nicht anteilig berechnet, das übernimmt der Lohndienst anhand der Daten.",
     "An approved absence request already exists in the given time period.": "Für den angegebenen Zeitraum liegt bereits ein genehmigter Abwesenheitsantrag vor.",
     "Ancestors": "Vorgänger",
     "and": "und",

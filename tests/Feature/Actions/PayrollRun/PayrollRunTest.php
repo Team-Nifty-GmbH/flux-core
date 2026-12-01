@@ -655,3 +655,16 @@ test('closing a run recalculates its lines first', function (): void {
 
     expect((float) closePayrollRun($run)->lines()->sole()->amount)->toBe(3500.0);
 });
+
+test('joining, leaving and components starting within the month are not prorated', function (): void {
+    $employee = payrollEmployee(['employment_date' => '2026-03-16', 'termination_date' => '2026-03-20']);
+    app(SalaryComponent::class)->create([
+        'employee_id' => $employee->getKey(),
+        'name' => 'Bonus from the middle of the month',
+        'amount' => 100,
+        'payment_interval' => PaymentIntervalEnum::Monthly,
+        'valid_from' => '2026-03-16',
+    ]);
+
+    expect(createPayrollRun()->lines()->orderBy('id')->pluck('amount')->all())->toBe(['3000.00', '100.00']);
+});
