@@ -494,6 +494,21 @@ test('direct debit needs an iban, an account number alone is missing bank detail
         ->and($component->get('ordersWithoutBankDetails'))->toHaveKey($this->orders[1]->id);
 });
 
+test('missing bank details list shows only the invoice number when no name is known', function (): void {
+    $this->orders[1]->update(['iban' => null, 'account_number' => null]);
+    Address::query()->whereKey($this->address->getKey())->update(['name' => null]);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id, $this->orders[1]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    Livewire::test(PaymentRunPreview::class)
+        ->assertSee('Bank details missing')
+        ->assertSee('INV-002')
+        ->assertDontSee('INV-002 -', false);
+});
+
 test('shows a warning and stays when no order is left to pay', function (): void {
     $this->orders[0]->update(['iban' => null]);
 

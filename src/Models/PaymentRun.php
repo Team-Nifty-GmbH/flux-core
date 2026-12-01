@@ -14,10 +14,13 @@ use FluxErp\Traits\Model\LogsActivity;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Facades\DB;
+use Spatie\Activitylog\Support\LogOptions;
 
 class PaymentRun extends FluxModel
 {
-    use HasFrontendAttributes, HasUserModification, HasUuid, LogsActivity;
+    use HasFrontendAttributes, HasUserModification, HasUuid, LogsActivity {
+        LogsActivity::getActivitylogOptions as baseGetActivitylogOptions;
+    }
 
     // § 67 AWV: single payments above this amount must be reported
     public const AWV_THRESHOLD = '50000';
@@ -42,6 +45,14 @@ class PaymentRun extends FluxModel
             'is_instant_payment' => 'boolean',
             'total_amount' => Money::class,
         ];
+    }
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        $options = $this->baseGetActivitylogOptions();
+
+        // The exported file is large and already kept on the run itself
+        return $options->logExcept(array_merge($options->logExceptAttributes, ['export_file']));
     }
 
     // Relations

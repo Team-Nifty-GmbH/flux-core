@@ -23,6 +23,7 @@ use FluxErp\States\PaymentRun\Open as PaymentRunOpen;
 use FluxErp\States\PaymentRun\Pending;
 use FluxErp\States\PaymentRun\Successful;
 use Illuminate\Validation\ValidationException;
+use Spatie\Activitylog\Models\Activity;
 
 function createOrderForPaymentRun(object $testContext): array
 {
@@ -307,6 +308,33 @@ test('second export returns the identical file and keeps exported_at', function 
     expect($second)->toBe($first)
         ->and($paymentRun->refresh()->exported_at->toIso8601String())->toBe($exportedAt->toIso8601String())
         ->and($paymentRun->state)->toBeInstanceOf(Pending::class);
+});
+
+test('the stored export file is not written to the activity log', function (): void {
+    $paymentRun = makeForeignTransferRun();
+
+    ExportForeignTransferFile::make(['id' => $paymentRun->getKey()])->validate()->execute();
+
+    $changes = Activity::query()
+        ->where('subject_type', $paymentRun->getMorphClass())
+        ->where('subject_id', $paymentRun->getKey())
+        ->get()
+        ->map(fn (Activity $activity): array => array_keys(data_get($activity->attribute_changes, 'attributes') ?? []))
+        ->flatten();
+
+    expect($changes)->toContain('exported_at')
+        ->not->toContain('export_file');
+});
+
+test('a first export is refused unless the run is open', function (): void {
+    $paymentRun = makeForeignTransferRun();
+    PaymentRun::query()->whereKey($paymentRun->getKey())->update(['state' => Discarded::$name]);
+
+    expect(fn () => ExportForeignTransferFile::make(['id' => $paymentRun->getKey()])->validate()->execute())
+        ->toThrow(ValidationException::class);
+
+    expect($paymentRun->refresh()->exported_at)->toBeNull()
+        ->and($paymentRun->export_file)->toBeNull();
 });
 
 test('export refuses a run that is not a foreign transfer', function (): void {

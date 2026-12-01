@@ -200,7 +200,7 @@
                         <li
                             wire:key="missing-bank-details-{{ $orderWithoutBankDetails['id'] }}"
                         >
-                            {{ $orderWithoutBankDetails['invoice_number'] }} - {{ $orderWithoutBankDetails['contact_name'] ?? $orderWithoutBankDetails['address_name'] }}
+                            {{ implode(' - ', array_filter([data_get($orderWithoutBankDetails, 'invoice_number'), data_get($orderWithoutBankDetails, 'contact_name') ?? data_get($orderWithoutBankDetails, 'address_name')])) }}
                         </li>
                     @endforeach
                 </ul>

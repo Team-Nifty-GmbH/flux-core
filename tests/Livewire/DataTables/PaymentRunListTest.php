@@ -1,5 +1,6 @@
 <?php
 
+use FluxErp\Enums\PaymentRunTypeEnum;
 use FluxErp\Livewire\DataTables\PaymentRunList;
 use FluxErp\Models\Address;
 use FluxErp\Models\Contact;
@@ -206,6 +207,22 @@ test('executed at bank marks a pending run successful', function (): void {
         ->assertReturned(true);
 
     expect($paymentRun->refresh()->state)->toBeInstanceOf(Successful::class);
+});
+
+test('executed at bank refuses a pending run that is not a foreign transfer', function (): void {
+    $paymentRun = makeForeignTransferRun();
+    PaymentRun::query()->whereKey($paymentRun->getKey())->update([
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+        'state' => Pending::$name,
+    ]);
+
+    Livewire::test(PaymentRunList::class)
+        ->call('edit', $paymentRun->refresh())
+        ->call('markForeignTransferExecuted')
+        ->assertReturned(false)
+        ->assertToastNotification(type: 'error');
+
+    expect($paymentRun->refresh()->state)->toBeInstanceOf(Pending::class);
 });
 
 test('download saves unsaved form changes before the first export', function (): void {

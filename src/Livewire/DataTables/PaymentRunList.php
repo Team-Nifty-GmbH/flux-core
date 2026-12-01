@@ -5,6 +5,7 @@ namespace FluxErp\Livewire\DataTables;
 use FluxErp\Actions\Order\UpdateLockedOrder;
 use FluxErp\Actions\PaymentRun\ExportForeignTransferFile;
 use FluxErp\Actions\PaymentRun\UpdatePaymentRun;
+use FluxErp\Enums\PaymentRunTypeEnum;
 use FluxErp\Livewire\Forms\PaymentRunForm;
 use FluxErp\Models\BankConnection;
 use FluxErp\Models\Order;
@@ -150,9 +151,12 @@ class PaymentRunList extends BaseDataTable
             ->whereKey($this->paymentRunForm->id)
             ->first();
 
-        if (! $paymentRun?->state instanceof Pending) {
+        if (
+            ! $paymentRun?->state instanceof Pending
+            || $paymentRun->payment_run_type_enum !== PaymentRunTypeEnum::ForeignTransfer
+        ) {
             $this->toast()
-                ->error(__('Only a payment run waiting for the bank can be marked as executed.'))
+                ->error(__('Only a foreign transfer run waiting for the bank can be marked as executed.'))
                 ->send();
 
             return false;

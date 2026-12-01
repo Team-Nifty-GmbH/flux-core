@@ -36,6 +36,13 @@ class ExportForeignTransferFile extends FluxAction
             return $paymentRun->export_file;
         }
 
+        if (! $paymentRun->state instanceof Open) {
+            throw ValidationException::withMessages([
+                'state' => [__('Only an open payment run can be exported.')],
+            ])
+                ->errorBag('exportForeignTransferFile');
+        }
+
         $paymentRun->exported_at ??= now()->startOfSecond();
 
         try {
