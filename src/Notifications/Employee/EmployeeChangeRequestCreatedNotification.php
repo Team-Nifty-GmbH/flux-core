@@ -33,7 +33,9 @@ class EmployeeChangeRequestCreatedNotification extends Notification implements R
             ]))
             ->description(
                 collect(array_keys($this->changeRequest->data ?? []))
-                    ->map(fn (string $attribute): string => __(Str::headline(Str::chopEnd($attribute, '_id'))))
+                    ->map(
+                        fn (string $attribute): string => __(Str::headline(Str::chopEnd($attribute, '_id')))
+                    )
                     ->implode(', ')
             )
             ->accept(

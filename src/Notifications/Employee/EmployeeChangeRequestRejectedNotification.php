@@ -31,7 +31,9 @@ class EmployeeChangeRequestRejectedNotification extends Notification implements 
             ->title(__('Your change request was rejected'))
             ->description(
                 collect(array_keys($this->changeRequest->data ?? []))
-                    ->map(fn (string $attribute): string => __(Str::headline(Str::chopEnd($attribute, '_id'))))
+                    ->map(
+                        fn (string $attribute): string => __(Str::headline(Str::chopEnd($attribute, '_id')))
+                    )
                     ->implode(', ')
             )
             ->accept(

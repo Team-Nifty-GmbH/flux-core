@@ -48,7 +48,10 @@ class CreateEmployeeChangeRequest extends FluxAction
                 'previous_data' => resolve_static(
                     EmployeeChangeRequest::class,
                     'currentValues',
-                    ['employee' => $employee, 'attributes' => array_keys($this->getData('data'))]
+                    [
+                        'employee' => $employee,
+                        'attributes' => array_keys($this->getData('data')),
+                    ]
                 ),
                 'state' => EmployeeChangeRequestStateEnum::Pending,
             ],
@@ -59,7 +62,10 @@ class CreateEmployeeChangeRequest extends FluxAction
             $employee->supervisor?->user,
             $employee->employeeDepartment?->manager?->user,
         ])
-            ->first(fn (?User $user): bool => $user?->is_active && $user->getKey() !== $authId);
+            ->first(
+                fn (?User $user): bool => $user?->is_active
+                    && $user->getKey() !== $authId
+            );
 
         Notification::send(
             $approver ? [$approver] : $this->usersAllowedToApprove($authId),

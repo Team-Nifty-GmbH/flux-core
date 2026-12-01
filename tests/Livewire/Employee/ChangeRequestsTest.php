@@ -58,7 +58,11 @@ test('show displays an encrypted current value in plain text', function (): void
     Livewire::test(ChangeRequests::class, ['employeeId' => $this->employee->getKey()])
         ->call('show', $changeRequest->getKey())
         ->assertSet('changeRequest.changes', [
-            ['label' => 'Iban', 'current' => 'DE89370400440532013000', 'proposed' => 'DE02120300000000202051'],
+            [
+                'label' => 'Iban',
+                'current' => 'DE89370400440532013000',
+                'proposed' => 'DE02120300000000202051',
+            ],
         ]);
 });
 
@@ -85,7 +89,8 @@ test('approving applies the proposed value and clears the request from the compo
         ->assertSet('comment', null);
 
     expect($this->employee->refresh()->street)->toBe('Neuweg 2')
-        ->and($this->changeRequest->refresh()->state)->toBe(EmployeeChangeRequestStateEnum::Approved)
+        ->and($this->changeRequest->refresh()->state)
+        ->toBe(EmployeeChangeRequestStateEnum::Approved)
         ->and($this->changeRequest->decided_by_id)->toBe($this->user->getKey());
 });
 
@@ -99,7 +104,8 @@ test('rejecting stores the comment and leaves the employee unchanged', function 
         ->assertSet('changeRequest', []);
 
     expect($this->employee->refresh()->street)->toBe('Altweg 1')
-        ->and($this->changeRequest->refresh()->state)->toBe(EmployeeChangeRequestStateEnum::Rejected)
+        ->and($this->changeRequest->refresh()->state)
+        ->toBe(EmployeeChangeRequestStateEnum::Rejected)
         ->and($this->changeRequest->comment)->toBe('Bitte Meldebescheinigung nachreichen');
 });
 
@@ -141,7 +147,11 @@ test('does not accept another employee from the client', function (): void {
         'is_active' => true,
     ]);
 
-    expect(fn () => Livewire::test(ChangeRequests::class, ['employeeId' => $this->employee->getKey()])
-        ->set('employeeId', $otherEmployee->getKey())
+    expect(
+        fn () => Livewire::test(
+            ChangeRequests::class,
+            ['employeeId' => $this->employee->getKey()]
+        )
+            ->set('employeeId', $otherEmployee->getKey())
     )->toThrow(CannotUpdateLockedPropertyException::class);
 });

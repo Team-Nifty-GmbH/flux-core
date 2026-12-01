@@ -53,21 +53,40 @@ beforeEach(function (): void {
 });
 
 test('an employee proposes a change and the approver is notified', function (): void {
-    $changeRequest = ($this->propose)(['street' => 'Neuweg 2', 'iban' => 'DE02120300000000202051']);
+    $changeRequest = ($this->propose)([
+        'street' => 'Neuweg 2',
+        'iban' => 'DE02120300000000202051',
+    ]);
 
     expect($changeRequest->state)->toBe(EmployeeChangeRequestStateEnum::Pending)
-        ->and($changeRequest->data)->toBe(['street' => 'Neuweg 2', 'iban' => 'DE02120300000000202051'])
+        ->and($changeRequest->data)
+        ->toBe(['street' => 'Neuweg 2', 'iban' => 'DE02120300000000202051'])
         ->and($this->employee->refresh()->street)->toBe('Altweg 1')
-        ->and(DB::table('employee_change_requests')->value('data'))->not->toContain('DE02120300000000202051');
+        ->and(
+            DB::table('employee_change_requests')
+                ->value('data')
+        )
+        ->not->toContain('DE02120300000000202051');
 
-    Notification::assertSentTo($this->supervisorUser, EmployeeChangeRequestCreatedNotification::class);
+    Notification::assertSentTo(
+        $this->supervisorUser,
+        EmployeeChangeRequestCreatedNotification::class
+    );
 });
 
 test('the current values of the proposed fields are kept encrypted as snapshot', function (): void {
-    $changeRequest = ($this->propose)(['street' => 'Neuweg 2', 'iban' => 'DE02120300000000202051']);
+    $changeRequest = ($this->propose)([
+        'street' => 'Neuweg 2',
+        'iban' => 'DE02120300000000202051',
+    ]);
 
-    expect($changeRequest->previous_data)->toBe(['street' => 'Altweg 1', 'iban' => 'DE89370400440532013000'])
-        ->and(DB::table('employee_change_requests')->value('previous_data'))->not->toContain('DE89370400440532013000');
+    expect($changeRequest->previous_data)
+        ->toBe(['street' => 'Altweg 1', 'iban' => 'DE89370400440532013000'])
+        ->and(
+            DB::table('employee_change_requests')
+                ->value('previous_data')
+        )
+        ->not->toContain('DE89370400440532013000');
 });
 
 test('fields outside the personal data and invalid values are refused', function (array $data): void {
@@ -111,9 +130,14 @@ test('approving applies the proposed values and notifies the employee', function
     Notification::assertSentTo(
         $this->user,
         EmployeeChangeRequestApprovedNotification::class,
-        fn (EmployeeChangeRequestApprovedNotification $notification): bool => $notification->changeRequest->is($changeRequest)
+        fn (EmployeeChangeRequestApprovedNotification $notification): bool => $notification
+            ->changeRequest
+            ->is($changeRequest)
     );
-    Notification::assertNotSentTo($this->supervisorUser, EmployeeChangeRequestApprovedNotification::class);
+    Notification::assertNotSentTo(
+        $this->supervisorUser,
+        EmployeeChangeRequestApprovedNotification::class
+    );
 });
 
 test('rejecting keeps the employee unchanged, notifies the employee and a decided request is final', function (): void {
@@ -132,7 +156,10 @@ test('rejecting keeps the employee unchanged, notifies the employee and a decide
         ->and($this->employee->refresh()->street)->toBe('Altweg 1');
 
     Notification::assertSentTo($this->user, EmployeeChangeRequestRejectedNotification::class);
-    Notification::assertNotSentTo($this->supervisorUser, EmployeeChangeRequestRejectedNotification::class);
+    Notification::assertNotSentTo(
+        $this->supervisorUser,
+        EmployeeChangeRequestRejectedNotification::class
+    );
 
     expect(fn () => ApproveEmployeeChangeRequest::make(['id' => $changeRequest->getKey()])
         ->actingAs($this->supervisorUser)
@@ -258,7 +285,10 @@ test('the approver skips the acting and inactive users', function (): void {
 
     ($this->propose)(['street' => 'Neuweg 2']);
 
-    Notification::assertSentTo($this->supervisorUser, EmployeeChangeRequestCreatedNotification::class);
+    Notification::assertSentTo(
+        $this->supervisorUser,
+        EmployeeChangeRequestCreatedNotification::class
+    );
 
     $this->supervisorUser->update(['is_active' => false]);
     Notification::fake();
@@ -269,12 +299,17 @@ test('the approver skips the acting and inactive users', function (): void {
 });
 
 test('the notification names changed fields without the id suffix', function (): void {
-    $changeRequest = ($this->propose)(['country_id' => Country::factory()->create([
-        'language_id' => $this->defaultLanguage->getKey(),
-        'currency_id' => Currency::default()->getKey(),
-    ])->getKey()]);
+    $changeRequest = ($this->propose)([
+        'country_id' => Country::factory()
+            ->create([
+                'language_id' => $this->defaultLanguage->getKey(),
+                'currency_id' => Currency::default()->getKey(),
+            ])
+            ->getKey(),
+    ]);
 
-    $payload = EmployeeChangeRequestCreatedNotification::make($changeRequest)->toArray($this->supervisorUser);
+    $payload = EmployeeChangeRequestCreatedNotification::make($changeRequest)
+        ->toArray($this->supervisorUser);
 
     expect($payload['description'])->toBe(__('Country'));
 });
@@ -307,7 +342,10 @@ test('without supervisor and manager the users allowed to approve are notified',
 
     Notification::assertSentTo($approver, EmployeeChangeRequestCreatedNotification::class);
     Notification::assertNotSentTo($inactive, EmployeeChangeRequestCreatedNotification::class);
-    Notification::assertNotSentTo($this->supervisorUser, EmployeeChangeRequestCreatedNotification::class);
+    Notification::assertNotSentTo(
+        $this->supervisorUser,
+        EmployeeChangeRequestCreatedNotification::class
+    );
 });
 
 test('approving applies only the changeable attributes of a request', function (): void {

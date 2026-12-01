@@ -117,7 +117,9 @@ class ChangeRequests extends EmployeeChangeRequestList
         }
 
         return match ($attribute) {
-            'country_id' => resolve_static(Country::class, 'query')->whereKey($value)->value('name'),
+            'country_id' => resolve_static(Country::class, 'query')
+                ->whereKey($value)
+                ->value('name'),
             'salutation' => __(Str::headline($value)),
             default => (string) $value,
         };

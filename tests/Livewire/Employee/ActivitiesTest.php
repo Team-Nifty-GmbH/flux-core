@@ -55,7 +55,10 @@ test('does not show encrypted attributes logged before they were encrypted', fun
         ->event('updated')
         ->withChanges([
             'old' => ['social_security_number' => null, 'lastname' => 'Mustermann'],
-            'attributes' => ['social_security_number' => '12 150590 M 123', 'lastname' => 'Musterfrau'],
+            'attributes' => [
+                'social_security_number' => '12 150590 M 123',
+                'lastname' => 'Musterfrau',
+            ],
         ])
         ->log('updated');
 

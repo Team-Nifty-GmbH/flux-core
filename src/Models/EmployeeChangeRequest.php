@@ -43,7 +43,10 @@ class EmployeeChangeRequest extends FluxModel
     {
         return collect($attributes)
             ->mapWithKeys(fn (string $attribute): array => [
-                $attribute => static::normalizeValue($attribute, $employee->getAttribute($attribute)),
+                $attribute => static::normalizeValue(
+                    $attribute,
+                    $employee->getAttribute($attribute)
+                ),
             ])
             ->all();
     }

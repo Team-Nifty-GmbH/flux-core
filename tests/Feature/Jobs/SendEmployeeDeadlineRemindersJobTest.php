@@ -33,12 +33,18 @@ test('the supervisor is reminded 30 days before each deadline', function (string
     Notification::assertSentTo(
         $this->supervisorUser,
         EmployeeDeadlineNotification::class,
-        fn (EmployeeDeadlineNotification $notification): bool => $notification->employee->is($employee)
+        fn (EmployeeDeadlineNotification $notification): bool => $notification->employee
+            ->is($employee)
             && $notification->field === $field
             && $notification->employee->getRelations() === []
     );
 })
-    ->with(['probation_period_until', 'fixed_term_contract_until', 'work_permit_until', 'residence_permit_until']);
+    ->with([
+        'probation_period_until',
+        'fixed_term_contract_until',
+        'work_permit_until',
+        'residence_permit_until',
+    ]);
 
 test('no reminder on other days or for employees who already left', function (): void {
     app(Employee::class)->create([
@@ -112,7 +118,11 @@ test('a changed deadline is reminded again', function (): void {
 
     (new SendEmployeeDeadlineRemindersJob())->handle();
 
-    $employee->update(['fixed_term_contract_until' => now()->addDays(25)->toDateString()]);
+    $employee->update([
+        'fixed_term_contract_until' => now()
+            ->addDays(25)
+            ->toDateString(),
+    ]);
 
     (new SendEmployeeDeadlineRemindersJob())->handle();
 
@@ -198,6 +208,11 @@ test('a reminder that could not be sent is not marked as sent', function (): voi
         }
     });
 
-    expect(fn () => (new SendEmployeeDeadlineRemindersJob())->handle())->toThrow(RuntimeException::class)
-        ->and(Illuminate\Support\Facades\DB::table('employee_deadline_reminders')->count())->toBe(0);
+    expect(fn () => (new SendEmployeeDeadlineRemindersJob())->handle())
+        ->toThrow(RuntimeException::class)
+        ->and(
+            Illuminate\Support\Facades\DB::table('employee_deadline_reminders')
+                ->count()
+        )
+        ->toBe(0);
 });

@@ -92,8 +92,11 @@ class ApproveEmployeeChangeRequest extends FluxAction
         ]);
         $changeRequest->save();
 
-        $employee->user?->notify(EmployeeChangeRequestApprovedNotification::make($changeRequest->withoutRelations()));
+        $employee->user?->notify(
+            EmployeeChangeRequestApprovedNotification::make($changeRequest->withoutRelations())
+        );
 
-        return $changeRequest->withoutRelations()->fresh();
+        return $changeRequest->withoutRelations()
+            ->fresh();
     }
 }

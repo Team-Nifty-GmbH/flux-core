@@ -98,7 +98,13 @@ test('a request always lands on the own employee', function (): void {
 
     expect(app(EmployeeChangeRequest::class)->query()->pluck('employee_id')->all())
         ->toBe([$this->employee->getKey()])
-        ->and(app(EmployeeChangeRequest::class)->query()->sole()->data)->toBe(['street' => 'Neuweg 2']);
+        ->and(
+            app(EmployeeChangeRequest::class)
+                ->query()
+                ->sole()
+                ->data
+        )
+        ->toBe(['street' => 'Neuweg 2']);
 });
 
 test('the list shows only the requests of the own employee', function (): void {

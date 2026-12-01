@@ -37,7 +37,10 @@ class ChangeRequests extends EmployeeChangeRequestList
         $this->proposal = resolve_static(
             EmployeeChangeRequest::class,
             'currentValues',
-            ['employee' => $this->ownEmployee(), 'attributes' => $this->changeableAttributes()]
+            [
+                'employee' => $this->ownEmployee(),
+                'attributes' => $this->changeableAttributes(),
+            ]
         );
 
         $this->modalOpen('employee-change-request-modal');
@@ -50,7 +53,10 @@ class ChangeRequests extends EmployeeChangeRequestList
         $current = resolve_static(
             EmployeeChangeRequest::class,
             'currentValues',
-            ['employee' => $employee, 'attributes' => $this->changeableAttributes()]
+            [
+                'employee' => $employee,
+                'attributes' => $this->changeableAttributes(),
+            ]
         );
 
         $changes = collect($this->changeableAttributes())
@@ -58,10 +64,15 @@ class ChangeRequests extends EmployeeChangeRequestList
                 $attribute => resolve_static(
                     EmployeeChangeRequest::class,
                     'normalizeValue',
-                    ['attribute' => $attribute, 'value' => data_get($this->proposal, $attribute)]
+                    [
+                        'attribute' => $attribute,
+                        'value' => data_get($this->proposal, $attribute),
+                    ]
                 ),
             ])
-            ->filter(fn (?string $value, string $attribute): bool => $value !== $current[$attribute])
+            ->filter(
+                fn (?string $value, string $attribute): bool => $value !== $current[$attribute]
+            )
             ->all();
 
         if (! $changes) {

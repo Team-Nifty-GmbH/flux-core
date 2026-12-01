@@ -40,7 +40,10 @@ class RejectEmployeeChangeRequest extends FluxAction
                 ->errorBag('rejectEmployeeChangeRequest');
         }
 
-        if ($changeRequest->employee?->user_id && $changeRequest->employee->user_id === $userId) {
+        if (
+            $changeRequest->employee?->user_id
+            && $changeRequest->employee->user_id === $userId
+        ) {
             throw ValidationException::withMessages([
                 'id' => [__('You can not decide on a change request for your own employee.')],
             ])
@@ -59,6 +62,7 @@ class RejectEmployeeChangeRequest extends FluxAction
             EmployeeChangeRequestRejectedNotification::make($changeRequest->withoutRelations())
         );
 
-        return $changeRequest->withoutRelations()->fresh();
+        return $changeRequest->withoutRelations()
+            ->fresh();
     }
 }

@@ -61,18 +61,24 @@ class SendEmployeeDeadlineRemindersJob implements Repeatable, ShouldQueue
     public function handle(): void
     {
         $today = now()->toDateString();
-        $until = now()->addDays(static::DAYS_BEFORE)->toDateString();
+        $until = now()
+            ->addDays(static::DAYS_BEFORE)
+            ->toDateString();
 
         foreach (static::FIELDS as $field) {
             resolve_static(Employee::class, 'query')
                 ->where('is_active', true)
                 ->whereBetween($field, [$today, $until])
-                ->where(fn (Builder $query) => $query->whereNull('termination_date')
-                    ->orWhereColumn('termination_date', '>=', $field)
+                ->where(
+                    fn (Builder $query) => $query->whereNull('termination_date')
+                        ->orWhereColumn('termination_date', '>=', $field)
                 )
                 ->with(['supervisor.user', 'employeeDepartment.manager.user'])
                 ->each(function (Employee $employee) use ($field): void {
-                    $recipient = collect([$employee->supervisor?->user, $employee->employeeDepartment?->manager?->user])
+                    $recipient = collect([
+                        $employee->supervisor?->user,
+                        $employee->employeeDepartment?->manager?->user,
+                    ])
                         ->first(fn (?User $user): bool => (bool) $user?->is_active);
 
                     if (! $recipient) {
@@ -80,17 +86,21 @@ class SendEmployeeDeadlineRemindersJob implements Repeatable, ShouldQueue
                     }
 
                     DB::transaction(function () use ($employee, $field, $recipient): void {
-                        $isNew = DB::table('employee_deadline_reminders')->insertOrIgnore([
-                            'employee_id' => $employee->getKey(),
-                            'field' => $field,
-                            'deadline' => $employee->{$field}->toDateString(),
-                            'created_at' => now(),
-                            'updated_at' => now(),
-                        ]);
+                        $isNew = DB::table('employee_deadline_reminders')
+                            ->insertOrIgnore([
+                                'employee_id' => $employee->getKey(),
+                                'field' => $field,
+                                'deadline' => $employee->{$field}->toDateString(),
+                                'created_at' => now(),
+                                'updated_at' => now(),
+                            ]);
 
                         if ($isNew) {
                             $recipient->notify(
-                                EmployeeDeadlineNotification::make($employee->withoutRelations(), $field)
+                                EmployeeDeadlineNotification::make(
+                                    $employee->withoutRelations(),
+                                    $field
+                                )
                             );
                         }
                     });
