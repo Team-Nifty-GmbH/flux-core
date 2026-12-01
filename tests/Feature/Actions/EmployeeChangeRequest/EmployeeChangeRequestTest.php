@@ -294,3 +294,18 @@ test('a token can not file a request for the user with the same id', function ()
 
     expect(app(EmployeeChangeRequest::class)->query()->count())->toBe(0);
 });
+
+test('without supervisor and manager the users allowed to approve are notified', function (): void {
+    $this->employee->update(['supervisor_id' => null]);
+    $permission = Permission::findOrCreate('action.' . ApproveEmployeeChangeRequest::name(), 'web');
+    $approver = User::factory()->create(['is_active' => true]);
+    $approver->givePermissionTo($permission);
+    $inactive = User::factory()->create(['is_active' => false]);
+    $inactive->givePermissionTo($permission);
+
+    ($this->propose)(['street' => 'Neuweg 2']);
+
+    Notification::assertSentTo($approver, EmployeeChangeRequestCreatedNotification::class);
+    Notification::assertNotSentTo($inactive, EmployeeChangeRequestCreatedNotification::class);
+    Notification::assertNotSentTo($this->supervisorUser, EmployeeChangeRequestCreatedNotification::class);
+});

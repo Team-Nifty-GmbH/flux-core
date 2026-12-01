@@ -9,7 +9,10 @@ use FluxErp\Models\EmployeeChangeRequest;
 use FluxErp\Models\User;
 use FluxErp\Notifications\Employee\EmployeeChangeRequestCreatedNotification;
 use FluxErp\Rulesets\EmployeeChangeRequest\CreateEmployeeChangeRequestRuleset;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
+use Spatie\Permission\Exceptions\PermissionDoesNotExist;
 
 class CreateEmployeeChangeRequest extends FluxAction
 {
@@ -52,13 +55,30 @@ class CreateEmployeeChangeRequest extends FluxAction
         ]);
         $changeRequest->save();
 
-        collect([
+        $approver = collect([
             $employee->supervisor?->user,
             $employee->employeeDepartment?->manager?->user,
         ])
-            ->first(fn (?User $user): bool => $user?->is_active && $user->getKey() !== $authId)
-            ?->notify(EmployeeChangeRequestCreatedNotification::make($changeRequest));
+            ->first(fn (?User $user): bool => $user?->is_active && $user->getKey() !== $authId);
+
+        Notification::send(
+            $approver ? [$approver] : $this->usersAllowedToApprove($authId),
+            EmployeeChangeRequestCreatedNotification::make($changeRequest)
+        );
 
         return $changeRequest->refresh();
+    }
+
+    protected function usersAllowedToApprove(?int $exceptUserId): Collection
+    {
+        try {
+            return resolve_static(User::class, 'query')
+                ->permission('action.' . ApproveEmployeeChangeRequest::name())
+                ->where('is_active', true)
+                ->whereKeyNot($exceptUserId)
+                ->get();
+        } catch (PermissionDoesNotExist) {
+            return collect();
+        }
     }
 }
