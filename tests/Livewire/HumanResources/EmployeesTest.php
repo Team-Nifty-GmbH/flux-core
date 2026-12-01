@@ -55,6 +55,7 @@ test('can create employee via save', function (): void {
         'is_active' => true,
         'language_id' => $this->defaultLanguage->getKey(),
     ]);
+    $newUser->tenants()->attach($this->dbTenant->getKey());
 
     Livewire::test(Employees::class)
         ->call('edit')
@@ -99,7 +100,12 @@ test('downloads the documents of the selected employees as zip', function (): vo
 });
 
 test('export payroll records streams a zip for the period', function (): void {
-    config(['filesystems.disks.private' => ['driver' => 'local', 'root' => storage_path('app/private')]]);
+    config([
+        'filesystems.disks.private' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private'),
+        ],
+    ]);
     Storage::fake('private');
     Queue::fake();
     $employee = app(Employee::class)->create([
@@ -114,7 +120,9 @@ test('export payroll records streams a zip for the period', function (): void {
         'model_types' => ['employee'],
         'is_payroll_record' => true,
     ]);
-    foreach (['inside.pdf' => '2025-03-10', 'outside.pdf' => '2024-12-31'] as $fileName => $documentDate) {
+    foreach (
+        ['inside.pdf' => '2025-03-10', 'outside.pdf' => '2024-12-31'] as $fileName => $documentDate
+    ) {
         UploadDocument::make([
             'model_type' => morph_alias(Employee::class),
             'model_id' => $employee->getKey(),

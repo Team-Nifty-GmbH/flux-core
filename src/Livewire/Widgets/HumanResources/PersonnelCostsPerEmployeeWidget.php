@@ -77,7 +77,9 @@ class PersonnelCostsPerEmployeeWidget extends Component
                     'department_name' => $employee->employeeDepartment?->name,
                     'total_raw' => (float) $costs['total'],
                     'gross' => Number::currency((float) $costs['gross']),
-                    'employer_contributions' => Number::currency((float) $costs['employer_contributions']),
+                    'employer_contributions' => Number::currency(
+                        (float) $costs['employer_contributions']
+                    ),
                     'total' => Number::currency((float) $costs['total']),
                 ];
             })

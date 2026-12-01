@@ -31,7 +31,9 @@ class ReviewDocument extends FluxAction
             'review_state' => $this->getData('review_state'),
             'review_note' => $this->getData('review_note'),
             'reviewed_at' => now(),
-            'reviewed_by' => auth()->check() ? auth()->user()->getMorphClass() . ':' . auth()->id() : null,
+            'reviewed_by' => auth()->check()
+                ? auth()->user()->getMorphClass() . ':' . auth()->id()
+                : null,
         ]);
 
         if ($media->review_state === DocumentReviewStateEnum::Approved) {

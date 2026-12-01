@@ -40,7 +40,11 @@ class Employees extends BaseEmployeeList
             DataTableButton::make()
                 ->text(__('Export payroll records'))
                 ->icon('archive-box-arrow-down')
-                ->when(fn () => resolve_static(ExportPayrollRecords::class, 'canPerformAction', [false]))
+                ->when(fn () => resolve_static(
+                    ExportPayrollRecords::class,
+                    'canPerformAction',
+                    [false]
+                ))
                 ->xOnClick(<<<'JS'
                     $wire.payrollRecordsPeriod = [];
                     $tsui.open.modal('export-payroll-records-modal');
@@ -62,7 +66,9 @@ class Employees extends BaseEmployeeList
             DataTableButton::make()
                 ->text(__('Download documents'))
                 ->icon('arrow-down-tray')
-                ->when(fn () => resolve_static(DownloadDocuments::class, 'canPerformAction', [false]))
+                ->when(
+                    fn () => resolve_static(DownloadDocuments::class, 'canPerformAction', [false])
+                )
                 ->wireClick('downloadDocuments()'),
         ];
     }
@@ -101,7 +107,9 @@ class Employees extends BaseEmployeeList
         try {
             return DownloadDocuments::make([
                 'model_type' => morph_alias(Employee::class),
-                'model_ids' => $this->getSelectedModelsQuery()->pluck($this->modelKeyName)->all(),
+                'model_ids' => $this->getSelectedModelsQuery()
+                    ->pluck($this->modelKeyName)
+                    ->all(),
             ])
                 ->checkPermission()
                 ->validate()

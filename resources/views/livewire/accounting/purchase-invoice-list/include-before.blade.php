@@ -871,13 +871,15 @@
                             @canAction(\FluxErp\Actions\Media\UploadMedia::class)
                                 <div class="flex flex-col items-end">
                                     <div class="mb-4 w-full">
-                                        <input
+                                        <file-pond
                                             x-init="loadFilePond(() => 0)"
-                                            id="filepond-drop"
-                                            type="file"
-                                            multiple
-                                            accept="application/pdf"
-                                        />
+                                        >
+                                            <input
+                                                type="file"
+                                                multiple
+                                                accept="application/pdf"
+                                            />
+                                        </file-pond>
                                     </div>
                                     <x-button
                                         :text="__('Upload PDFs')"

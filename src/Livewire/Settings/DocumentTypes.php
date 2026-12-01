@@ -27,7 +27,9 @@ class DocumentTypes extends DocumentTypeList
             DataTableButton::make()
                 ->text(__('Add payroll document types'))
                 ->icon('document-plus')
-                ->when(resolve_static(CreatePayrollDocumentTypes::class, 'canPerformAction', [false]))
+                ->when(
+                    resolve_static(CreatePayrollDocumentTypes::class, 'canPerformAction', [false])
+                )
                 ->wireClick('createPayrollDocumentTypes()'),
         ];
     }

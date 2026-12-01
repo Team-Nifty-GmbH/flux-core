@@ -71,7 +71,10 @@ test('delete document type refuses while a document uses it', function (): void 
         'document_type_id' => $documentType->getKey(),
     ]);
 
-    expect(fn () => DeleteDocumentType::make(['id' => $documentType->getKey()])->validate()->execute())
+    expect(fn () => DeleteDocumentType::make(['id' => $documentType->getKey()])
+        ->validate()
+        ->execute()
+    )
         ->toThrow(ValidationException::class);
 
     expect(DocumentType::query()->whereKey($documentType->getKey())->exists())->toBeTrue();

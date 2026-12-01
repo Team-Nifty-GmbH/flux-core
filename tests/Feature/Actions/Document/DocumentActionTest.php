@@ -20,7 +20,12 @@ use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Exceptions\UnauthorizedException;
 
 beforeEach(function (): void {
-    config(['filesystems.disks.private' => ['driver' => 'local', 'root' => storage_path('app/private')]]);
+    config([
+        'filesystems.disks.private' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private'),
+        ],
+    ]);
     Storage::fake('private');
     Queue::fake();
 
@@ -91,7 +96,13 @@ test('document type without retention years has no lock', function (): void {
     expect($media->review_state)->toBe(DocumentReviewStateEnum::Approved)
         ->and($media->retain_until)->toBeNull()
         ->and(DeleteDocument::make(['id' => $media->getKey()])->validate()->execute())->toBeTrue()
-        ->and(Media::query()->withoutGlobalScopes()->whereKey($media->getKey())->exists())->toBeFalse();
+        ->and(
+            Media::query()
+                ->withoutGlobalScopes()
+                ->whereKey($media->getKey())
+                ->exists()
+        )
+        ->toBeFalse();
 });
 
 test('owner upload is pending without retention', function (): void {
@@ -151,7 +162,8 @@ test('approving a pending document sets the retention lock', function (): void {
         ->execute();
 
     expect($reviewed->review_state)->toBe(DocumentReviewStateEnum::Approved)
-        ->and($reviewed->reviewed_by)->toBe($this->user->getMorphClass() . ':' . $this->user->getKey())
+        ->and($reviewed->reviewed_by)
+        ->toBe($this->user->getMorphClass() . ':' . $this->user->getKey())
         ->and($reviewed->retain_until->toDateString())->toBe('2031-12-31');
 });
 
@@ -200,7 +212,13 @@ test('a locked document cannot be deleted before its retention ends', function (
     $this->travelTo('2032-01-01');
 
     expect(DeleteDocument::make(['id' => $media->getKey()])->validate()->execute())->toBeTrue()
-        ->and(Media::query()->withoutGlobalScopes()->whereKey($media->getKey())->exists())->toBeFalse();
+        ->and(
+            Media::query()
+                ->withoutGlobalScopes()
+                ->whereKey($media->getKey())
+                ->exists()
+        )
+        ->toBeFalse();
 });
 
 test('retention can only be extended', function (): void {
@@ -269,7 +287,8 @@ test('documents are exported as zip by record, year and type', function (): void
 
     $zip = new ZipArchive();
     $zip->open($path);
-    $entries = collect(range(0, $zip->numFiles - 1))->map(fn (int $index) => $zip->getNameIndex($index));
+    $entries = collect(range(0, $zip->numFiles - 1))
+        ->map(fn (int $index) => $zip->getNameIndex($index));
     $zip->close();
     unlink($path);
 
@@ -300,8 +319,20 @@ test('force deleting a record with a locked document is refused', function (): v
 
     expect(fn () => $this->employee->forceDelete())->toThrow(ValidationException::class);
 
-    expect(Employee::query()->withTrashed()->whereKey($this->employee->getKey())->exists())->toBeTrue()
-        ->and(Media::query()->withoutGlobalScopes()->whereKey($media->getKey())->exists())->toBeTrue();
+    expect(
+        Employee::query()
+            ->withTrashed()
+            ->whereKey($this->employee->getKey())
+            ->exists()
+    )
+        ->toBeTrue()
+        ->and(
+            Media::query()
+                ->withoutGlobalScopes()
+                ->whereKey($media->getKey())
+                ->exists()
+        )
+        ->toBeTrue();
 });
 
 test('force deleting a record removes its unlocked documents', function (): void {
@@ -310,13 +341,20 @@ test('force deleting a record removes its unlocked documents', function (): void
 
     $this->employee->forceDelete();
 
-    expect(Media::query()->withoutGlobalScopes()->whereKey($media->getKey())->exists())->toBeFalse();
+    expect(
+        Media::query()
+            ->withoutGlobalScopes()
+            ->whereKey($media->getKey())
+            ->exists()
+    )
+        ->toBeFalse();
 });
 
 test('upload stores the sha256 checksum of the file', function (): void {
     $media = uploadDocument($this->employee, $this->documentType);
 
-    expect($media->checksum)->toBe(hash('sha256', "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"))
+    expect($media->checksum)
+        ->toBe(hash('sha256', "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"))
         ->and($media->hasIntactFile())->toBeTrue();
 });
 
@@ -357,7 +395,12 @@ test('a new version refuses a document of another record', function (): void {
         'previous_version_id' => $previous->getKey(),
     ]))->toThrow(ValidationException::class, 'previous version');
 
-    expect(Media::query()->withoutGlobalScopes()->where('model_id', $this->employee->getKey())->exists())
+    expect(
+        Media::query()
+            ->withoutGlobalScopes()
+            ->where('model_id', $this->employee->getKey())
+            ->exists()
+    )
         ->toBeFalse();
 });
 
@@ -369,28 +412,49 @@ test('a new version refuses another document type', function (): void {
         'previous_version_id' => $previous->getKey(),
     ]))->toThrow(ValidationException::class, 'previous version');
 
-    expect(Media::query()->withoutGlobalScopes()->whereNotNull('previous_version_id')->exists())->toBeFalse();
+    expect(
+        Media::query()
+            ->withoutGlobalScopes()
+            ->whereNotNull('previous_version_id')
+            ->exists()
+    )
+        ->toBeFalse();
 });
 
 test('a document can only be replaced once', function (): void {
     $previous = uploadDocument($this->employee, $this->documentType);
-    uploadDocument($this->employee, $this->documentType, ['previous_version_id' => $previous->getKey()]);
+    uploadDocument($this->employee, $this->documentType, [
+        'previous_version_id' => $previous->getKey(),
+    ]);
 
     expect(fn () => uploadDocument($this->employee, $this->documentType, [
         'previous_version_id' => $previous->getKey(),
     ]))->toThrow(ValidationException::class, 'previous version');
 
-    expect(Media::query()->withoutGlobalScopes()->where('previous_version_id', $previous->getKey())->count())
+    expect(
+        Media::query()
+            ->withoutGlobalScopes()
+            ->where('previous_version_id', $previous->getKey())
+            ->count()
+    )
         ->toBe(1);
 });
 
 test('a rejected version does not block a new version of the approved document', function (): void {
     $previous = uploadDocument($this->employee, $this->documentType);
-    uploadDocument($this->employee, $this->documentType, ['previous_version_id' => $previous->getKey()])
+    uploadDocument($this->employee, $this->documentType, [
+        'previous_version_id' => $previous->getKey(),
+    ])
         ->forceFill(['review_state' => DocumentReviewStateEnum::Rejected])
         ->save();
 
-    expect(Media::query()->withoutGlobalScopes()->withExists('nextVersion')->whereKey($previous->getKey())->sole())
+    expect(
+        Media::query()
+            ->withoutGlobalScopes()
+            ->withExists('nextVersion')
+            ->whereKey($previous->getKey())
+            ->sole()
+    )
         ->next_version_exists->toBeFalsy();
 
     $version = uploadDocument($this->employee, $this->documentType, [
@@ -411,7 +475,11 @@ test('a new version refuses a previous document that is not approved', function 
     ->with([DocumentReviewStateEnum::Pending, DocumentReviewStateEnum::Rejected]);
 
 test('a new version refuses previous version id zero with a validation error', function (): void {
-    expect(fn () => uploadDocument($this->employee, $this->documentType, ['previous_version_id' => 0]))
+    expect(fn () => uploadDocument(
+        $this->employee,
+        $this->documentType,
+        ['previous_version_id' => 0]
+    ))
         ->toThrow(ValidationException::class);
 });
 

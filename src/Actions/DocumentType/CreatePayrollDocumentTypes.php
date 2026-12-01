@@ -22,7 +22,10 @@ class CreatePayrollDocumentTypes extends FluxAction
 
         return collect($this->documentTypes())
             ->reject(fn (array $documentType): bool => $locales
-                ->map(fn (string $locale): string => __(data_get($documentType, 'name'), locale: $locale))
+                ->map(fn (string $locale): string => __(
+                    data_get($documentType, 'name'),
+                    locale: $locale
+                ))
                 ->push(data_get($documentType, 'name'))
                 ->intersect($existing)
                 ->isNotEmpty()

@@ -37,6 +37,7 @@ pest()
 
         CoreSettings::fake([
             'install_done' => false,
+            'customer_comment_models' => [],
             'license_key' => null,
             'formal_salutation' => false,
         ]);
@@ -75,6 +76,7 @@ pest()
             ]);
 
         Currency::default() ?? Currency::factory()->create([
+            'iso' => 'XXX',
             'is_default' => true,
         ]);
 
@@ -324,4 +326,20 @@ function countRegistrarScans(callable $callback): int
     $callback();
 
     return CountingPermissionRegistrar::$scans;
+}
+
+function grantModelPermissions(FluxErp\Models\FluxAuthenticatable $user, string $guard = 'web'): void
+{
+    $user->givePermissionTo(
+        collect(Illuminate\Database\Eloquent\Relations\Relation::morphMap())
+            ->filter(fn (string $class): bool => in_array(
+                FluxErp\Traits\Model\HasModelPermission::class,
+                class_uses_recursive($class)
+            ))
+            ->keys()
+            ->map(fn (string $alias): FluxErp\Models\Permission => FluxErp\Models\Permission::findOrCreate(
+                'model.' . $alias . '.get',
+                $guard
+            ))
+    );
 }
