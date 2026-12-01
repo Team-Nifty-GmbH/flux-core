@@ -31,9 +31,10 @@ abstract class SignatureLinkGenerator extends Component
 
     public function mount(): void
     {
+        $model = $this->getModel();
         $signable = array_keys(
             array_filter(
-                $this->getModel()->resolvePrintViews(),
+                $model->resolvePrintViews(),
                 fn ($printView) => is_a($printView, SignablePrintView::class, true)
             )
         );
@@ -47,7 +48,9 @@ abstract class SignatureLinkGenerator extends Component
             ->toArray();
         $this->unsignedViews = array_values(array_diff($signable, $this->signedViews));
         $this->labels = collect(array_merge($this->signedViews, $this->unsignedViews))
-            ->mapWithKeys(fn (string $printView) => [$printView => $this->getModel()->getPrintViewLabel($printView)])
+            ->mapWithKeys(fn (string $printView) => [
+                $printView => $model->getPrintViewLabel($printView),
+            ])
             ->all();
     }
 
