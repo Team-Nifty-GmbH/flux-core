@@ -17,7 +17,6 @@ use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
 use FluxErp\Notifications\Order\DocumentSignedNotification;
 use FluxErp\View\Printing\DocumentTemplate\SignableDocumentTemplateView;
-use FluxErp\View\Printing\PrintableView;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -122,7 +121,6 @@ test('signing a template files the signed pdf and later prints stay unsigned', f
         ->set('signature.custom_properties.name', 'Erika Mustermann')
         ->call('save')
         ->assertReturned(true);
-    PrintableView::setLayout('flux::layouts.printing');
 
     $this->assertDatabaseHas('media', [
         'model_type' => $this->employee->getMorphClass(),
@@ -225,7 +223,6 @@ test('whoever creates a signature link is told when it is signed', function (): 
         ->set('signature.custom_properties.name', 'Erika Mustermann')
         ->call('save')
         ->assertReturned(true);
-    PrintableView::setLayout('flux::layouts.printing');
 
     Notification::assertSentTo($this->user, DocumentSignedNotification::class);
 });
