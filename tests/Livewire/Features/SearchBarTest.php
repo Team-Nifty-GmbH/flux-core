@@ -1,9 +1,15 @@
 <?php
 
 use FluxErp\Livewire\Features\SearchBar;
+use FluxErp\Models\Contact;
 use FluxErp\Models\Order;
 use FluxErp\Models\Permission;
+use FluxErp\Settings\SearchSettings;
+use Illuminate\Support\Facades\Http;
+use Laravel\Scout\EngineManager;
 use Livewire\Livewire;
+use Meilisearch\Client;
+use Meilisearch\Contracts\SearchQuery;
 use Spatie\Permission\Models\Role;
 
 test('renders successfully', function (): void {
@@ -50,4 +56,117 @@ test('showDetail rejects models the user has no detail route permission for', fu
         ->call('showDetail', Order::class, 1)
         ->assertNoRedirect()
         ->assertToastNotification(type: 'error');
+});
+
+/**
+ * Points Scout at a mocked Meilisearch client that answers one multi search, where the contacts index finds $contactIds in that order.
+ */
+function fakeMeilisearchMultiSearch(int|array $contactIds, ?Closure $inspect = null): void
+{
+    config(['scout.driver' => 'meilisearch']);
+    app(EngineManager::class)->forgetDrivers();
+
+    $client = Mockery::mock(Client::class);
+    $client->shouldNotReceive('index');
+    $client->shouldReceive('multiSearch')
+        ->once()
+        ->andReturnUsing(function (array $queries) use ($inspect, $contactIds): array {
+            $inspect && $inspect($queries);
+
+            return [
+                'results' => array_map(
+                    fn (SearchQuery $query) => [
+                        'indexUid' => $query->toArray()['indexUid'],
+                        'hits' => $query->toArray()['indexUid'] === (new Contact())->searchableAs()
+                            ? array_map(fn (int $id) => ['id' => $id], (array) $contactIds)
+                            : [],
+                    ],
+                    $queries
+                ),
+            ];
+        });
+
+    app()->instance(Client::class, $client);
+}
+
+test('searches every model in one meilisearch request', function (): void {
+    $this->user->assignRole(Role::findOrCreate('Super Admin'));
+    $contact = Contact::factory()->create();
+    SearchSettings::fake(['semantic_search_enabled' => false]);
+
+    $models = [];
+    fakeMeilisearchMultiSearch($contact->getKey(), function (array $queries) use (&$models): void {
+        $models = $queries;
+    });
+
+    $component = Livewire::test(SearchBar::class)
+        ->set('search', 'Patrick');
+
+    expect($models)->toHaveCount(count($component->get('searchModel')))
+        ->and(data_get($component->get('return'), Contact::class . '.0.id'))->toBe($contact->getKey());
+});
+
+test('embeds the query once and hands the vector to every index', function (): void {
+    $this->user->assignRole(Role::findOrCreate('Super Admin'));
+    $contact = Contact::factory()->create();
+    SearchSettings::fake([
+        'semantic_search_enabled' => true,
+        'embedder_url' => 'https://embedder.test/v1/embeddings',
+        'embedder_model' => 'test-embed',
+        'semantic_ratio' => 0.5,
+    ]);
+    Http::fake(['embedder.test/*' => Http::response(['data' => [['embedding' => [0.1, 0.2]]]])]);
+
+    $sent = [];
+    fakeMeilisearchMultiSearch($contact->getKey(), function (array $queries) use (&$sent): void {
+        $sent = array_map(fn (SearchQuery $query) => $query->toArray(), $queries);
+    });
+
+    Livewire::test(SearchBar::class)
+        ->set('search', 'Patrick');
+
+    Http::assertSentCount(1);
+    expect($sent)->not->toBeEmpty()
+        ->each(fn ($query) => $query
+            ->toHaveKey('vector', [0.1, 0.2])
+            ->toHaveKey('hybrid.embedder', 'default')
+        );
+});
+
+test('falls back to keyword search when the embedder fails', function (): void {
+    $this->user->assignRole(Role::findOrCreate('Super Admin'));
+    $contact = Contact::factory()->create();
+    SearchSettings::fake([
+        'semantic_search_enabled' => true,
+        'embedder_url' => 'https://embedder.test/v1/embeddings',
+        'semantic_ratio' => 0.5,
+    ]);
+    Http::fake(['embedder.test/*' => Http::response([], 504)]);
+
+    $sent = [];
+    fakeMeilisearchMultiSearch($contact->getKey(), function (array $queries) use (&$sent): void {
+        $sent = array_map(fn (SearchQuery $query) => $query->toArray(), $queries);
+    });
+
+    $component = Livewire::test(SearchBar::class)
+        ->set('search', 'Patrick');
+
+    expect($sent)->not->toBeEmpty()
+        ->each(fn ($query) => $query->not->toHaveKey('hybrid')->not->toHaveKey('vector'))
+        ->and(data_get($component->get('return'), Contact::class . '.0.id'))->toBe($contact->getKey());
+});
+
+test('keeps the relevance order of the hits', function (): void {
+    $this->user->assignRole(Role::findOrCreate('Super Admin'));
+    SearchSettings::fake(['semantic_search_enabled' => false]);
+    $older = Contact::factory()->create(['created_at' => now()->subYear()]);
+    $newer = Contact::factory()->create();
+
+    fakeMeilisearchMultiSearch([$older->getKey(), $newer->getKey()]);
+
+    $component = Livewire::test(SearchBar::class)
+        ->set('search', 'Patrick');
+
+    expect(array_column(data_get($component->get('return'), Contact::class), 'id'))
+        ->toBe([$older->getKey(), $newer->getKey()]);
 });
