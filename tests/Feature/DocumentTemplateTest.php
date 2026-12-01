@@ -22,6 +22,7 @@ use FluxErp\Notifications\Order\DocumentSignedNotification;
 use FluxErp\View\Printing\DocumentTemplate\SignableDocumentTemplateView;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -333,3 +334,32 @@ test('signature links need access to the employee', function (): void {
         ->call('setPublicLink', $template->printViewName())
         ->assertSet('generatedUrls', fn (array $urls) => array_key_exists($template->printViewName(), $urls));
 });
+
+test('a failing filing of the signed pdf keeps the signature and reports the error', function (): void {
+    Storage::fake('local');
+    Exceptions::fake();
+    app()->bind(SignableDocumentTemplateView::class, FailingSignableDocumentTemplateView::class);
+    $template = documentTemplate(['is_signable' => true]);
+
+    auth()->logout();
+    Livewire::test(SignaturePublicLink::class, [
+        'uuid' => $this->employee->uuid,
+        'model' => $this->employee->getMorphClass(),
+        'printView' => $template->printViewName(),
+    ])
+        ->set('signature.file', UploadedFile::fake()->image('signature.png'))
+        ->set('signature.custom_properties.name', 'Erika Mustermann')
+        ->call('save')
+        ->assertReturned(true);
+
+    expect($this->employee->media()->where('collection_name', 'signature')->exists())->toBeTrue();
+    Exceptions::assertReported(fn (RuntimeException $exception) => $exception->getMessage() === 'Filing failed');
+});
+
+class FailingSignableDocumentTemplateView extends SignableDocumentTemplateView
+{
+    public function print(): static
+    {
+        throw new RuntimeException('Filing failed');
+    }
+}

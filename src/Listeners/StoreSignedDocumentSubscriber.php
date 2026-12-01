@@ -5,6 +5,7 @@ namespace FluxErp\Listeners;
 use FluxErp\Events\DocumentSignedEvent;
 use FluxErp\View\Printing\DocumentTemplate\DocumentTemplateView;
 use Illuminate\Support\Str;
+use Throwable;
 
 class StoreSignedDocumentSubscriber
 {
@@ -18,11 +19,15 @@ class StoreSignedDocumentSubscriber
             return;
         }
 
-        $viewClass::make($model)
-            ->setPrintViewName($printViewName)
-            ->embedSignature()
-            ->print()
-            ->attachToModel();
+        try {
+            $viewClass::make($model)
+                ->setPrintViewName($printViewName)
+                ->embedSignature()
+                ->print()
+                ->attachToModel();
+        } catch (Throwable $exception) {
+            report($exception);
+        }
     }
 
     public function subscribe(): array
