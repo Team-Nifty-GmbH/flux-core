@@ -175,18 +175,25 @@ test('every field on the general tab is bound to a property of the employee form
         'tenant_id' => $this->dbTenant->getKey(),
         'firstname' => 'Max',
         'lastname' => 'Mustermann',
+        'employment_date' => now()->subYear()->format('Y-m-d'),
         'is_active' => true,
     ]);
 
-    $html = Livewire::test(Employee::class, ['id' => $employee->getKey()])
-        ->set('tab', 'employee.general')
-        ->html();
+    $component = Livewire::test(Employee::class, ['id' => $employee->getKey()])
+        ->set('tab', 'employee.general');
 
-    preg_match_all('/wire:model(?:\.[a-z]+)*="employee\.([a-z_]+)/', $html, $matches);
+    preg_match_all('/wire:model(?:\.[a-z0-9]+)*="employee\.([a-z_]+)/', $component->html(), $matches);
 
     expect($matches[1])->toContain('phone_mobile');
 
     foreach (array_unique($matches[1]) as $property) {
         expect(property_exists(EmployeeForm::class, $property))->toBeTrue("employee.{$property} is not a form property");
     }
+
+    $component->set('employee.phone_mobile', '+49 170 1234567')
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertReturned(true);
+
+    expect($employee->refresh()->phone_mobile)->toEqual('+49 170 1234567');
 });
