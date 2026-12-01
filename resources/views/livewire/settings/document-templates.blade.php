@@ -9,7 +9,7 @@
             <x-input
                 :label="__('Model Type')"
                 readonly
-                x-bind:value="$wire.documentTemplateForm.model_type"
+                x-bind:value="{{ \Illuminate\Support\Js::from(collect($modelTypes)->pluck('label', 'value')) }}[$wire.documentTemplateForm.model_type] ?? $wire.documentTemplateForm.model_type"
             />
         </div>
         <div x-cloak x-show="!$wire.documentTemplateForm.id">

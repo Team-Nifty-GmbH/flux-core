@@ -54,3 +54,24 @@ test('the documents tab of an employee offers templates and a signature link', f
 
     $page->assertNoSmoke();
 });
+
+test('editing a template shows the translated model type', function (): void {
+    $template = DocumentTemplate::factory()->create([
+        'model_type' => morph_alias(Employee::class),
+        'name' => 'Arbeitsvertrag',
+    ]);
+    $page = visit(route('settings.document-templates'))->assertNoSmoke();
+
+    $page->script(
+        '() => Livewire.all().find((c) => c.name === \'settings.document-templates\').$wire.edit('
+        . $template->getKey() . ')'
+    );
+
+    waitForCondition(
+        $page,
+        "() => [...document.querySelectorAll('input[readonly]')].some((input) => input.value === 'Employee')",
+        10000
+    );
+
+    $page->assertNoSmoke();
+});
