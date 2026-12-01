@@ -100,13 +100,7 @@ test('downloads the documents of the selected employees as zip', function (): vo
 });
 
 test('export payroll records streams a zip for the period', function (): void {
-    config([
-        'filesystems.disks.private' => [
-            'driver' => 'local',
-            'root' => storage_path('app/private'),
-        ],
-    ]);
-    Storage::fake('private');
+    Storage::fake('local');
     Queue::fake();
     $employee = app(Employee::class)->create([
         'tenant_id' => $this->dbTenant->getKey(),

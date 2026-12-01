@@ -15,13 +15,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function (): void {
-    config([
-        'filesystems.disks.private' => [
-            'driver' => 'local',
-            'root' => storage_path('app/private'),
-        ],
-    ]);
-    Storage::fake('private');
+    Storage::fake('local');
     Queue::fake();
 
     $this->employee = app(Employee::class)->create([

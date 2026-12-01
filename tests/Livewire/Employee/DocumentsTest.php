@@ -13,13 +13,7 @@ use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
-    config([
-        'filesystems.disks.private' => [
-            'driver' => 'local',
-            'root' => storage_path('app/private'),
-        ],
-    ]);
-    Storage::fake('private');
+    Storage::fake('local');
     Queue::fake();
 
     $this->employee = app(Employee::class)->create([
@@ -43,7 +37,7 @@ function personnelFileDocument(Employee $employee, DocumentType $documentType): 
         'model_type' => morph_alias(Employee::class),
         'model_id' => $employee->getKey(),
         'collection_name' => 'documents',
-        'disk' => 'private',
+        'disk' => 'local',
         'document_type_id' => $documentType->getKey(),
         'document_date' => '2025-03-10',
         'review_state' => DocumentReviewStateEnum::Approved,
@@ -121,7 +115,7 @@ test('requires the tab permission', function (): void {
 
 test('downloads a document of the employee', function (): void {
     $document = personnelFileDocument($this->employee, $this->documentType);
-    Storage::disk('private')->put($document->getPathRelativeToRoot(), 'content');
+    Storage::disk($document->disk)->put($document->getPathRelativeToRoot(), 'content');
 
     Livewire::test(Documents::class, ['employeeId' => $this->employee->getKey()])
         ->call('downloadDocument', $document->getKey())
