@@ -71,6 +71,7 @@ class PayrollRun extends Component
         }
 
         $this->refreshForm();
+        $this->dispatch('dataTableReload');
         $this->toast()
             ->success(__(':model closed', ['model' => __('Payroll Run')]))
             ->send();

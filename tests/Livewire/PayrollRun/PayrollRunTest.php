@@ -17,6 +17,7 @@ use FluxErp\Models\PayrollRun;
 use FluxErp\Models\PayrollRunAbsence;
 use FluxErp\Models\Permission;
 use FluxErp\Models\Tenant;
+use FluxErp\Models\WageType;
 use FluxErp\Support\Payroll\PayrollTargetManager;
 use Illuminate\Support\Facades\Context;
 use Livewire\Livewire;
@@ -37,6 +38,8 @@ class LivewirePayrollRunTestTarget implements PayrollTarget
 }
 
 beforeEach(function (): void {
+    app(WageType::class)->create(['name' => 'Salary', 'code' => '2000', 'is_base_salary' => true]);
+
     $this->employee = app(Employee::class)->create([
         'tenant_id' => $this->dbTenant->getKey(),
         'firstname' => 'Test',
@@ -83,6 +86,7 @@ test('close freezes the run', function (): void {
         ->assertHasNoErrors()
         ->assertReturned(true)
         ->assertSet('payrollRunForm.state', PayrollRunStateEnum::Closed->value)
+        ->assertDispatched('dataTableReload')
         ->assertDontSee(__('Recalculate'));
 
     $this->payrollRun->refresh();
