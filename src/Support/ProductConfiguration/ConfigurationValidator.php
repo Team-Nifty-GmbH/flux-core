@@ -94,7 +94,9 @@ class ConfigurationValidator
             $name = $item->product?->name;
 
             if ($item->productConfigurationGroup->trashed()) {
-                $messages[] = __(':group has been deleted.', ['group' => $item->productConfigurationGroup->name]);
+                $messages[] = __(':group has been deleted.', [
+                    'group' => $item->productConfigurationGroup->name,
+                ]);
             } elseif (! $item->product || $item->product->trashed()) {
                 $messages[] = __(':item is no longer available.', ['item' => $name]);
             } elseif (! $groups->has($item->product_configuration_group_id)) {
@@ -227,7 +229,9 @@ class ConfigurationValidator
     protected function throwIfAny(array $messages): void
     {
         if ($messages) {
-            throw ValidationException::withMessages(['configuration' => array_values(array_unique($messages))]);
+            throw ValidationException::withMessages([
+                'configuration' => array_values(array_unique($messages)),
+            ]);
         }
     }
 }

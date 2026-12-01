@@ -14,7 +14,10 @@ beforeEach(function (): void {
     $this->vatRate = VatRate::factory()->create(['rate_percentage' => 0.19]);
     $this->priceList = PriceList::factory()->create(['is_net' => true]);
     $this->order = configurationOrder($this->priceList);
-    $this->server = configurationProduct(['is_configurable' => true, 'vat_rate_id' => $this->vatRate->getKey()]);
+    $this->server = configurationProduct([
+        'is_configurable' => true,
+        'vat_rate_id' => $this->vatRate->getKey(),
+    ]);
     configurationPrice($this->server, $this->priceList, '100');
     $this->storage = configurationGroup(['name' => 'Storage']);
     $this->ssd = configurationItem(

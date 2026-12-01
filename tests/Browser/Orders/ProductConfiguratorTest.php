@@ -15,8 +15,16 @@ test('configure a product in an order, see a rule violation and save', function 
     configurationPrice($server, $priceList, '100');
 
     $storage = configurationGroup(['name' => 'Storage']);
-    $hdd = configurationItem($storage, configurationProduct(['name' => 'Plain HDD']), ['surcharge' => 0]);
-    $ssd = configurationItem($storage, configurationProduct(['name' => 'Fast SSD']), ['surcharge' => 20]);
+    $hdd = configurationItem(
+        $storage,
+        configurationProduct(['name' => 'Plain HDD']),
+        ['surcharge' => 0]
+    );
+    $ssd = configurationItem(
+        $storage,
+        configurationProduct(['name' => 'Fast SSD']),
+        ['surcharge' => 20]
+    );
     $extras = configurationGroup([
         'name' => 'Extras',
         'selection_type_enum' => ConfigurationSelectionTypeEnum::Multiple,
@@ -73,7 +81,11 @@ test('cancelling the configurator keeps the children on a later save', function 
     configurationPrice($server, $priceList, '100');
 
     $storage = configurationGroup(['name' => 'Storage']);
-    $hdd = configurationItem($storage, configurationProduct(['name' => 'Plain HDD']), ['surcharge' => 0]);
+    $hdd = configurationItem(
+        $storage,
+        configurationProduct(['name' => 'Plain HDD']),
+        ['surcharge' => 0]
+    );
     attachConfigurationGroup($server, $storage, isRequired: true);
 
     $page = visit(route('orders.id', $order))->assertNoSmoke();

@@ -490,7 +490,8 @@ class OrderPositions extends OrderPositionList
             return CalculateProductConfigurationPrice::make([
                 'product_id' => $this->orderPosition->product_id,
                 'configuration' => $configuration,
-                'price_list_id' => $this->orderPosition->price_list_id ?? $this->order->price_list_id,
+                'price_list_id' => $this->orderPosition->price_list_id
+                    ?? $this->order->price_list_id,
                 'contact_id' => $this->order->contact_id,
                 'amount' => $this->orderPosition->amount,
             ])
@@ -498,7 +499,13 @@ class OrderPositions extends OrderPositionList
                 ->validate()
                 ->execute();
         } catch (ValidationException|UnauthorizedException $e) {
-            return ['errors' => Arr::flatten($e instanceof ValidationException ? $e->errors() : [$e->getMessage()])];
+            return [
+                'errors' => Arr::flatten(
+                    $e instanceof ValidationException
+                        ? $e->errors()
+                        : [$e->getMessage()]
+                ),
+            ];
         }
     }
 
@@ -656,7 +663,10 @@ class OrderPositions extends OrderPositionList
 
     protected function loadConfigurator(Product $product, array $configuration): void
     {
-        $pricing = ConfigurationPositions::make($this->order->getPriceList(), $this->order->getContact());
+        $pricing = ConfigurationPositions::make(
+            $this->order->getPriceList(),
+            $this->order->getContact()
+        );
 
         $this->configurationGroups = $product->productConfigurationGroups()
             ->with('productConfigurationGroupItems.product')
@@ -672,7 +682,9 @@ class OrderPositions extends OrderPositionList
                         'id' => $item->getKey(),
                         'name' => $item->product->name,
                         'max_amount' => $item->max_amount,
-                        'price' => $pricing->itemUnitPrice($item->setRelation('productConfigurationGroup', $group)),
+                        'price' => $pricing->itemUnitPrice(
+                            $item->setRelation('productConfigurationGroup', $group)
+                        ),
                     ])
                     ->values()
                     ->all(),

@@ -42,7 +42,10 @@ test('groups, options and rules created in the teleported modals are shown again
 
     $page->click('New');
     waitForElement($page, groupModal());
-    $page->fill(groupModal(' input[wire\\:model="productConfigurationGroupForm.name"]'), 'Browser Group');
+    $page->fill(
+        groupModal(' input[wire\\:model="productConfigurationGroupForm.name"]'),
+        'Browser Group'
+    );
     $page->click(groupModal(' button:has-text("Save")'));
     $page->wait(1);
 
@@ -55,11 +58,16 @@ test('groups, options and rules created in the teleported modals are shown again
     $page->script(configurationGroupsComponent(
         '$wire.$set("productConfigurationGroupItemForm.product_id", ' . $product->getKey() . ', false)'
     ));
-    $page->fill(itemModal(' input[wire\\:model="productConfigurationGroupItemForm.surcharge"]'), '12.5');
+    $page->fill(
+        itemModal(' input[wire\\:model="productConfigurationGroupItemForm.surcharge"]'),
+        '12.5'
+    );
     $page->click(itemModal(' button:has-text("Save")'));
     $page->wait(1);
 
-    $item = ProductConfigurationGroupItem::query()->where('product_configuration_group_id', $group->getKey())->sole();
+    $item = ProductConfigurationGroupItem::query()
+        ->where('product_configuration_group_id', $group->getKey())
+        ->sole();
     expect($item->product_id)->toBe($product->getKey());
 
     $page->script(configurationGroupsComponent('$wire.editItem(' . $item->getKey() . ')'));
@@ -78,7 +86,10 @@ test('groups, options and rules created in the teleported modals are shown again
 
     $page->click('New');
     waitForElement($page, groupModal());
-    $page->fill(groupModal(' input[wire\\:model="productConfigurationGroupForm.name"]'), 'Second Group');
+    $page->fill(
+        groupModal(' input[wire\\:model="productConfigurationGroupForm.name"]'),
+        'Second Group'
+    );
     $page->click(groupModal(' button:has-text("Save")'));
     $page->wait(1);
 
@@ -86,12 +97,18 @@ test('groups, options and rules created in the teleported modals are shown again
 
     $page->script(configurationGroupsComponent('$wire.edit(' . $second->getKey() . ')'));
     $page->wait(1);
-    $page->assertValue(groupModal(' input[wire\\:model="productConfigurationGroupForm.name"]'), 'Second Group')
+    $page->assertValue(
+        groupModal(' input[wire\\:model="productConfigurationGroupForm.name"]'),
+        'Second Group'
+    )
         ->assertDontSee('Browser Option Product');
 
     $page->click(groupModal(' button:has-text("Add option")'));
     waitForElement($page, itemModal());
-    $page->assertValue(itemModal(' input[wire\\:model="productConfigurationGroupItemForm.surcharge"]'), '');
+    $page->assertValue(
+        itemModal(' input[wire\\:model="productConfigurationGroupItemForm.surcharge"]'),
+        ''
+    );
     $page->click(itemModal(' button:has-text("Cancel")'));
     $page->click(groupModal(' button:has-text("Cancel")'));
 

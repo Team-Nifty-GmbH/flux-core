@@ -16,7 +16,11 @@ test('only the chosen options post stock, the configurable parent never does', f
     $server = configurationProduct(['is_configurable' => true, 'is_nos' => false]);
     configurationPrice($server, $priceList, '100');
     $group = configurationGroup();
-    $ssd = configurationItem($group, configurationProduct(['is_nos' => false]), ['max_amount' => 2]);
+    $ssd = configurationItem(
+        $group,
+        configurationProduct(['is_nos' => false]),
+        ['max_amount' => 2]
+    );
     attachConfigurationGroup($server, $group);
 
     StockPosting::factory()->create([
@@ -33,14 +37,29 @@ test('only the chosen options post stock, the configurable parent never does', f
         'product_id' => $server->getKey(),
         'warehouse_id' => $warehouse->getKey(),
         'amount' => 2,
-        'configuration' => [['product_configuration_group_item_id' => $ssd->getKey(), 'amount' => 2]],
+        'configuration' => [
+            [
+                'product_configuration_group_item_id' => $ssd->getKey(),
+                'amount' => 2,
+            ],
+        ],
     ])->validate()->execute();
     $child = OrderPosition::query()->where('parent_id', $parent->getKey())->sole();
 
     CreateStockPostingsFromOrder::make(['id' => $order->getKey()])->validate()->execute();
 
-    expect(StockPosting::query()->where('order_position_id', $parent->getKey())->exists())->toBeFalse()
-        ->and((float) StockPosting::query()->where('order_position_id', $child->getKey())->sum('posting'))->toEqual(-4.0);
+    expect(
+        StockPosting::query()
+            ->where('order_position_id', $parent->getKey())
+            ->exists()
+    )
+        ->toBeFalse()
+        ->and(
+            (float) StockPosting::query()
+                ->where('order_position_id', $child->getKey())
+                ->sum('posting')
+        )
+        ->toEqual(-4.0);
 });
 
 test('stock follows the order positions, not the current configurable flag of a product', function (): void {
@@ -52,7 +71,11 @@ test('stock follows the order positions, not the current configurable flag of a 
     $server = configurationProduct(['is_configurable' => true, 'is_nos' => false]);
     configurationPrice($server, $priceList, '100');
     $group = configurationGroup();
-    $ssd = configurationItem($group, configurationProduct(['is_nos' => false]), ['max_amount' => 2]);
+    $ssd = configurationItem(
+        $group,
+        configurationProduct(['is_nos' => false]),
+        ['max_amount' => 2]
+    );
     attachConfigurationGroup($server, $group);
 
     foreach ([$legacy->getKey(), $ssd->product_id] as $productId) {
@@ -77,7 +100,12 @@ test('stock follows the order positions, not the current configurable flag of a 
         'product_id' => $server->getKey(),
         'warehouse_id' => $warehouse->getKey(),
         'amount' => 2,
-        'configuration' => [['product_configuration_group_item_id' => $ssd->getKey(), 'amount' => 2]],
+        'configuration' => [
+            [
+                'product_configuration_group_item_id' => $ssd->getKey(),
+                'amount' => 2,
+            ],
+        ],
     ])->validate()->execute();
 
     $legacy->update(['is_configurable' => true]);

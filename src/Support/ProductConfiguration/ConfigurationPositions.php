@@ -33,7 +33,11 @@ class ConfigurationPositions
     public static function childrenFor(OrderPosition $parent, array $configuration): Collection
     {
         return static::forOrderPosition($parent)
-            ->makeChildren($parent, ConfigurationValidator::make($parent->product)->selection($configuration));
+            ->makeChildren(
+                $parent,
+                ConfigurationValidator::make($parent->product)
+                    ->selection($configuration)
+            );
     }
 
     public static function forOrderPosition(OrderPosition $parent): static
@@ -52,17 +56,23 @@ class ConfigurationPositions
         );
     }
 
-    public function itemUnitPrice(ProductConfigurationGroupItem $item, ?int $vatRateId = null): string
-    {
+    public function itemUnitPrice(
+        ProductConfigurationGroupItem $item,
+        ?int $vatRateId = null
+    ): string {
         $vatRateId ??= $item->product->vat_rate_id;
 
-        if ($item->productConfigurationGroup->price_mode_enum === ConfigurationPriceModeEnum::ProductPrice) {
+        if ($item->productConfigurationGroup->price_mode_enum
+            === ConfigurationPriceModeEnum::ProductPrice
+        ) {
             return $this->productUnitPrice($item->product, $vatRateId);
         }
 
         $surcharge = (string) ($item->surcharge ?? 0);
 
-        return $this->isNet ? $surcharge : net_to_gross($surcharge, $this->vatRatePercentage($vatRateId));
+        return $this->isNet
+            ? $surcharge
+            : net_to_gross($surcharge, $this->vatRatePercentage($vatRateId));
     }
 
     public function makeChildren(OrderPosition $parent, Collection $selection): Collection
@@ -123,12 +133,17 @@ class ConfigurationPositions
 
         $vatRatePercentage = $this->vatRatePercentage($vatRateId ?? $product->vat_rate_id);
 
-        return (string) ($this->isNet ? $price->getNet($vatRatePercentage) : $price->getGross($vatRatePercentage));
+        return (string) ($this->isNet
+            ? $price->getNet($vatRatePercentage)
+            : $price->getGross($vatRatePercentage));
     }
 
     protected function vatRatePercentage(?int $vatRateId): ?string
     {
-        return $this->vatRatePercentages[(int) $vatRateId] ??= resolve_static(VatRate::class, 'query')
+        return $this->vatRatePercentages[(int) $vatRateId] ??= resolve_static(
+            VatRate::class,
+            'query'
+        )
             ->whereKey($vatRateId)
             ->value('rate_percentage');
     }

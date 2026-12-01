@@ -12,7 +12,10 @@ return new class() extends Migration
             $table->id();
             $table->char('uuid', 36);
             $table->foreignId('product_configuration_group_id')
-                ->constrained('product_configuration_groups', indexName: 'pcg_items_group_id_foreign')
+                ->constrained(
+                    'product_configuration_groups',
+                    indexName: 'pcg_items_group_id_foreign'
+                )
                 ->cascadeOnDelete();
             $table->foreignId('product_id')
                 ->constrained('products', indexName: 'pcg_items_product_id_foreign')
@@ -26,7 +29,10 @@ return new class() extends Migration
             $table->timestamp('updated_at')->nullable();
             $table->string('updated_by')->nullable();
 
-            $table->unique(['product_configuration_group_id', 'product_id'], 'pcg_items_group_product_unique');
+            $table->unique(
+                ['product_configuration_group_id', 'product_id'],
+                'pcg_items_group_product_unique'
+            );
         });
     }
 

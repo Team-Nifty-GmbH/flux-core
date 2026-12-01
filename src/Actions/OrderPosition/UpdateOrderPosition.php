@@ -142,7 +142,9 @@ class UpdateOrderPosition extends FluxAction
         }
 
         if (! is_null($configuration)) {
-            $orderPosition->children()->get()->each(fn (OrderPosition $child) => $child->delete());
+            $orderPosition->children()
+                ->get()
+                ->each(fn (OrderPosition $child) => $child->delete());
 
             resolve_static(
                 ConfigurationPositions::class,
@@ -313,22 +315,33 @@ class UpdateOrderPosition extends FluxAction
                 }
             }
 
-            if (resolve_static(OrderPosition::class, 'hasConfiguredParent', ['parentId' => $orderPosition->parent_id])) {
+            if (resolve_static(
+                OrderPosition::class,
+                'hasConfiguredParent',
+                ['parentId' => $orderPosition->parent_id]
+            )) {
                 if ((array_key_exists('product_id', $this->data)
                         && (int) $this->data['product_id'] !== (int) $orderPosition->product_id)
                     || (array_key_exists('parent_id', $this->data)
                         && (int) $this->data['parent_id'] !== (int) $orderPosition->parent_id)
                 ) {
                     $errors += [
-                        'parent_id' => [__('Configuration positions can only be changed through the configuration.')],
+                        'parent_id' => [
+                            __('Configuration positions can only be changed through the configuration.'),
+                        ],
                     ];
                 }
 
                 if (array_key_exists('amount_bundle', $this->data)
-                    && bccomp($this->data['amount_bundle'] ?? 0, $orderPosition->amount_bundle ?? 0) !== 0
+                    && bccomp(
+                        $this->data['amount_bundle'] ?? 0,
+                        $orderPosition->amount_bundle ?? 0
+                    ) !== 0
                 ) {
                     $errors += [
-                        'amount_bundle' => [__('Configuration positions can only be changed through the configuration.')],
+                        'amount_bundle' => [
+                            __('Configuration positions can only be changed through the configuration.'),
+                        ],
                     ];
                 }
 
@@ -346,14 +359,20 @@ class UpdateOrderPosition extends FluxAction
                     ) !== 0
                 ) {
                     $errors += [
-                        'amount' => [__('Configuration positions can only be changed through the configuration.')],
+                        'amount' => [
+                            __('Configuration positions can only be changed through the configuration.'),
+                        ],
                     ];
                 }
             }
 
             $isConfigured = (bool) $orderPosition->product?->is_configurable;
             $productId = (int) data_get($this->data, 'product_id', $orderPosition->product_id);
-            $isFreeText = (bool) data_get($this->data, 'is_free_text', $orderPosition->is_free_text);
+            $isFreeText = (bool) data_get(
+                $this->data,
+                'is_free_text',
+                $orderPosition->is_free_text
+            );
 
             if ($isConfigured && $productId !== (int) $orderPosition->product_id) {
                 $errors += [
@@ -363,7 +382,9 @@ class UpdateOrderPosition extends FluxAction
 
             if ($isConfigured && $isFreeText !== (bool) $orderPosition->is_free_text) {
                 $errors += [
-                    'is_free_text' => [__('The free text flag of a configured position cannot be changed.')],
+                    'is_free_text' => [
+                        __('The free text flag of a configured position cannot be changed.'),
+                    ],
                 ];
             }
 
@@ -381,14 +402,22 @@ class UpdateOrderPosition extends FluxAction
             if (! is_null($this->getData('configuration'))) {
                 if (! $isConfigured) {
                     $errors += [
-                        'configuration' => [__('Only configurable products accept a configuration.')],
+                        'configuration' => [
+                            __('Only configurable products accept a configuration.'),
+                        ],
                     ];
                 } elseif ($orderPosition->children()
-                    ->where(fn (Builder $query) => $query->whereHas('stockPostings')->orWhereHas('descendants'))
+                    ->where(
+                        fn (Builder $query) => $query
+                            ->whereHas('stockPostings')
+                            ->orWhereHas('descendants')
+                    )
                     ->exists()
                 ) {
                     $errors += [
-                        'configuration' => [__('The configuration cannot be changed after stock was posted.')],
+                        'configuration' => [
+                            __('The configuration cannot be changed after stock was posted.'),
+                        ],
                     ];
                 } elseif (! $errors) {
                     $this->data['configuration'] = CalculateProductConfigurationPrice::make([

@@ -142,9 +142,13 @@ class CreateProduct extends FluxAction
     {
         parent::validateData();
 
-        if ($this->getData('is_configurable') && ($this->getData('is_bundle') || $this->getData('parent_id'))) {
+        if ($this->getData('is_configurable')
+            && ($this->getData('is_bundle') || $this->getData('parent_id'))
+        ) {
             throw ValidationException::withMessages([
-                'is_configurable' => [__('A configurable product cannot be a bundle or a variant.')],
+                'is_configurable' => [
+                    __('A configurable product cannot be a bundle or a variant.'),
+                ],
             ])
                 ->errorBag('createProduct');
         }

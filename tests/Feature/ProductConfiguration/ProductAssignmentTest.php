@@ -13,7 +13,9 @@ use FluxErp\Models\VatRate;
 require_once __DIR__ . '/Helpers.php';
 
 test('a new product can be configurable', function (): void {
-    $product = CreateProduct::make(['name' => 'Server', 'is_configurable' => true])->validate()->execute();
+    $product = CreateProduct::make(['name' => 'Server', 'is_configurable' => true])
+        ->validate()
+        ->execute();
 
     expect($product->is_configurable)->toBeTrue();
 });
@@ -191,7 +193,9 @@ test('switching is_configurable off detaches groups and defaults', function (): 
         'amount' => 1,
     ]);
 
-    UpdateProduct::make(['id' => $product->getKey(), 'is_configurable' => false])->validate()->execute();
+    UpdateProduct::make(['id' => $product->getKey(), 'is_configurable' => false])
+        ->validate()
+        ->execute();
 
     expect($product->productConfigurationGroups()->count())->toBe(0)
         ->and($product->defaultConfiguration())->toBe([]);

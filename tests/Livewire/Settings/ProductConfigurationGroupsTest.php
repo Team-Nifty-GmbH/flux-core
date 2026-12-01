@@ -109,7 +109,12 @@ test('deleteItem removes the option', function (): void {
         ->assertReturned(true)
         ->assertSet('items', []);
 
-    expect(ProductConfigurationGroupItem::query()->whereKey($item->getKey())->exists())->toBeFalse();
+    expect(
+        ProductConfigurationGroupItem::query()
+            ->whereKey($item->getKey())
+            ->exists()
+    )
+        ->toBeFalse();
 });
 
 test('deleteRule removes the rule', function (): void {

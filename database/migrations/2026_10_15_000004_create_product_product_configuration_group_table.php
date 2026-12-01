@@ -19,7 +19,10 @@ return new class() extends Migration
             $table->boolean('is_required')->default(false);
             $table->unsignedInteger('sort')->default(0);
 
-            $table->unique(['product_id', 'product_configuration_group_id'], 'ppcg_product_group_unique');
+            $table->unique(
+                ['product_id', 'product_configuration_group_id'],
+                'ppcg_product_group_unique'
+            );
         });
     }
 

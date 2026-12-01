@@ -234,7 +234,9 @@ class UpdateProduct extends DispatchableFluxAction implements SupportsBulkExecut
             ->whereKey($this->getData('id'))
             ->withCount('children')
             ->first(['id', 'parent_id', 'is_bundle', 'is_configurable', 'is_variant_parent']);
-        $parentId = array_key_exists('parent_id', $this->data) ? $this->data['parent_id'] : $stored->parent_id;
+        $parentId = array_key_exists('parent_id', $this->data)
+            ? $this->data['parent_id']
+            : $stored->parent_id;
 
         if (data_get($this->data, 'is_configurable', $stored->is_configurable)
             && (
@@ -245,7 +247,9 @@ class UpdateProduct extends DispatchableFluxAction implements SupportsBulkExecut
             )
         ) {
             throw ValidationException::withMessages([
-                'is_configurable' => [__('A configurable product cannot be a bundle or a variant.')],
+                'is_configurable' => [
+                    __('A configurable product cannot be a bundle or a variant.'),
+                ],
             ])
                 ->errorBag('updateProduct');
         }
@@ -262,7 +266,10 @@ class UpdateProduct extends DispatchableFluxAction implements SupportsBulkExecut
                 ->errorBag('updateProduct');
         }
 
-        $flag = Arr::first(['is_configurable', 'is_bundle', 'is_variant_parent'], fn (string $flag) => $this->getData($flag));
+        $flag = Arr::first(
+            ['is_configurable', 'is_bundle', 'is_variant_parent'],
+            fn (string $flag) => $this->getData($flag)
+        );
 
         if ($flag
             && resolve_static(ProductConfigurationGroupItem::class, 'query')
