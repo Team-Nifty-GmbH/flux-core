@@ -4,7 +4,10 @@ namespace FluxErp\Actions\ContactBankConnection;
 
 use FluxErp\Actions\FluxAction;
 use FluxErp\Models\ContactBankConnection;
+use FluxErp\Models\Country;
+use FluxErp\Rules\NationalBankCode;
 use FluxErp\Rulesets\ContactBankConnection\CreateContactBankConnectionRuleset;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
 class CreateContactBankConnection extends FluxAction
@@ -45,6 +48,27 @@ class CreateContactBankConnection extends FluxAction
                 ->upper()
                 ->remove(' ')
                 ->toString();
+        }
+
+        foreach (['account_number', 'bank_code'] as $key) {
+            if (is_string($this->getData($key))) {
+                $this->data[$key] = preg_replace('/[\s-]+/', '', strtoupper($this->getData($key)));
+            }
+        }
+    }
+
+    protected function validateData(): void
+    {
+        parent::validateData();
+
+        if (! is_null($this->getData('bank_code'))) {
+            Validator::validate($this->data, [
+                'bank_code' => app(NationalBankCode::class, [
+                    'countryIso' => resolve_static(Country::class, 'query')
+                        ->whereKey($this->getData('bank_country_id'))
+                        ->value('iso_alpha2'),
+                ]),
+            ]);
         }
     }
 }

@@ -25,6 +25,12 @@ class ContactBankConnection extends FluxModel implements InteractsWithDataTables
             if ($model->isDirty('iban')) {
                 $model->iban = str_replace(' ', '', strtoupper($model->iban));
             }
+
+            foreach (['account_number', 'bank_code'] as $attribute) {
+                if ($model->isDirty($attribute) && ! is_null($model->{$attribute})) {
+                    $model->{$attribute} = preg_replace('/[\s-]+/', '', strtoupper($model->{$attribute}));
+                }
+            }
         });
     }
 
@@ -37,6 +43,11 @@ class ContactBankConnection extends FluxModel implements InteractsWithDataTables
     }
 
     // Relations
+    public function bankCountry(): BelongsTo
+    {
+        return $this->belongsTo(Country::class, 'bank_country_id');
+    }
+
     public function contact(): BelongsTo
     {
         return $this->belongsTo(Contact::class);

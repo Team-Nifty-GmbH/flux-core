@@ -54,6 +54,11 @@ class PurchaseInvoice extends FluxModel implements HasMedia, HasMediaForeignKey
     }
 
     // Relations
+    public function bankCountry(): BelongsTo
+    {
+        return $this->belongsTo(Country::class, 'bank_country_id');
+    }
+
     public function contact(): BelongsTo
     {
         return $this->belongsTo(Contact::class);

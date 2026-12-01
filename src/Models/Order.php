@@ -575,6 +575,11 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
         return $this->belongsTo(User::class, 'approval_user_id');
     }
 
+    public function bankCountry(): BelongsTo
+    {
+        return $this->belongsTo(Country::class, 'bank_country_id');
+    }
+
     public function commissions(): HasMany
     {
         return $this->hasMany(Commission::class);
