@@ -135,7 +135,8 @@ test('reversed depreciations are booked again on the next run', function (): voi
 
     expect(bookDepreciations(['until' => '2026-04-30']))->toBe(1)
         ->and(depreciationBookings($this->fixedAsset))->toHaveCount(2)
-        ->and(depreciationBookings($this->fixedAsset)->last()->getKey())->not->toBe($reversed->getKey())
+        ->and(depreciationBookings($this->fixedAsset)->last()->getKey())
+        ->not->toBe($reversed->getKey())
         ->and($this->fixedAsset->refresh()->book_value)->toEqual(35000);
 });
 
@@ -164,12 +165,16 @@ test('depreciation bookings cannot be changed or deleted as ledger bookings', fu
 });
 
 test('skips the depreciations booked outside of flux', function (): void {
-    UpdateFixedAsset::make(['id' => $this->fixedAsset->getKey(), 'externally_depreciated_until' => '2026-04-30'])
+    UpdateFixedAsset::make([
+        'id' => $this->fixedAsset->getKey(),
+        'externally_depreciated_until' => '2026-04-30',
+    ])
         ->validate()
         ->execute();
 
     expect(bookDepreciations(['until' => '2026-05-31']))->toBe(1)
-        ->and(depreciationBookings($this->fixedAsset)->sole()->booking_date->toDateString())->toBe('2026-05-31')
+        ->and(depreciationBookings($this->fixedAsset)->sole()->booking_date->toDateString())
+        ->toBe('2026-05-31')
         ->and($this->fixedAsset->refresh()->book_value)->toEqual(34500);
 });
 

@@ -36,9 +36,11 @@ class UpdateFixedAsset extends FluxAction
             $this->ensureNothingBooked($fixedAsset);
 
             $schedule = $this->validateFixedAsset($fixedAsset, []);
-            $fixedAsset->depreciations()->forceDelete();
+            $fixedAsset->depreciations()
+                ->forceDelete();
 
-            $fixedAsset->depreciations()->createMany($schedule);
+            $fixedAsset->depreciations()
+                ->createMany($schedule);
         }
 
         if ($this->changesExternalDepreciation($fixedAsset)) {
@@ -54,7 +56,10 @@ class UpdateFixedAsset extends FluxAction
 
     protected function prepareForValidation(): void
     {
-        if (array_key_exists('depreciation_starts_at', $this->data) && is_null($this->data['depreciation_starts_at'])) {
+        if (
+            array_key_exists('depreciation_starts_at', $this->data)
+            && is_null($this->data['depreciation_starts_at'])
+        ) {
             $this->data['depreciation_starts_at'] = $this->getData('acquired_at')
                 ?? resolve_static(FixedAsset::class, 'query')
                     ->whereKey($this->getData('id'))
@@ -74,8 +79,10 @@ class UpdateFixedAsset extends FluxAction
             }
         }
 
-        return (int) $fixedAsset->getOriginal('useful_life_months') !== $fixedAsset->useful_life_months
-            || $fixedAsset->getOriginal('depreciation_method_enum') !== $fixedAsset->depreciation_method_enum
+        return (int) $fixedAsset->getOriginal('useful_life_months')
+                !== $fixedAsset->useful_life_months
+            || $fixedAsset->getOriginal('depreciation_method_enum')
+                !== $fixedAsset->depreciation_method_enum
             || $fixedAsset->getOriginal('depreciation_starts_at')->format('Y-m')
                 !== $fixedAsset->depreciation_starts_at->format('Y-m');
     }

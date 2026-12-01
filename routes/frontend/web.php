@@ -313,7 +313,8 @@ Route::middleware('web')
                     ->group(function (): void {
                         Route::get('/commissions', CommissionList::class)->name('commissions');
                         Route::get('/fixed-assets', FixedAssets::class)->name('fixed-assets');
-                        Route::get('/fixed-assets/{id}', FixedAsset::class)->where('id', '[0-9]+')->name('fixed-assets.id')
+                        Route::get('/fixed-assets/{id}', FixedAsset::class)->where('id', '[0-9]+')
+                            ->name('fixed-assets.id')
                             ->metadata(['model' => 'fixed_asset']);
                         Route::get('/ledger-bookings', LedgerBookings::class)->name('ledger-bookings');
                         Route::get('/loans', Loans::class)->name('loans');

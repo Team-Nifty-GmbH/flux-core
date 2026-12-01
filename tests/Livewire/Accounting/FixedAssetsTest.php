@@ -165,7 +165,10 @@ test('marks assets with booked depreciations so delete is hidden', function (): 
     ])
         ->validate()
         ->execute();
-    BookFixedAssetDepreciations::make(['fixed_asset_id' => $bookedAsset->getKey(), 'until' => '2026-03-31'])
+    BookFixedAssetDepreciations::make([
+        'fixed_asset_id' => $bookedAsset->getKey(),
+        'until' => '2026-03-31',
+    ])
         ->validate()
         ->execute();
     $openAsset = CreateFixedAsset::make([

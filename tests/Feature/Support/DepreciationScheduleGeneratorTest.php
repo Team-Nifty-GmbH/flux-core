@@ -23,7 +23,11 @@ function sumDepreciations(array $schedule): string
 {
     return array_reduce(
         $schedule,
-        fn (string $carry, array $depreciation): string => bcadd($carry, $depreciation['amount'], 2),
+        fn (string $carry, array $depreciation): string => bcadd(
+            $carry,
+            $depreciation['amount'],
+            2
+        ),
         '0'
     );
 }
@@ -51,7 +55,11 @@ test('linear depreciation stops at the residual value', function (): void {
 test('depreciation starts with the full month of a mid year acquisition and books on month end', function (): void {
     $schedule = generateDepreciations(1200, 0, 12, '2026-03-20');
 
-    expect($schedule[0])->toMatchArray(['sequence' => 1, 'booking_date' => '2026-03-31', 'amount' => '100.00'])
+    expect($schedule[0])->toMatchArray([
+        'sequence' => 1,
+        'booking_date' => '2026-03-31',
+        'amount' => '100.00',
+    ])
         ->and($schedule[1]['booking_date'])->toBe('2026-04-30')
         ->and($schedule[9]['booking_date'])->toBe('2026-12-31')
         ->and(array_last($schedule))->toMatchArray([

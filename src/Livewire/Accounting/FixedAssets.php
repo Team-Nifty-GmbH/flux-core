@@ -50,7 +50,10 @@ class FixedAssets extends FixedAssetList
                 ->attributes([
                     'x-cloak',
                     'x-show' => '! record.has_booked_depreciations && ! record.disposed_at',
-                    'wire:flux-confirm.type.error' => __('wire:confirm.delete', ['model' => __('Fixed Asset')]),
+                    'wire:flux-confirm.type.error' => __(
+                        'wire:confirm.delete',
+                        ['model' => __('Fixed Asset')]
+                    ),
                     'wire:click' => 'delete(record.id)',
                 ]),
         ];
@@ -65,11 +68,23 @@ class FixedAssets extends FixedAssetList
                 'ledgerAccount:id,ledger_account_type_enum',
             ])
             ->whereKey($orderPositionId)
-            ->first(['id', 'order_id', 'tenant_id', 'ledger_account_id', 'name', 'total_net_price']);
+            ->first([
+                'id',
+                'order_id',
+                'tenant_id',
+                'ledger_account_id',
+                'name',
+                'total_net_price',
+            ]);
 
         if (! $orderPosition || Validator::make(
             ['order_id' => $orderPosition->order_id],
-            ['order_id' => data_get(resolve_static(CreateFixedAssetRuleset::class, 'getRules'), 'order_id')]
+            [
+                'order_id' => data_get(
+                    resolve_static(CreateFixedAssetRuleset::class, 'getRules'),
+                    'order_id'
+                ),
+            ]
         )->fails()) {
             $this->fixedAsset->order_position_id = null;
 
@@ -80,7 +95,8 @@ class FixedAssets extends FixedAssetList
             return;
         }
 
-        $isAssetAccount = $orderPosition->ledgerAccount?->ledger_account_type_enum === LedgerAccountTypeEnum::Asset;
+        $isAssetAccount = $orderPosition->ledgerAccount?->ledger_account_type_enum
+            === LedgerAccountTypeEnum::Asset;
 
         $this->fixedAsset->fill([
             'tenant_id' => $orderPosition->tenant_id,
@@ -94,7 +110,10 @@ class FixedAssets extends FixedAssetList
                 bcabs((string) ($orderPosition->getRawOriginal('total_net_price') ?? 0)),
                 2
             ),
-            'acquired_at' => ($orderPosition->order->system_delivery_date ?? $orderPosition->order->invoice_date)
+            'acquired_at' => (
+                $orderPosition->order->system_delivery_date
+                ?? $orderPosition->order->invoice_date
+            )
                 ?->toDateString(),
         ]);
 
@@ -145,7 +164,10 @@ class FixedAssets extends FixedAssetList
             return false;
         }
 
-        $this->redirect(route('accounting.fixed-assets.id', ['id' => $this->fixedAsset->id]), navigate: true);
+        $this->redirect(
+            route('accounting.fixed-assets.id', ['id' => $this->fixedAsset->id]),
+            navigate: true
+        );
 
         return true;
     }
@@ -153,7 +175,8 @@ class FixedAssets extends FixedAssetList
     protected function getBuilder(Builder $builder): Builder
     {
         return $builder->withExists([
-            'depreciations as has_booked_depreciations' => fn (Builder $query): Builder => $query->booked(),
+            'depreciations as has_booked_depreciations' => fn (Builder $query): Builder => $query
+                ->booked(),
         ]);
     }
 

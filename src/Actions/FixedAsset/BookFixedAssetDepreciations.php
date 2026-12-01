@@ -37,7 +37,9 @@ class BookFixedAssetDepreciations extends FluxAction
             ->lockForUpdate()
             ->get();
 
-        return $fixedAssets->sum(fn (FixedAsset $fixedAsset): int => $this->bookFixedAsset($fixedAsset));
+        return $fixedAssets->sum(
+            fn (FixedAsset $fixedAsset): int => $this->bookFixedAsset($fixedAsset)
+        );
     }
 
     protected function bookFixedAsset(FixedAsset $fixedAsset): int
@@ -72,7 +74,11 @@ class BookFixedAssetDepreciations extends FluxAction
                     'booking_date' => $fixedAsset->disposed_at?->lt($depreciation->booking_date)
                         ? $fixedAsset->disposed_at
                         : $depreciation->booking_date,
-                    'booking_text' => Str::limit(trim($fixedAsset->number . ' ' . $fixedAsset->name), 255, ''),
+                    'booking_text' => Str::limit(
+                        trim($fixedAsset->number . ' ' . $fixedAsset->name),
+                        255,
+                        ''
+                    ),
                 ],
             ])
                 ->save();
