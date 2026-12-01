@@ -59,7 +59,8 @@ test('showDetail rejects models the user has no detail route permission for', fu
 });
 
 /**
- * Points Scout at a mocked Meilisearch client that answers one multi search, where the contacts index finds $contactIds in that order.
+ * Points Scout at a mocked Meilisearch client that answers one multi search, where the contacts
+ * index finds $contactIds in that order.
  */
 function fakeMeilisearchMultiSearch(int|array $contactIds, ?Closure $inspect = null): void
 {
@@ -102,8 +103,10 @@ test('searches every model in one meilisearch request', function (): void {
     $component = Livewire::test(SearchBar::class)
         ->set('search', 'Patrick');
 
-    expect($models)->toHaveCount(count($component->get('searchModel')))
-        ->and(data_get($component->get('return'), Contact::class . '.0.id'))->toBe($contact->getKey());
+    expect($models)
+        ->toHaveCount(count($component->get('searchModel')))
+        ->and(data_get($component->get('return'), Contact::class . '.0.id'))
+        ->toBe($contact->getKey());
 });
 
 test('embeds the query once and hands the vector to every index', function (): void {
@@ -152,8 +155,12 @@ test('falls back to keyword search when the embedder fails', function (): void {
         ->set('search', 'Patrick');
 
     expect($sent)->not->toBeEmpty()
-        ->each(fn ($query) => $query->not->toHaveKey('hybrid')->not->toHaveKey('vector'))
-        ->and(data_get($component->get('return'), Contact::class . '.0.id'))->toBe($contact->getKey());
+        ->each(
+            fn ($query) => $query->not->toHaveKey('hybrid')
+                ->not->toHaveKey('vector')
+        )
+        ->and(data_get($component->get('return'), Contact::class . '.0.id'))
+        ->toBe($contact->getKey());
 });
 
 test('keeps the relevance order of the hits', function (): void {

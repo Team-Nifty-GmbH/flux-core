@@ -65,19 +65,31 @@ trait Searchable
     }
 
     /**
-     * The embedding of a search query from the configured embedder, so several hybrid searches can share it. Null
-     * when semantic search is off or the embedder does not answer in time.
+     * The embedding of a search query from the configured embedder, so several hybrid searches can
+     * share it. Null when semantic search is off or the embedder does not answer in time.
      */
     public static function scoutQueryVector(string $query): ?array
     {
-        if (config('scout.driver') !== 'meilisearch' || ! $search = static::activeSearchSettings()) {
+        if (
+            config('scout.driver') !== 'meilisearch'
+            || ! $search = static::activeSearchSettings()
+        ) {
             return null;
         }
 
         try {
-            return Http::when($search->embedder_api_key, fn (PendingRequest $request, string $key) => $request->withToken($key))
+            return Http::when(
+                $search->embedder_api_key,
+                fn (PendingRequest $request, string $key) => $request->withToken($key)
+            )
                 ->timeout(config('flux.meilisearch.timeout'))
-                ->post($search->embedder_url, ['model' => $search->embedder_model, 'input' => [$query]])
+                ->post(
+                    $search->embedder_url,
+                    [
+                        'model' => $search->embedder_model,
+                        'input' => [$query],
+                    ]
+                )
                 ->throw()
                 ->json('data.0.embedding');
         } catch (Throwable) {

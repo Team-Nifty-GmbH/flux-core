@@ -115,7 +115,9 @@ class SearchBar extends Component
         if ($this->search) {
             if (is_array($this->searchModel)) {
                 $return = [];
-                $ids = config('scout.driver') === 'meilisearch' ? $this->searchMeilisearchIds() : null;
+                $ids = config('scout.driver') === 'meilisearch'
+                    ? $this->searchMeilisearchIds()
+                    : null;
                 foreach ($this->searchModel as $model) {
                     if (! is_null($ids) && ! data_get($ids, $model)) {
                         continue;
@@ -124,7 +126,8 @@ class SearchBar extends Component
                     try {
                         $result = (
                             is_null($ids)
-                                ? resolve_static($model, 'search', ['query' => $this->search])->toEloquentBuilder()
+                                ? resolve_static($model, 'search', ['query' => $this->search])
+                                    ->toEloquentBuilder()
                                 : resolve_static($model, 'query')
                                     ->whereKey($ids[$model])
                                     ->orderByRaw('FIELD(' . app($model)->getKeyName() . ', '
@@ -172,8 +175,9 @@ class SearchBar extends Component
     }
 
     /**
-     * The matching ids per model from one Meilisearch multi search instead of one request per model. With semantic
-     * search the query is embedded here once; otherwise every index calls the embedder again, one after another.
+     * The matching ids per model from one Meilisearch multi search instead of one request per
+     * model. With semantic search the query is embedded here once; otherwise every index calls the
+     * embedder again, one after another.
      */
     protected function searchMeilisearchIds(): array
     {
@@ -182,8 +186,15 @@ class SearchBar extends Component
             $this->searchModel
         );
 
-        $vector = array_filter($builders, fn (Builder $builder) => data_get($builder->options, 'hybrid'))
-            ? resolve_static(Arr::first($this->searchModel), 'scoutQueryVector', ['query' => $this->search])
+        $vector = array_filter(
+            $builders,
+            fn (Builder $builder) => data_get($builder->options, 'hybrid')
+        )
+            ? resolve_static(
+                Arr::first($this->searchModel),
+                'scoutQueryVector',
+                ['query' => $this->search]
+            )
             : null;
 
         $queries = array_map(function (Builder $builder) use ($vector): SearchQuery {
@@ -193,7 +204,8 @@ class SearchBar extends Component
                 ->setLimit(20)
                 ->setAttributesToRetrieve([$builder->model->getScoutKeyName()]);
 
-            // Without a vector the search stays keyword only, Meilisearch would otherwise embed the query per index.
+            // Without a vector the search stays keyword only, Meilisearch would otherwise embed the
+            // query per index.
             if ($vector && $hybrid = data_get($builder->options, 'hybrid')) {
                 $query->setVector($vector)
                     ->setHybrid(
@@ -201,14 +213,22 @@ class SearchBar extends Component
                             ->setEmbedder(data_get($hybrid, 'embedder'))
                             ->setSemanticRatio(data_get($hybrid, 'semanticRatio'))
                     )
-                    ->setRankingScoreThreshold(data_get($builder->options, 'rankingScoreThreshold'));
+                    ->setRankingScoreThreshold(
+                        data_get($builder->options, 'rankingScoreThreshold')
+                    );
             }
 
             return $query;
         }, $builders);
 
         try {
-            $results = data_get(app(EngineManager::class)->engine()->multiSearch($queries), 'results', []);
+            $results = data_get(
+                app(EngineManager::class)
+                    ->engine()
+                    ->multiSearch($queries),
+                'results',
+                []
+            );
         } catch (Exception) {
             return [];
         }
