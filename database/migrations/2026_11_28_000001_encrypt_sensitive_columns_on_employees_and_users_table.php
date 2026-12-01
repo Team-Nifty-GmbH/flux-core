@@ -3,6 +3,7 @@
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -34,6 +35,8 @@ return new class() extends Migration
                 fn (string $value): string => $this->isCiphertext($value) ? $value : Crypt::encryptString($value)
             );
         }
+
+        $this->removeFromActivityLog();
     }
 
     public function down(): void
@@ -106,6 +109,58 @@ return new class() extends Migration
             && is_string(data_get($payload, 'iv'))
             && is_string(data_get($payload, 'value'))
             && is_string(data_get($payload, 'mac'));
+    }
+
+    protected function morphAliases(): array
+    {
+        return [
+            'employees' => 'employee',
+            'users' => 'user',
+        ];
+    }
+
+    protected function removeFromActivityLog(): void
+    {
+        $tableName = config('activitylog.table_name', 'activity_log');
+        $jsonColumns = array_filter(
+            ['properties', 'attribute_changes'],
+            fn (string $column): bool => Schema::hasColumn($tableName, $column)
+        );
+
+        foreach ($this->columns() as $table => $columns) {
+            DB::table($tableName)
+                ->where('subject_type', data_get($this->morphAliases(), $table))
+                ->select(array_merge(['id'], $jsonColumns))
+                ->chunkById(500, function (Collection $rows) use ($tableName, $jsonColumns, $columns): void {
+                    foreach ($rows as $row) {
+                        $values = [];
+
+                        foreach ($jsonColumns as $jsonColumn) {
+                            $changes = json_decode($row->{$jsonColumn} ?? '', true);
+
+                            if (! is_array($changes)) {
+                                continue;
+                            }
+
+                            $cleaned = $changes;
+
+                            foreach (['attributes', 'old'] as $key) {
+                                if (is_array(data_get($cleaned, $key))) {
+                                    $cleaned[$key] = Arr::except($cleaned[$key], $columns);
+                                }
+                            }
+
+                            if ($cleaned !== $changes) {
+                                $values[$jsonColumn] = json_encode($cleaned);
+                            }
+                        }
+
+                        if ($values) {
+                            DB::table($tableName)->where('id', $row->id)->update($values);
+                        }
+                    }
+                });
+        }
     }
 
     protected function transform(string $table, array $columns, Closure $callback): void

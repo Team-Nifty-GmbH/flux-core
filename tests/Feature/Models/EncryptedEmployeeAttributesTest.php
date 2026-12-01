@@ -145,3 +145,59 @@ test('the migration refuses a rollback it cannot decrypt', function (): void {
         ->and(DB::table('employees')->where('id', $this->employee->getKey())->value('social_security_number'))
         ->toBe($foreign);
 });
+
+test('the migration removes the plain values from the activity log', function (): void {
+    $changes = [
+        'attributes' => ['lastname' => 'Employee', 'social_security_number' => '12 150590 M 123', 'iban' => 'DE89'],
+        'old' => ['lastname' => 'Old', 'tax_identification_number' => '12345678901'],
+    ];
+    $employeeLog = DB::table('activity_log')->insertGetId([
+        'log_name' => 'model_events',
+        'description' => 'updated',
+        'subject_type' => 'employee',
+        'subject_id' => $this->employee->getKey(),
+        'event' => 'updated',
+        'attribute_changes' => json_encode($changes),
+        'properties' => json_encode(array_merge($changes, ['note' => 'kept'])),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    $userLog = DB::table('activity_log')->insertGetId([
+        'log_name' => 'model_events',
+        'description' => 'updated',
+        'subject_type' => 'user',
+        'subject_id' => $this->user->getKey(),
+        'event' => 'updated',
+        'attribute_changes' => json_encode(['attributes' => ['iban' => 'DE89', 'firstname' => 'Max']]),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    $otherLog = DB::table('activity_log')->insertGetId([
+        'log_name' => 'model_events',
+        'description' => 'updated',
+        'subject_type' => 'contact_bank_connection',
+        'subject_id' => 1,
+        'event' => 'updated',
+        'attribute_changes' => json_encode(['attributes' => ['iban' => 'DE89']]),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    encryptEmployeeAttributesMigration()->up();
+
+    $employeeRow = DB::table('activity_log')->where('id', $employeeLog)->first();
+    $userRow = DB::table('activity_log')->where('id', $userLog)->first();
+
+    expect(json_decode($employeeRow->attribute_changes, true))->toEqual([
+        'attributes' => ['lastname' => 'Employee'],
+        'old' => ['lastname' => 'Old'],
+    ])
+        ->and(json_decode($employeeRow->properties, true))->toEqual([
+            'attributes' => ['lastname' => 'Employee'],
+            'old' => ['lastname' => 'Old'],
+            'note' => 'kept',
+        ])
+        ->and(json_decode($userRow->attribute_changes, true))->toEqual(['attributes' => ['firstname' => 'Max']])
+        ->and(json_decode(DB::table('activity_log')->where('id', $otherLog)->value('attribute_changes'), true))
+        ->toEqual(['attributes' => ['iban' => 'DE89']]);
+});
