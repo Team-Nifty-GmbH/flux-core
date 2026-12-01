@@ -4,11 +4,13 @@ use Carbon\Carbon;
 use FluxErp\Actions\EmployeeDay\CloseEmployeeDay;
 use FluxErp\Enums\AbsenceRequestDayPartEnum;
 use FluxErp\Enums\AbsenceRequestStateEnum;
+use FluxErp\Enums\DayPartEnum;
 use FluxErp\Enums\EmployeeCanCreateEnum;
 use FluxErp\Enums\OvertimeCompensationEnum;
 use FluxErp\Models\AbsenceRequest;
 use FluxErp\Models\AbsenceType;
 use FluxErp\Models\Employee;
+use FluxErp\Models\Holiday;
 use FluxErp\Models\Pivots\EmployeeWorkTimeModel;
 use FluxErp\Models\WorkTimeModel;
 
@@ -514,4 +516,80 @@ test('a sunday schedule stored as weekday 0 sets the target hours of a sunday', 
     $dayData = CloseEmployeeDay::calculateDayData($employee, Carbon::now()->next(Carbon::SUNDAY));
 
     expect($dayData->get('target_hours'))->toBe('2.00');
+});
+
+test('full day vacation on a half day holiday only uses the remaining half', function (): void {
+    $absenceType = app(AbsenceType::class)->create([
+        'name' => 'Urlaub',
+        'code' => 'URL',
+        'color' => '#22c55e',
+        'employee_can_create' => EmployeeCanCreateEnum::Yes,
+        'affects_overtime' => false,
+        'affects_sick_leave' => false,
+        'affects_vacation' => true,
+        'is_active' => true,
+    ]);
+
+    $testDate = Carbon::now()->next(Carbon::MONDAY);
+
+    app(Holiday::class)->create([
+        'name' => 'Half Day Holiday',
+        'date' => $testDate->toDateString(),
+        'day_part' => DayPartEnum::SecondHalf,
+        'is_active' => true,
+    ]);
+
+    app(AbsenceRequest::class)->create([
+        'employee_id' => $this->employee->getKey(),
+        'absence_type_id' => $absenceType->getKey(),
+        'start_date' => $testDate->copy()->subDay(),
+        'end_date' => $testDate->copy()->addDay(),
+        'day_part' => AbsenceRequestDayPartEnum::FullDay,
+        'state' => AbsenceRequestStateEnum::Approved,
+    ]);
+
+    $dayData = CloseEmployeeDay::calculateDayData($this->employee, $testDate);
+
+    expect($dayData->get('target_hours'))->toBe('4.00');
+    expect($dayData->get('vacation_days_used'))->toBe('0.50');
+    expect($dayData->get('vacation_hours_used'))->toBe('4.00');
+    expect($dayData->get('plus_minus_overtime_hours'))->toBe('0.00');
+});
+
+test('half day vacation in the same half as a half day holiday uses no vacation', function (): void {
+    $absenceType = app(AbsenceType::class)->create([
+        'name' => 'Urlaub',
+        'code' => 'URL',
+        'color' => '#22c55e',
+        'employee_can_create' => EmployeeCanCreateEnum::Yes,
+        'affects_overtime' => false,
+        'affects_sick_leave' => false,
+        'affects_vacation' => true,
+        'is_active' => true,
+    ]);
+
+    $testDate = Carbon::now()->next(Carbon::MONDAY);
+
+    app(Holiday::class)->create([
+        'name' => 'Half Day Holiday',
+        'date' => $testDate->toDateString(),
+        'day_part' => DayPartEnum::SecondHalf,
+        'is_active' => true,
+    ]);
+
+    app(AbsenceRequest::class)->create([
+        'employee_id' => $this->employee->getKey(),
+        'absence_type_id' => $absenceType->getKey(),
+        'start_date' => $testDate,
+        'end_date' => $testDate,
+        'day_part' => AbsenceRequestDayPartEnum::SecondHalf,
+        'state' => AbsenceRequestStateEnum::Approved,
+    ]);
+
+    $dayData = CloseEmployeeDay::calculateDayData($this->employee, $testDate);
+
+    expect($dayData->get('target_hours'))->toBe('4.00');
+    expect($dayData->get('vacation_days_used'))->toBe(0);
+    expect($dayData->get('vacation_hours_used'))->toBe(0);
+    expect($dayData->get('plus_minus_overtime_hours'))->toBe('-4.00');
 });
