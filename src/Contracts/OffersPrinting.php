@@ -11,7 +11,13 @@ interface OffersPrinting
 
     public function getAvailableViews(): array;
 
+    public function getDocumentTemplatePrintViews(): array;
+
     public function getEmailTemplateModelType(): ?string;
+
+    public function getPrintViewLabel(string $printViewName): string;
+
+    public function getPrintViewPermission(string $printViewName): string;
 
     public function getPrintViews(): array;
 
