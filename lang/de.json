@@ -3055,6 +3055,7 @@
     "The selected state is invalid.": "Der ausgewählte Status ist ungültig.",
     "The selected user does not belong to the tenant of this employee.": "Der ausgewählte Benutzer gehört nicht zum Mandanten dieses Mitarbeiters.",
     "The sent IBAN is not valid": "Die gesendete IBAN ist ungültig",
+    "The sent national bank code is not valid": "Die gesendete Bankleitzahl ist ungültig",
     "The shared files could not be uploaded. Please try again.": "Die geteilten Dateien konnten nicht hochgeladen werden. Bitte versuche es erneut.",
     "The source storage area belongs to a different warehouse": "Der Quell-Lagerplatz gehört zu einem anderen Lager",
     "The source storage area does not hold enough stock": "Der Quell-Lagerplatz hat nicht genug Bestand",
