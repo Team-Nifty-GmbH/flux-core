@@ -479,6 +479,17 @@ test('the user of the requesting employee is not notified as approver', function
     Notification::assertNotSentTo($employeeUser, AbsenceRequestCreatedNotification::class);
 });
 
+test('an initial substitute whose user is inactive is not notified', function (): void {
+    $employee = ($this->createEmployee)();
+    $substituteUser = ($this->createUser)();
+    $substitute = ($this->createEmployee)([], $substituteUser);
+    $substituteUser->update(['is_active' => false]);
+
+    ($this->requestAbsence)($employee->getKey(), ['substitutes' => [$substitute->getKey()]]);
+
+    Notification::assertNotSentTo($substituteUser, AbsenceRequestSubstituteAssignedNotification::class);
+});
+
 test('nothing is sent when neither supervisor nor department manager is suitable', function (): void {
     $managerUser = ($this->createUser)();
     $manager = ($this->createEmployee)([], $managerUser);

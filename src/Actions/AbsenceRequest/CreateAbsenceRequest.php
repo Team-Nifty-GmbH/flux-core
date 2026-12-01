@@ -68,7 +68,9 @@ class CreateAbsenceRequest extends FluxAction
             ?->user
             ->notify(AbsenceRequestCreatedNotification::make($absenceRequest));
 
-        $substituteUsers = $absenceRequest->substitutes
+        $substituteUsers = $absenceRequest->substitutes()
+            ->with('user')
+            ->get()
             ->pluck('user')
             ->filter(fn (?User $user): bool => $user?->is_active && $user->getKey() !== $authId);
 
