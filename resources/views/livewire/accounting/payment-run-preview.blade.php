@@ -123,11 +123,11 @@
                             <div
                                 x-cloak
                                 x-show="
-                                    Math.abs(parseFloat(order.amount)) >= 50000
+                                    Math.abs(parseFloat(order.amount)) > 50000
                                 "
                                 class="text-xs text-amber-600 dark:text-amber-400"
                             >
-                                {{ __('Check AWV reporting obligation: single payment from 50,000') }}
+                                {{ __('Check AWV reporting obligation: single payment above 50,000') }}
                             </div>
                             <div class="flex flex-col gap-1">
                                 <x-button

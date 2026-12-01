@@ -2,6 +2,7 @@
 
 use FluxErp\Actions\PaymentRun\CreatePaymentRun;
 use FluxErp\Actions\PaymentRun\DeletePaymentRun;
+use FluxErp\Actions\PaymentRun\ExportForeignTransferFile;
 use FluxErp\Actions\PaymentRun\UpdatePaymentRun;
 use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Models\Address;
@@ -15,6 +16,10 @@ use FluxErp\Models\PriceList;
 use FluxErp\States\Order\PaymentState\InOpenPaymentRun;
 use FluxErp\States\Order\PaymentState\InPayment;
 use FluxErp\States\Order\PaymentState\Open;
+use FluxErp\States\PaymentRun\Open as PaymentRunOpen;
+use FluxErp\States\PaymentRun\Pending;
+use FluxErp\States\PaymentRun\Successful;
+use Illuminate\Validation\ValidationException;
 
 function createOrderForPaymentRun(object $testContext): array
 {
@@ -269,4 +274,63 @@ test('delete payment run transitions InPayment orders to Open', function (): voi
     $order->refresh();
 
     expect($order->payment_state)->toBeInstanceOf(Open::class);
+});
+
+test('first export sets exported_at, moves the run to pending and returns the file', function (): void {
+    $paymentRun = makeForeignTransferRun();
+
+    $xml = ExportForeignTransferFile::make(['id' => $paymentRun->getKey()])
+        ->validate()
+        ->execute();
+
+    $paymentRun->refresh();
+
+    expect($xml)->toContain('<CstmrCdtTrfInitn>')
+        ->and($paymentRun->exported_at)->not->toBeNull()
+        ->and($paymentRun->state)->toBeInstanceOf(Pending::class)
+        ->and($paymentRun->orders()->first()->payment_state)->toBeInstanceOf(InPayment::class);
+});
+
+test('second export returns the identical file and keeps exported_at', function (): void {
+    $paymentRun = makeForeignTransferRun();
+
+    $first = ExportForeignTransferFile::make(['id' => $paymentRun->getKey()])->validate()->execute();
+    $exportedAt = $paymentRun->refresh()->exported_at;
+
+    $this->travel(2)->hours();
+
+    $second = ExportForeignTransferFile::make(['id' => $paymentRun->getKey()])->validate()->execute();
+
+    expect($second)->toBe($first)
+        ->and($paymentRun->refresh()->exported_at->toIso8601String())->toBe($exportedAt->toIso8601String())
+        ->and($paymentRun->state)->toBeInstanceOf(Pending::class);
+});
+
+test('export refuses a run that is not a foreign transfer', function (): void {
+    $paymentRun = makeForeignTransferRun();
+    $paymentRun->update(['payment_run_type_enum' => 'money_transfer']);
+
+    ExportForeignTransferFile::make(['id' => $paymentRun->getKey()])->validate()->execute();
+})->throws(ValidationException::class);
+
+test('export with incomplete bank data fails validation and leaves the run untouched', function (): void {
+    $paymentRun = makeForeignTransferRun();
+    $paymentRun->orders()->first()->update(['account_number' => null]);
+
+    expect(fn () => ExportForeignTransferFile::make(['id' => $paymentRun->getKey()])->validate()->execute())
+        ->toThrow(ValidationException::class);
+
+    $paymentRun->refresh();
+
+    expect($paymentRun->exported_at)->toBeNull()
+        ->and($paymentRun->state)->toBeInstanceOf(PaymentRunOpen::class);
+});
+
+test('a pending foreign transfer run can be marked as executed', function (): void {
+    $paymentRun = makeForeignTransferRun();
+    ExportForeignTransferFile::make(['id' => $paymentRun->getKey()])->validate()->execute();
+
+    UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'successful'])->validate()->execute();
+
+    expect($paymentRun->refresh()->state)->toBeInstanceOf(Successful::class);
 });

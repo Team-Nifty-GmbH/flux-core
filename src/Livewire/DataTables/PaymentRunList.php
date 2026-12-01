@@ -3,15 +3,20 @@
 namespace FluxErp\Livewire\DataTables;
 
 use FluxErp\Actions\Order\UpdateLockedOrder;
+use FluxErp\Actions\PaymentRun\ExportForeignTransferFile;
+use FluxErp\Actions\PaymentRun\UpdatePaymentRun;
 use FluxErp\Livewire\Forms\PaymentRunForm;
 use FluxErp\Models\BankConnection;
 use FluxErp\Models\Order;
 use FluxErp\Models\PaymentRun;
 use FluxErp\States\Order\PaymentState\Open;
+use FluxErp\States\PaymentRun\Pending;
+use FluxErp\States\PaymentRun\Successful;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Renderless;
 use Spatie\Permission\Exceptions\UnauthorizedException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use TeamNiftyGmbH\DataTable\Htmlables\DataTableButton;
 
 class PaymentRunList extends BaseDataTable
@@ -67,6 +72,53 @@ class PaymentRunList extends BaseDataTable
         return true;
     }
 
+    public function downloadForeignTransferFile(): ?StreamedResponse
+    {
+        $paymentRun = resolve_static(PaymentRun::class, 'query')
+            ->whereKey($this->paymentRunForm->id)
+            ->first(['id', 'exported_at']);
+
+        try {
+            // Account and execution date go into the file, so unsaved changes count until the first export.
+            if (! $paymentRun?->exported_at) {
+                $this->paymentRunForm->save();
+            }
+        } catch (ValidationException|UnauthorizedException $e) {
+            exception_to_notifications($e, $this, form: $this->paymentRunForm);
+
+            return null;
+        }
+
+        try {
+            $xml = ExportForeignTransferFile::make(['id' => $this->paymentRunForm->id])
+                ->checkPermission()
+                ->validate()
+                ->execute();
+        } catch (ValidationException|UnauthorizedException $e) {
+            exception_to_notifications($e, $this);
+
+            return null;
+        }
+
+        if ($paymentRun->exported_at) {
+            $this->toast()
+                ->warning(__(
+                    'Already downloaded on :date. Do not upload it to the bank twice.',
+                    ['date' => $paymentRun->exported_at->locale(app()->getLocale())->isoFormat('L LT')]
+                ))
+                ->send();
+        }
+
+        $this->loadPaymentRun($paymentRun->fresh());
+        $this->loadData();
+
+        return response()->streamDownload(
+            fn () => print ($xml),
+            'payment-run-' . $paymentRun->getKey() . '.xml',
+            ['Content-Type' => 'application/xml']
+        );
+    }
+
     #[Renderless]
     public function edit(PaymentRun $paymentRun): void
     {
@@ -92,6 +144,39 @@ class PaymentRunList extends BaseDataTable
         return true;
     }
 
+    public function markForeignTransferExecuted(): bool
+    {
+        $paymentRun = resolve_static(PaymentRun::class, 'query')
+            ->whereKey($this->paymentRunForm->id)
+            ->first();
+
+        if (! $paymentRun?->state instanceof Pending) {
+            $this->toast()
+                ->error(__('Only a payment run waiting for the bank can be marked as executed.'))
+                ->send();
+
+            return false;
+        }
+
+        try {
+            UpdatePaymentRun::make([
+                'id' => $paymentRun->getKey(),
+                'state' => Successful::$name,
+            ])
+                ->checkPermission()
+                ->validate()
+                ->execute();
+        } catch (ValidationException|UnauthorizedException $e) {
+            exception_to_notifications($e, $this);
+
+            return false;
+        }
+
+        $this->loadData();
+
+        return true;
+    }
+
     public function removeOrder(int $id): bool
     {
         $paymentRunId = $this->paymentRunForm->id;
@@ -99,6 +184,15 @@ class PaymentRunList extends BaseDataTable
         $paymentRun = resolve_static(PaymentRun::class, 'query')
             ->whereKey($paymentRunId)
             ->first();
+
+        if ($paymentRun->exported_at) {
+            $this->toast()
+                ->error(__('The file was already downloaded, orders can no longer be removed.'))
+                ->send();
+
+            return false;
+        }
+
         $order = resolve_static(Order::class, 'query')
             ->select(['id', 'payment_state'])
             ->whereKey($id)
