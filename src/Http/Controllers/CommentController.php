@@ -41,7 +41,11 @@ class CommentController extends Controller
 
     protected function sanitize(Comment $comment): Comment
     {
-        $comment->comment = resolve_static(RichTextSanitizer::class, 'sanitize', ['html' => $comment->comment]);
+        $comment->comment = resolve_static(
+            RichTextSanitizer::class,
+            'sanitize',
+            ['html' => $comment->comment]
+        );
 
         if ($comment->relationLoaded('children')) {
             $comment->children->each(fn (Comment $child): Comment => $this->sanitize($child));
