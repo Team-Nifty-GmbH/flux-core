@@ -3,6 +3,8 @@
 use FluxErp\Actions\PayrollRun\CalculatePayrollRun;
 use FluxErp\Actions\PayrollRun\ClosePayrollRun;
 use FluxErp\Actions\PayrollRun\CreatePayrollRun;
+use FluxErp\Actions\PayrollRun\DeletePayrollRun;
+use FluxErp\Actions\PayrollRun\ExportPayrollRun;
 use FluxErp\Contracts\PayrollTarget;
 use FluxErp\Enums\PayrollRunStateEnum;
 use FluxErp\Enums\SalaryTypeEnum;
@@ -10,6 +12,7 @@ use FluxErp\Livewire\PayrollRun\PayrollRun as PayrollRunView;
 use FluxErp\Livewire\PayrollRun\PayrollRunLines;
 use FluxErp\Models\Employee;
 use FluxErp\Models\PayrollRun;
+use FluxErp\Models\Permission;
 use FluxErp\Models\Tenant;
 use FluxErp\Support\Payroll\PayrollTargetManager;
 use Illuminate\Support\Facades\Context;
@@ -176,4 +179,38 @@ test('a run of another tenant can not be opened and its lines stay hidden', func
 
     Livewire::test(PayrollRunView::class, ['id' => $otherRun->getKey()])
         ->assertNotFound();
+});
+
+test('recalculate, close and delete are refused without their permission', function (string $action, string $method): void {
+    Permission::findOrCreate('action.' . $action::name(), 'web');
+    $this->employee->update(['base_salary' => 3500]);
+
+    Livewire::test(PayrollRunView::class, ['id' => $this->payrollRun->getKey()])
+        ->call($method)
+        ->assertNoRedirect();
+
+    $this->payrollRun->refresh();
+
+    expect($this->payrollRun->state)->toBe(PayrollRunStateEnum::Open)
+        ->and((float) $this->payrollRun->lines()->sole()->amount)->toBe(3000.0);
+})
+    ->with([
+        'recalculate' => [CalculatePayrollRun::class, 'recalculate'],
+        'close' => [ClosePayrollRun::class, 'close'],
+        'delete' => [DeletePayrollRun::class, 'delete'],
+    ]);
+
+test('export is refused without its permission', function (): void {
+    app(PayrollTargetManager::class)->register('livewire-test', LivewirePayrollRunTestTarget::class);
+    ClosePayrollRun::make(['id' => $this->payrollRun->getKey()])->validate()->execute();
+    Permission::findOrCreate('action.' . ExportPayrollRun::name(), 'web');
+
+    Livewire::test(PayrollRunView::class, ['id' => $this->payrollRun->getKey()])
+        ->call('export')
+        ->assertReturned(false);
+
+    $this->payrollRun->refresh();
+
+    expect($this->payrollRun->getMedia('exports'))->toBeEmpty()
+        ->and($this->payrollRun->exported_at)->toBeNull();
 });
