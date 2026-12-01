@@ -82,7 +82,13 @@ test('employee list does not offer salary columns', function (string $column): v
 test('employee list does not aggregate, sort or filter by salary', function (): void {
     $component = Livewire::test(EmployeeList::class)
         ->set('enabledCols', ['id', 'name', 'base_salary'])
-        ->set('aggregatableCols', ['sum' => [], 'avg' => [], 'min' => [], 'max' => ['base_salary'], 'count' => []])
+        ->set('aggregatableCols', [
+            'sum' => [],
+            'avg' => [],
+            'min' => [],
+            'max' => ['base_salary'],
+            'count' => [],
+        ])
         ->set('userOrderBy', 'base_salary')
         ->set('userFilters', [[['column' => 'base_salary', 'operator' => '>', 'value' => 1999]]])
         ->call('loadData')
@@ -90,7 +96,8 @@ test('employee list does not aggregate, sort or filter by salary', function (): 
 
     expect($component->get('enabledCols'))->not->toContain('base_salary')
         ->and($component->get('userOrderBy'))->toBe('')
-        ->and($component->instance()->getDataForTesting())->not->toHaveKey('aggregates.max.base_salary')
+        ->and($component->instance()->getDataForTesting())
+        ->not->toHaveKey('aggregates.max.base_salary')
         ->and(json_encode($component->instance()->getDataForTesting()))->not->toContain('2000')
         ->and(json_encode($component->get('userFilters')))->not->toContain('base_salary');
 });

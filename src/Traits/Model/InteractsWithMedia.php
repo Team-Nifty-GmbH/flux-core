@@ -34,7 +34,11 @@ trait InteractsWithMedia
     {
         $query = $this->media()->withoutGlobalScope(ExcludeDocumentsScope::class);
 
-        if ((clone $query)->where('retain_until', '>=', today()->toDateString())->exists()) {
+        if (
+            (clone $query)
+                ->where('retain_until', '>=', today()->toDateString())
+                ->exists()
+        ) {
             throw ValidationException::withMessages([
                 'media' => [__('Documents are kept until their retention period ends.')],
             ]);

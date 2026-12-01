@@ -12,7 +12,11 @@ class DocumentRetention
         $years = $media->documentType?->retention_years;
 
         return $years && $media->document_date
-            ? $media->document_date->copy()->endOfYear()->addYears($years)->startOfDay()
+            ? $media->document_date
+                ->copy()
+                ->endOfYear()
+                ->addYears($years)
+                ->startOfDay()
             : null;
     }
 }

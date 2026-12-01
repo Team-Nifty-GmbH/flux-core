@@ -138,7 +138,12 @@ test('salary data is hidden from serialization', function (): void {
     $array = $this->employee->refresh()->load('salaryComponents')->toArray();
 
     expect($array)
-        ->not->toHaveKeys(['base_salary', 'hourly_rate', 'employer_contribution_rate', 'salary_components']);
+        ->not->toHaveKeys([
+            'base_salary',
+            'hourly_rate',
+            'employer_contribution_rate',
+            'salary_components',
+        ]);
 });
 
 test('hourly salary ignores an expired work time model', function (): void {
@@ -162,5 +167,12 @@ test('hourly salary ignores an expired work time model', function (): void {
         'hourly_rate' => 15,
     ]);
 
-    expect(bccomp($this->employee->refresh()->getMonthlyPersonnelCosts()['gross'], '0', 2))->toBe(0);
+    expect(bccomp(
+        $this->employee
+            ->refresh()
+            ->getMonthlyPersonnelCosts()['gross'],
+        '0',
+        2
+    ))
+        ->toBe(0);
 });

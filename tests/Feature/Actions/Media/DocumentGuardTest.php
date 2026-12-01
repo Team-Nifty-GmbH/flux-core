@@ -58,11 +58,20 @@ test('generic media actions refuse a document', function (string $action, Closur
 })
     ->with([
         'download' => [DownloadMedia::class, fn (Media $media) => ['id' => $media->getKey()]],
-        'download multiple' => [DownloadMultipleMedia::class, fn (Media $media) => ['media' => [$media->getKey()]]],
-        'update' => [UpdateMedia::class, fn (Media $media) => ['id' => $media->getKey(), 'file_name' => 'renamed']],
+        'download multiple' => [
+            DownloadMultipleMedia::class,
+            fn (Media $media) => ['media' => [$media->getKey()]],
+        ],
+        'update' => [
+            UpdateMedia::class,
+            fn (Media $media) => ['id' => $media->getKey(), 'file_name' => 'renamed'],
+        ],
         'replace' => [
             ReplaceMedia::class,
-            fn (Media $media) => ['id' => $media->getKey(), 'media' => UploadedFile::fake()->create('other.pdf')],
+            fn (Media $media) => [
+                'id' => $media->getKey(),
+                'media' => UploadedFile::fake()->create('other.pdf'),
+            ],
         ],
         'delete' => [DeleteMedia::class, fn (Media $media) => ['id' => $media->getKey()]],
     ]);

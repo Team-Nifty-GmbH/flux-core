@@ -20,11 +20,13 @@ test('create payroll document types adds the payroll records for employees', fun
             'Working time records (Minimum Wage Act)',
             'Proof of health insurance'
         )
-        ->and($documentTypes->every(fn (DocumentType $documentType): bool => $documentType->is_payroll_record
-            && $documentType->is_active
-            && $documentType->retention_years === 6
-            && $documentType->model_types === ['employee']
-        ))->toBeTrue();
+        ->and($documentTypes->every(
+            fn (DocumentType $documentType): bool => $documentType->is_payroll_record
+                && $documentType->is_active
+                && $documentType->retention_years === 6
+                && $documentType->model_types === ['employee']
+        ))
+        ->toBeTrue();
 });
 
 test('create payroll document types keeps existing types untouched', function (): void {
@@ -38,7 +40,13 @@ test('create payroll document types keeps existing types untouched', function ()
     CreatePayrollDocumentTypes::make()->validate()->execute();
 
     expect(DocumentType::query()->count())->toBe(11)
-        ->and(DocumentType::query()->where('name', 'Employment contract')->sole()->retention_years)->toBe(10)
+        ->and(
+            DocumentType::query()
+                ->where('name', 'Employment contract')
+                ->sole()
+                ->retention_years
+        )
+        ->toBe(10)
         ->and($existing->fresh()->retention_years)->toBe(10);
 });
 
@@ -76,7 +84,10 @@ test('create document type accepts a payroll record with retention', function ()
 });
 
 test('update document type refuses to drop the retention of a payroll record', function (): void {
-    $documentType = DocumentType::factory()->create(['is_payroll_record' => true, 'retention_years' => 6]);
+    $documentType = DocumentType::factory()->create([
+        'is_payroll_record' => true,
+        'retention_years' => 6,
+    ]);
 
     UpdateDocumentType::assertValidationErrors(
         ['id' => $documentType->getKey(), 'retention_years' => null],
@@ -98,7 +109,10 @@ test('update document type refuses to mark a type without retention as payroll r
 });
 
 test('update document type locks the approved documents once the type gets a retention period', function (): void {
-    $documentType = DocumentType::factory()->create(['model_types' => ['employee'], 'retention_years' => null]);
+    $documentType = DocumentType::factory()->create([
+        'model_types' => ['employee'],
+        'retention_years' => null,
+    ]);
     $employee = app(Employee::class)->create([
         'tenant_id' => $this->dbTenant->getKey(),
         'firstname' => 'Test',
