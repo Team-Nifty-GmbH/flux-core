@@ -27,7 +27,13 @@ test('attach a group, mark it required and detach it', function (): void {
         ->call('save')
         ->assertReturned(true);
 
-    expect((bool) $this->product->productConfigurationGroups()->first()->pivot->is_required)->toBeTrue();
+    expect(
+        (bool) $this->product->productConfigurationGroups()
+            ->first()
+            ->pivot
+            ->is_required
+    )
+        ->toBeTrue();
 
     $component->call('detach', $component->get('assignments.0.pivot_id'))
         ->assertReturned(true)

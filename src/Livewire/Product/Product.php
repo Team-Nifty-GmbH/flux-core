@@ -335,7 +335,10 @@ class Product extends Component
                 ->text(__('Bundle'))
                 ->isLivewireComponent()
                 ->wireModel('product')
-                ->when(fn () => ! $this->product->children_count && ! $this->product->is_configurable),
+                ->when(
+                    fn () => ! $this->product->children_count
+                        && ! $this->product->is_configurable
+                ),
             TabButton::make('product.configuration-groups')
                 ->text(__('Configuration'))
                 ->isLivewireComponent()

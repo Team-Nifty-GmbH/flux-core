@@ -13,14 +13,26 @@ test('configure a product in an order, see a violation and save', function (): v
     configurationPrice($server, $priceList, '100');
 
     $storage = configurationGroup(['name' => 'Storage']);
-    $hdd = configurationItem($storage, configurationProduct(['name' => 'Plain HDD']), ['surcharge' => 0]);
-    $ssd = configurationItem($storage, configurationProduct(['name' => 'Fast SSD']), ['surcharge' => 20]);
+    $hdd = configurationItem(
+        $storage,
+        configurationProduct(['name' => 'Plain HDD']),
+        ['surcharge' => 0]
+    );
+    $ssd = configurationItem(
+        $storage,
+        configurationProduct(['name' => 'Fast SSD']),
+        ['surcharge' => 20]
+    );
     $extras = configurationGroup([
         'name' => 'Extras',
         'selection_type_enum' => ConfigurationSelectionTypeEnum::Multiple,
         'max_selections' => 1,
     ]);
-    $heater = configurationItem($extras, configurationProduct(['name' => 'Heater']), ['surcharge' => 5]);
+    $heater = configurationItem(
+        $extras,
+        configurationProduct(['name' => 'Heater']),
+        ['surcharge' => 5]
+    );
     $fan = configurationItem($extras, configurationProduct(['name' => 'Fan']), ['surcharge' => 3]);
     attachConfigurationGroup($server, $storage, isRequired: true);
     attachConfigurationGroup($server, $extras, sort: 1);
@@ -68,7 +80,11 @@ test('cancelling the configurator keeps the children on a later save', function 
     configurationPrice($server, $priceList, '100');
 
     $storage = configurationGroup(['name' => 'Storage']);
-    $hdd = configurationItem($storage, configurationProduct(['name' => 'Plain HDD']), ['surcharge' => 0]);
+    $hdd = configurationItem(
+        $storage,
+        configurationProduct(['name' => 'Plain HDD']),
+        ['surcharge' => 0]
+    );
     attachConfigurationGroup($server, $storage, isRequired: true);
 
     $page = visit(route('orders.id', $order))->assertNoSmoke();

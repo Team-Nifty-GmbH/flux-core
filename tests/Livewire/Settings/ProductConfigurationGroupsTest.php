@@ -51,7 +51,15 @@ test('can add an option to a group', function (): void {
 
     expect($group->productConfigurationGroupItems()->sole())
         ->product_id->toBe($product->getKey())
-        ->and(bccomp($group->productConfigurationGroupItems()->value('surcharge'), '50', 2))->toBe(0);
+        ->and(
+            bccomp(
+                $group->productConfigurationGroupItems()
+                    ->value('surcharge'),
+                '50',
+                2
+            )
+        )
+        ->toBe(0);
 });
 
 test('delete refuses a group attached to a product and keeps it', function (): void {
@@ -76,5 +84,10 @@ test('deleteItem removes the option', function (): void {
         ->assertReturned(true)
         ->assertSet('items', []);
 
-    expect(ProductConfigurationGroupItem::query()->whereKey($item->getKey())->exists())->toBeFalse();
+    expect(
+        ProductConfigurationGroupItem::query()
+            ->whereKey($item->getKey())
+            ->exists()
+    )
+        ->toBeFalse();
 });

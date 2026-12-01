@@ -36,7 +36,11 @@ class ProductConfigurationGroups extends ProductConfigurationGroupList
                 ->color('indigo')
                 ->wireClick('edit()')
                 ->when(
-                    fn () => resolve_static(CreateProductConfigurationGroup::class, 'canPerformAction', [false])
+                    fn () => resolve_static(
+                        CreateProductConfigurationGroup::class,
+                        'canPerformAction',
+                        [false]
+                    )
                 ),
         ];
     }
@@ -50,7 +54,11 @@ class ProductConfigurationGroups extends ProductConfigurationGroupList
                 ->color('indigo')
                 ->wireClick('edit(record.id)')
                 ->when(
-                    fn () => resolve_static(UpdateProductConfigurationGroup::class, 'canPerformAction', [false])
+                    fn () => resolve_static(
+                        UpdateProductConfigurationGroup::class,
+                        'canPerformAction',
+                        [false]
+                    )
                 ),
             DataTableButton::make()
                 ->text(__('Delete'))
@@ -64,7 +72,11 @@ class ProductConfigurationGroups extends ProductConfigurationGroupList
                     'wire:click' => 'delete(record.id)',
                 ])
                 ->when(
-                    fn () => resolve_static(DeleteProductConfigurationGroup::class, 'canPerformAction', [false])
+                    fn () => resolve_static(
+                        DeleteProductConfigurationGroup::class,
+                        'canPerformAction',
+                        [false]
+                    )
                 ),
         ];
     }
@@ -121,8 +133,9 @@ class ProductConfigurationGroups extends ProductConfigurationGroupList
     }
 
     #[Renderless]
-    public function editItem(?ProductConfigurationGroupItem $productConfigurationGroupItem = null): void
-    {
+    public function editItem(
+        ?ProductConfigurationGroupItem $productConfigurationGroupItem = null
+    ): void {
         $this->productConfigurationGroupItemForm->reset();
 
         if ($productConfigurationGroupItem?->exists) {
