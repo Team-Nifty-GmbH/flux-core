@@ -1,5 +1,6 @@
 <?php
 
+use FluxErp\Actions\Printing;
 use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Livewire\Features\SignaturePublicLink;
 use FluxErp\Models\Address;
@@ -19,6 +20,8 @@ use Illuminate\Notifications\Channels\BroadcastChannel;
 use Illuminate\Notifications\Channels\DatabaseChannel;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
+use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -199,3 +202,136 @@ test('signing a delivery note keeps the order state', function (): void {
 
     expect($this->order->refresh()->state)->toBeInstanceOf(Draft::class);
 });
+
+test('showing the signature page keeps the print layout for later documents', function (): void {
+    $this->order->orderType->update(['print_layouts' => ['order-confirmation']]);
+
+    Livewire::test(
+        SignaturePublicLink::class,
+        [
+            'uuid' => $this->order->refresh()->uuid,
+            'model' => $this->order->getMorphClass(),
+            'printView' => 'order-confirmation',
+        ]
+    )
+        ->assertOk();
+
+    $html = Printing::make([
+        'model_type' => $this->order->getMorphClass(),
+        'model_id' => $this->order->getKey(),
+        'view' => 'order-confirmation',
+        'html' => true,
+    ])
+        ->validate()
+        ->execute()
+        ->toHtml();
+
+    expect($html)->toContain('<html');
+});
+
+function signaturePublicLink(Order $order): Testable
+{
+    return Livewire::test(
+        SignaturePublicLink::class,
+        [
+            'uuid' => $order->uuid,
+            'model' => $order->getMorphClass(),
+            'printView' => array_keys($order->resolvePrintViews())[0],
+        ]
+    )
+        ->set('signature.custom_properties.name', 'John Doe');
+}
+
+test('saving ignores staged media ids sent by the client', function (string $owner, bool $shouldDelete): void {
+    $this->withoutVite();
+    Storage::fake('local');
+    Storage::fake('public');
+
+    $existing = ($owner === 'order' ? $this->order : Contact::factory()->create())
+        ->addMedia(UploadedFile::fake()->image('keep.png'))
+        ->toMediaCollection($owner === 'order' ? 'signature' : 'default');
+
+    signaturePublicLink($this->order)
+        ->set('signature.stagedFiles', [['id' => $existing->getKey(), 'shouldDelete' => $shouldDelete]])
+        ->call('save')
+        ->assertReturned(false);
+
+    $existing = $existing->fresh();
+
+    expect($existing)->not->toBeNull()
+        ->and($existing->name)->toBe('keep')
+        ->and($existing->model_type)->toBe($owner === 'order' ? $this->order->getMorphClass() : morph_alias(Contact::class));
+})->with([
+    'existing signature of the order' => 'order',
+    'media of another record' => 'contact',
+])->with([
+    'rename' => false,
+    'delete' => true,
+]);
+
+test('saving does not read a file path sent by the client', function (): void {
+    $this->withoutVite();
+    Storage::fake('local');
+
+    $path = tempnam(sys_get_temp_dir(), 'flux-media-');
+    $image = UploadedFile::fake()->image('file.png');
+    copy($image->getRealPath(), $path);
+
+    signaturePublicLink($this->order)
+        ->set('signature.stagedFiles', [['name' => 'file', 'file_name' => 'file.png', 'media' => $path]])
+        ->call('save')
+        ->assertReturned(false);
+
+    expect($this->order->getMedia('signature'))->toBeEmpty()
+        ->and(file_exists($path))->toBeTrue();
+
+    unlink($path);
+});
+
+test('saving does not accept an unsigned temporary file name', function (): void {
+    $this->withoutVite();
+    Storage::fake('local');
+
+    $component = signaturePublicLink($this->order)
+        ->set('signature.file', UploadedFile::fake()->image('signature.png'));
+    $temporaryFilename = $component->get('signature.stagedFiles.0.temporary_filename');
+
+    $component
+        ->set('signature.stagedFiles', [['name' => 'file', 'temporary_filename' => $temporaryFilename, 'upload' => 'invalid:' . $temporaryFilename]])
+        ->call('save')
+        ->assertReturned(false);
+
+    expect($this->order->getMedia('signature'))->toBeEmpty();
+});
+
+test('saving does not fetch a remote source sent by the client', function (): void {
+    $this->withoutVite();
+    Storage::fake('local');
+
+    signaturePublicLink($this->order)
+        ->set('signature.stagedFiles', [[
+            'name' => 'file',
+            'file_name' => 'file.png',
+            'media' => 'http://127.0.0.1:1/file.png',
+            'media_type' => 'Url',
+        ]])
+        ->call('save')
+        ->assertReturned(false);
+
+    expect($this->order->getMedia('signature'))->toBeEmpty();
+});
+
+test('the source of a media upload form cannot be set by the client', function (string $property, mixed $value): void {
+    $this->withoutVite();
+
+    signaturePublicLink($this->order)->set('signature.' . $property, $value);
+})
+    ->with([
+        'media' => ['media', '/etc/hosts'],
+        'media_type' => ['media_type', 'Url'],
+        'model_type' => ['model_type', 'contact'],
+        'model_id' => ['model_id', 1],
+        'collection_name' => ['collection_name', 'default'],
+        'disk' => ['disk', 'local'],
+    ])
+    ->throws(CannotUpdateLockedPropertyException::class);
