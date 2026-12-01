@@ -735,7 +735,10 @@ if (! function_exists('encrypted_attributes')) {
                 fn (mixed $cast): bool => is_string($cast)
                     && (
                         str_starts_with($cast, 'encrypted')
-                        || str_starts_with(class_basename(Illuminate\Support\Str::before($cast, ':')), 'AsEncrypted')
+                        || str_starts_with(
+                            class_basename(Illuminate\Support\Str::before($cast, ':')),
+                            'AsEncrypted'
+                        )
                     )
             )
         );

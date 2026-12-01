@@ -32,7 +32,9 @@ return new class() extends Migration
             $this->transform(
                 $table,
                 $columns,
-                fn (string $value): string => $this->isCiphertext($value) ? $value : Crypt::encryptString($value)
+                fn (string $value): string => $this->isCiphertext($value)
+                    ? $value
+                    : Crypt::encryptString($value)
             );
         }
 
@@ -47,7 +49,9 @@ return new class() extends Migration
             $this->transform(
                 $table,
                 $columns,
-                fn (string $value): string => $this->isCiphertext($value) ? $this->decrypt($value) : $value
+                fn (string $value): string => $this->isCiphertext($value)
+                    ? $this->decrypt($value)
+                    : $value
             );
 
             Schema::table($table, function (Blueprint $table) use ($columns): void {
@@ -138,39 +142,44 @@ return new class() extends Migration
                     }
                 })
                 ->select(array_merge(['id'], $jsonColumns))
-                ->chunkById(500, function (Collection $rows) use ($tableName, $jsonColumns, $columns): void {
-                    foreach ($rows as $row) {
-                        $values = [];
+                ->chunkById(
+                    500,
+                    function (Collection $rows) use ($tableName, $jsonColumns, $columns): void {
+                        foreach ($rows as $row) {
+                            $values = [];
 
-                        foreach ($jsonColumns as $jsonColumn) {
-                            $changes = json_decode($row->{$jsonColumn} ?? '');
-                            $changed = false;
+                            foreach ($jsonColumns as $jsonColumn) {
+                                $changes = json_decode($row->{$jsonColumn} ?? '');
+                                $changed = false;
 
-                            foreach (['attributes', 'old'] as $key) {
-                                $logged = data_get($changes, $key);
+                                foreach (['attributes', 'old'] as $key) {
+                                    $logged = data_get($changes, $key);
 
-                                if (! $logged instanceof stdClass) {
-                                    continue;
-                                }
+                                    if (! $logged instanceof stdClass) {
+                                        continue;
+                                    }
 
-                                foreach ($columns as $column) {
-                                    if (property_exists($logged, $column)) {
-                                        unset($logged->{$column});
-                                        $changed = true;
+                                    foreach ($columns as $column) {
+                                        if (property_exists($logged, $column)) {
+                                            unset($logged->{$column});
+                                            $changed = true;
+                                        }
                                     }
                                 }
+
+                                if ($changed) {
+                                    $values[$jsonColumn] = json_encode($changes);
+                                }
                             }
 
-                            if ($changed) {
-                                $values[$jsonColumn] = json_encode($changes);
+                            if ($values) {
+                                DB::table($tableName)
+                                    ->where('id', $row->id)
+                                    ->update($values);
                             }
-                        }
-
-                        if ($values) {
-                            DB::table($tableName)->where('id', $row->id)->update($values);
                         }
                     }
-                });
+                );
         }
     }
 
@@ -195,7 +204,9 @@ return new class() extends Migration
                     }
 
                     if ($values) {
-                        DB::table($table)->where('id', $row->id)->update($values);
+                        DB::table($table)
+                            ->where('id', $row->id)
+                            ->update($values);
                     }
                 }
             });

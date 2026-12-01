@@ -33,7 +33,9 @@ beforeEach(function (): void {
 });
 
 test('sensitive employee attributes are stored encrypted', function (): void {
-    $row = DB::table('employees')->where('id', $this->employee->getKey())->first();
+    $row = DB::table('employees')
+        ->where('id', $this->employee->getKey())
+        ->first();
 
     expect($row->social_security_number)->not->toContain('150590')
         ->and(Crypt::decryptString($row->social_security_number))->toBe('12 150590 M 123')
@@ -46,11 +48,18 @@ test('sensitive employee attributes are stored encrypted', function (): void {
 test('the user iban is stored encrypted', function (): void {
     $this->user->update(['iban' => 'de89 3704 0044 0532 0130 00']);
 
-    $raw = DB::table('users')->where('id', $this->user->getKey())->value('iban');
+    $raw = DB::table('users')
+        ->where('id', $this->user->getKey())
+        ->value('iban');
 
     expect($raw)->not->toContain('DE89')
         ->and(Crypt::decryptString($raw))->toBe('DE89370400440532013000')
-        ->and(User::query()->whereKey($this->user->getKey())->value('iban'))->toBe('DE89370400440532013000');
+        ->and(
+            User::query()
+                ->whereKey($this->user->getKey())
+                ->value('iban')
+        )
+        ->toBe('DE89370400440532013000');
 });
 
 test('encrypted attributes are left out of the search index', function (): void {
@@ -64,7 +73,9 @@ test('encrypted attributes are left out of the search index', function (): void 
 });
 
 test('the employee list does not offer encrypted columns', function (): void {
-    $cols = Livewire::test(EmployeeList::class)->instance()->getAvailableCols();
+    $cols = Livewire::test(EmployeeList::class)
+        ->instance()
+        ->getAvailableCols();
 
     expect($cols)->toContain('lastname')
         ->not->toContain('social_security_number')
@@ -77,20 +88,32 @@ test('the migration encrypts plain values once', function (): void {
     $migration = encryptEmployeeAttributesMigration();
     $encrypted = Crypt::encryptString('99999999999');
 
-    DB::table('employees')->where('id', $this->employee->getKey())->update([
-        'social_security_number' => '12 150590 M 123',
-        'tax_identification_number' => $encrypted,
-        'iban' => null,
-    ]);
-    DB::table('users')->where('id', $this->user->getKey())->update(['iban' => 'DE89370400440532013000']);
+    DB::table('employees')
+        ->where('id', $this->employee->getKey())
+        ->update([
+            'social_security_number' => '12 150590 M 123',
+            'tax_identification_number' => $encrypted,
+            'iban' => null,
+        ]);
+    DB::table('users')
+        ->where('id', $this->user->getKey())
+        ->update(['iban' => 'DE89370400440532013000']);
 
     $migration->up();
 
-    $row = DB::table('employees')->where('id', $this->employee->getKey())->first();
+    $row = DB::table('employees')
+        ->where('id', $this->employee->getKey())
+        ->first();
     expect(Crypt::decryptString($row->social_security_number))->toBe('12 150590 M 123')
         ->and($row->tax_identification_number)->toBe($encrypted)
         ->and($row->iban)->toBeNull()
-        ->and(Crypt::decryptString(DB::table('users')->where('id', $this->user->getKey())->value('iban')))
+        ->and(
+            Crypt::decryptString(
+                DB::table('users')
+                    ->where('id', $this->user->getKey())
+                    ->value('iban')
+            )
+        )
         ->toBe('DE89370400440532013000');
 });
 
@@ -98,37 +121,66 @@ test('saving without an iban keeps it null', function (): void {
     $this->employee->update(['iban' => null]);
     $this->user->update(['iban' => null]);
 
-    expect(DB::table('employees')->where('id', $this->employee->getKey())->value('iban'))->toBeNull()
-        ->and(DB::table('users')->where('id', $this->user->getKey())->value('iban'))->toBeNull();
+    expect(
+        DB::table('employees')
+            ->where('id', $this->employee->getKey())
+            ->value('iban')
+    )
+        ->toBeNull()
+        ->and(
+            DB::table('users')
+                ->where('id', $this->user->getKey())
+                ->value('iban')
+        )
+        ->toBeNull();
 });
 
 test('the migration refuses ciphertext of another key', function (): void {
     $foreign = foreignCiphertext('12 150590 M 123');
 
-    DB::table('employees')->where('id', $this->employee->getKey())->update(['social_security_number' => $foreign]);
+    DB::table('employees')
+        ->where('id', $this->employee->getKey())
+        ->update(['social_security_number' => $foreign]);
 
-    expect(fn () => encryptEmployeeAttributesMigration()->up())->toThrow(RuntimeException::class)
-        ->and(DB::table('employees')->where('id', $this->employee->getKey())->value('social_security_number'))
+    expect(fn () => encryptEmployeeAttributesMigration()->up())
+        ->toThrow(RuntimeException::class)
+        ->and(
+            DB::table('employees')
+                ->where('id', $this->employee->getKey())
+                ->value('social_security_number')
+        )
         ->toBe($foreign);
 });
 
 test('the migration widens string columns to text', function (): void {
     Schema::table('employees', function (Illuminate\Database\Schema\Blueprint $table): void {
-        $table->string('iban')->nullable()->change();
+        $table->string('iban')
+            ->nullable()
+            ->change();
     });
-    DB::table('employees')->where('id', $this->employee->getKey())->update(['iban' => 'DE89370400440532013000']);
+    DB::table('employees')
+        ->where('id', $this->employee->getKey())
+        ->update(['iban' => 'DE89370400440532013000']);
 
     encryptEmployeeAttributesMigration()->up();
 
     expect(Schema::getColumnType('employees', 'iban'))->toBe('text')
-        ->and(Crypt::decryptString(DB::table('employees')->where('id', $this->employee->getKey())->value('iban')))
+        ->and(
+            Crypt::decryptString(
+                DB::table('employees')
+                    ->where('id', $this->employee->getKey())
+                    ->value('iban')
+            )
+        )
         ->toBe('DE89370400440532013000');
 });
 
 test('the migration decrypts and narrows the columns on rollback', function (): void {
     encryptEmployeeAttributesMigration()->down();
 
-    $row = DB::table('employees')->where('id', $this->employee->getKey())->first();
+    $row = DB::table('employees')
+        ->where('id', $this->employee->getKey())
+        ->first();
 
     expect(Schema::getColumnType('employees', 'social_security_number'))->toBe('varchar')
         ->and($row->social_security_number)->toBe('12 150590 M 123')
@@ -138,17 +190,28 @@ test('the migration decrypts and narrows the columns on rollback', function (): 
 test('the migration refuses a rollback it cannot decrypt', function (): void {
     $foreign = foreignCiphertext('12 150590 M 123');
 
-    DB::table('employees')->where('id', $this->employee->getKey())->update(['social_security_number' => $foreign]);
+    DB::table('employees')
+        ->where('id', $this->employee->getKey())
+        ->update(['social_security_number' => $foreign]);
 
-    expect(fn () => encryptEmployeeAttributesMigration()->down())->toThrow(RuntimeException::class)
+    expect(fn () => encryptEmployeeAttributesMigration()->down())
+        ->toThrow(RuntimeException::class)
         ->and(Schema::getColumnType('employees', 'social_security_number'))->toBe('text')
-        ->and(DB::table('employees')->where('id', $this->employee->getKey())->value('social_security_number'))
+        ->and(
+            DB::table('employees')
+                ->where('id', $this->employee->getKey())
+                ->value('social_security_number')
+        )
         ->toBe($foreign);
 });
 
 test('the migration removes the plain values from the activity log', function (): void {
     $changes = [
-        'attributes' => ['lastname' => 'Employee', 'social_security_number' => '12 150590 M 123', 'iban' => 'DE89'],
+        'attributes' => [
+            'lastname' => 'Employee',
+            'social_security_number' => '12 150590 M 123',
+            'iban' => 'DE89',
+        ],
         'old' => ['lastname' => 'Old', 'tax_identification_number' => '12345678901'],
     ];
     $employeeLog = DB::table('activity_log')->insertGetId([
@@ -168,7 +231,12 @@ test('the migration removes the plain values from the activity log', function ()
         'subject_type' => 'user',
         'subject_id' => $this->user->getKey(),
         'event' => 'updated',
-        'attribute_changes' => json_encode(['attributes' => ['iban' => 'DE89', 'firstname' => 'Max']]),
+        'attribute_changes' => json_encode([
+            'attributes' => [
+                'iban' => 'DE89',
+                'firstname' => 'Max',
+            ],
+        ]),
         'created_at' => now(),
         'updated_at' => now(),
     ]);
@@ -185,8 +253,12 @@ test('the migration removes the plain values from the activity log', function ()
 
     encryptEmployeeAttributesMigration()->up();
 
-    $employeeRow = DB::table('activity_log')->where('id', $employeeLog)->first();
-    $userRow = DB::table('activity_log')->where('id', $userLog)->first();
+    $employeeRow = DB::table('activity_log')
+        ->where('id', $employeeLog)
+        ->first();
+    $userRow = DB::table('activity_log')
+        ->where('id', $userLog)
+        ->first();
 
     expect(json_decode($employeeRow->attribute_changes, true))->toEqual([
         'attributes' => ['lastname' => 'Employee'],
@@ -197,8 +269,16 @@ test('the migration removes the plain values from the activity log', function ()
             'old' => ['lastname' => 'Old'],
             'note' => 'kept',
         ])
-        ->and(json_decode($userRow->attribute_changes, true))->toEqual(['attributes' => ['firstname' => 'Max']])
-        ->and(json_decode(DB::table('activity_log')->where('id', $otherLog)->value('attribute_changes'), true))
+        ->and(json_decode($userRow->attribute_changes, true))
+        ->toEqual(['attributes' => ['firstname' => 'Max']])
+        ->and(
+            json_decode(
+                DB::table('activity_log')
+                    ->where('id', $otherLog)
+                    ->value('attribute_changes'),
+                true
+            )
+        )
         ->toEqual(['attributes' => ['iban' => 'DE89']]);
 });
 
@@ -209,7 +289,10 @@ test('the migration keeps empty objects in the activity log', function (): void 
         'subject_type' => 'employee',
         'subject_id' => $this->employee->getKey(),
         'event' => 'updated',
-        'attribute_changes' => json_encode(['attributes' => ['iban' => 'DE89'], 'old' => new stdClass()]),
+        'attribute_changes' => json_encode([
+            'attributes' => ['iban' => 'DE89'],
+            'old' => new stdClass(),
+        ]),
         'properties' => json_encode([
             'attributes' => ['iban' => 'DE89'],
             'old' => new stdClass(),
@@ -221,7 +304,9 @@ test('the migration keeps empty objects in the activity log', function (): void 
 
     encryptEmployeeAttributesMigration()->up();
 
-    $row = DB::table('activity_log')->where('id', $log)->first();
+    $row = DB::table('activity_log')
+        ->where('id', $log)
+        ->first();
     $properties = json_decode($row->properties);
     $changes = json_decode($row->attribute_changes);
 
