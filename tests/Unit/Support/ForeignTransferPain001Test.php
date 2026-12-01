@@ -191,8 +191,10 @@ test('iban creditor uses IBAN, absolute amount, no clearing and transliterated n
         ->and($x->evaluate("string($tx/p:Amt/p:InstdAmt)"))->toBe('20.00')
         ->and($x->query("$tx/p:CdtrAgt/p:FinInstnId/p:ClrSysMmbId")->length)->toBe(0)
         ->and($x->evaluate("string($tx/p:Cdtr/p:Nm)"))->toBe('Mueller Trading')
-        // DK requires TwnNm and Ctry inside PstlAdr, so an address without country is left out
-        ->and($x->query("$tx/p:Cdtr/p:PstlAdr")->length)->toBe(0);
+        // no address country: the IBAN country keeps the town in the file
+        ->and($x->evaluate("string($tx/p:Cdtr/p:PstlAdr/p:Ctry)"))->toBe('AE')
+        ->and($x->evaluate("string($tx/p:Cdtr/p:PstlAdr/p:TwnNm)"))->toBe('Dubai')
+        ->and($x->query("$tx/p:Cdtr/p:PstlAdr/p:StrtNm")->length)->toBe(0);
 });
 
 test('same run built twice gives identical output', function (): void {
@@ -213,3 +215,63 @@ test('throws without exported_at', function (): void {
 
     ForeignTransferPain001::make($this->run->fresh());
 })->throws(RuntimeException::class);
+
+test('address without country falls back to the payee bank country', function (): void {
+    Address::query()->whereKey($this->auOrder->address_invoice_id)->update(['country_id' => null]);
+    $x = ($this->xpath)(ForeignTransferPain001::make($this->run));
+    $tx = '//p:CdtTrfTxInf[p:PmtId/p:EndToEndId="RE-AU-1"]';
+
+    expect($x->evaluate("string($tx/p:Cdtr/p:PstlAdr/p:Ctry)"))->toBe('AU')
+        ->and($x->evaluate("string($tx/p:Cdtr/p:PstlAdr/p:TwnNm)"))->toBe('Sydney');
+});
+
+test('uses ISO 4217 minor units for amounts and control sums', function (): void {
+    $jpy = Currency::query()->where('iso', 'JPY')->first() ?? Currency::factory()->create(['iso' => 'JPY']);
+    $this->auOrder->update(['currency_id' => $jpy->getKey()]);
+    $this->run->orders()->updateExistingPivot($this->auOrder->getKey(), ['amount' => 1234.6]);
+
+    $x = ($this->xpath)(ForeignTransferPain001::make($this->run));
+    $jpyBatch = '//p:PmtInf[p:CdtTrfTxInf/p:Amt/p:InstdAmt/@Ccy="JPY"]';
+
+    expect($x->evaluate("string($jpyBatch/p:CdtTrfTxInf/p:Amt/p:InstdAmt)"))->toBe('1235')
+        ->and($x->evaluate("string($jpyBatch/p:CtrlSum)"))->toBe('1235')
+        ->and($x->evaluate('string(//p:GrpHdr/p:CtrlSum)'))->toBe('1355.50');
+});
+
+test('normalizes BICs and SWIFT text rules', function (): void {
+    $this->usOrder->update(['bic' => ' chasus33 ', 'invoice_number' => '/RE//US-1']);
+    $this->run->bankConnection->update(['bic' => 'cobadeffxxx ']);
+
+    $x = ($this->xpath)(ForeignTransferPain001::make($this->run));
+    $tx = '//p:CdtTrfTxInf[p:PmtId/p:EndToEndId="RE/US-1"]';
+
+    expect($x->query($tx)->length)->toBe(1)
+        ->and($x->evaluate("string($tx/p:CdtrAgt/p:FinInstnId/p:BICFI)"))->toBe('CHASUS33')
+        ->and($x->evaluate("string($tx/p:RmtInf/p:Ustrd)"))->toStartWith('RE/US-1')
+        ->and($x->evaluate('string(//p:PmtInf[1]/p:DbtrAgt/p:FinInstnId/p:BICFI)'))->toBe('COBADEFFXXX');
+});
+
+test('throws without debtor iban', function (): void {
+    BankConnection::query()->whereKey($this->run->bank_connection_id)->update(['iban' => null]);
+
+    ForeignTransferPain001::make($this->run->fresh());
+})->throws(RuntimeException::class, 'Payment run');
+
+test('throws without debtor name', function (): void {
+    BankConnection::query()->whereKey($this->run->bank_connection_id)->update(['account_holder' => null, 'name' => '']);
+
+    ForeignTransferPain001::make($this->run->fresh());
+})->throws(RuntimeException::class, 'Payment run');
+
+test('throws without creditor name', function (): void {
+    $this->auOrder->update(['account_holder' => null]);
+    Address::query()->whereKey($this->auOrder->address_invoice_id)->update(['name' => null, 'company' => null]);
+
+    ForeignTransferPain001::make($this->run);
+})->throws(RuntimeException::class, 'Invoice RE-AU-1');
+
+test('throws without creditor account', function (): void {
+    $this->auOrder->update(['account_number' => null, 'iban' => null]);
+
+    ForeignTransferPain001::make($this->run);
+})->throws(RuntimeException::class, 'Invoice RE-AU-1');
