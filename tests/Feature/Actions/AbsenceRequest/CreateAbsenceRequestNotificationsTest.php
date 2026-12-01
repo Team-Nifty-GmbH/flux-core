@@ -463,6 +463,22 @@ test('an inactive supervisor employee is skipped in favour of the department man
     Notification::assertNotSentTo($supervisorUser, AbsenceRequestCreatedNotification::class);
 });
 
+test('the user of the requesting employee is not notified as approver', function (): void {
+    $employeeUser = ($this->createUser)();
+    $employee = ($this->createEmployee)([], $employeeUser);
+    $department = CreateEmployeeDepartment::make([
+        'name' => 'Own Dept',
+        'manager_employee_id' => $employee->getKey(),
+    ])
+        ->validate()
+        ->execute();
+    $employee->update(['employee_department_id' => $department->getKey()]);
+
+    ($this->requestAbsence)($employee->getKey());
+
+    Notification::assertNotSentTo($employeeUser, AbsenceRequestCreatedNotification::class);
+});
+
 test('nothing is sent when neither supervisor nor department manager is suitable', function (): void {
     $managerUser = ($this->createUser)();
     $manager = ($this->createEmployee)([], $managerUser);

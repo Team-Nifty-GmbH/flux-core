@@ -60,7 +60,10 @@ class CreateAbsenceRequest extends FluxAction
         ])
             ->first(fn (?Employee $approver): bool => $approver?->is_active
                 && $approver->user?->is_active
-                && $approver->user->getKey() !== $authId
+                && ! in_array(
+                    $approver->user->getKey(),
+                    [$authId, $absenceRequest->employee->user_id]
+                )
             )
             ?->user
             ->notify(AbsenceRequestCreatedNotification::make($absenceRequest));
