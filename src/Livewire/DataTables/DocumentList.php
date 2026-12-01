@@ -68,7 +68,9 @@ class DocumentList extends BaseDataTable
                 ->text(__('Download all'))
                 ->icon('arrow-down-tray')
                 ->color('secondary')
-                ->when(fn () => resolve_static(DownloadDocuments::class, 'canPerformAction', [false]))
+                ->when(
+                    fn () => resolve_static(DownloadDocuments::class, 'canPerformAction', [false])
+                )
                 ->wireClick('downloadDocuments()'),
         ];
     }
@@ -107,7 +109,10 @@ class DocumentList extends BaseDataTable
                 ->attributes([
                     'x-cloak' => true,
                     'x-show' => '! record.is_locked',
-                    'wire:flux-confirm.type.error' => __('wire:confirm.delete', ['model' => __('Document')]),
+                    'wire:flux-confirm.type.error' => __(
+                        'wire:confirm.delete',
+                        ['model' => __('Document')]
+                    ),
                     'wire:click' => 'deleteDocument(record.id)',
                 ]),
         ];
@@ -288,7 +293,9 @@ class DocumentList extends BaseDataTable
         return $this->documentTypeQuery()
             ->orderBy('name')
             ->get(['id', 'name', 'model_types'])
-            ->filter(fn (DocumentType $documentType) => $documentType->isAllowedFor($this->modelType))
+            ->filter(
+                fn (DocumentType $documentType) => $documentType->isAllowedFor($this->modelType)
+            )
             ->map(fn (DocumentType $documentType) => [
                 'label' => $documentType->name,
                 'value' => $documentType->getKey(),

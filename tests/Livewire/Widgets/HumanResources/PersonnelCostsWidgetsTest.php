@@ -28,7 +28,11 @@ beforeEach(function (): void {
         'is_active' => true,
     ]);
 
-    $createEmployee = function (string $lastname, ?int $departmentId, array $attributes = []) use ($workTimeModel): Employee {
+    $createEmployee = function (
+        string $lastname,
+        ?int $departmentId,
+        array $attributes = []
+    ) use ($workTimeModel): Employee {
         $employee = app(Employee::class)->create(array_merge([
             'tenant_id' => $this->dbTenant->getKey(),
             'firstname' => 'Test',
@@ -68,6 +72,13 @@ test('chart groups the costs by department', function (): void {
         ->assertSet('series.0.data', [3600, 1200]);
 });
 
+test('chart formats the cost axis as money and keeps the department names', function (): void {
+    $js = Livewire::test(PersonnelCostsByDepartmentChart::class)->effects['js'];
+
+    expect($js['xAxisFormatter'])->toContain('format.money(val)')
+        ->and($js['yAxisFormatter'])->not->toContain('format.money');
+});
+
 test('list shows the costs per employee', function (): void {
     Livewire::test(PersonnelCostsPerEmployeeWidget::class)
         ->assertOk()
@@ -83,6 +94,12 @@ test('widgets require their widget permission', function (string $widget, string
 })
     ->with([
         [PersonnelCostsBox::class, 'widgets.human-resources.personnel-costs-box'],
-        [PersonnelCostsByDepartmentChart::class, 'widgets.human-resources.personnel-costs-by-department-chart'],
-        [PersonnelCostsPerEmployeeWidget::class, 'widgets.human-resources.personnel-costs-per-employee-widget'],
+        [
+            PersonnelCostsByDepartmentChart::class,
+            'widgets.human-resources.personnel-costs-by-department-chart',
+        ],
+        [
+            PersonnelCostsPerEmployeeWidget::class,
+            'widgets.human-resources.personnel-costs-per-employee-widget',
+        ],
     ]);

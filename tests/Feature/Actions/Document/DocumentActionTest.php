@@ -20,7 +20,12 @@ use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Exceptions\UnauthorizedException;
 
 beforeEach(function (): void {
-    config(['filesystems.disks.private' => ['driver' => 'local', 'root' => storage_path('app/private')]]);
+    config([
+        'filesystems.disks.private' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private'),
+        ],
+    ]);
     Storage::fake('private');
     Queue::fake();
 
@@ -91,7 +96,13 @@ test('document type without retention years has no lock', function (): void {
     expect($media->review_state)->toBe(DocumentReviewStateEnum::Approved)
         ->and($media->retain_until)->toBeNull()
         ->and(DeleteDocument::make(['id' => $media->getKey()])->validate()->execute())->toBeTrue()
-        ->and(Media::query()->withoutGlobalScopes()->whereKey($media->getKey())->exists())->toBeFalse();
+        ->and(
+            Media::query()
+                ->withoutGlobalScopes()
+                ->whereKey($media->getKey())
+                ->exists()
+        )
+        ->toBeFalse();
 });
 
 test('owner upload is pending without retention', function (): void {
@@ -151,7 +162,8 @@ test('approving a pending document sets the retention lock', function (): void {
         ->execute();
 
     expect($reviewed->review_state)->toBe(DocumentReviewStateEnum::Approved)
-        ->and($reviewed->reviewed_by)->toBe($this->user->getMorphClass() . ':' . $this->user->getKey())
+        ->and($reviewed->reviewed_by)
+        ->toBe($this->user->getMorphClass() . ':' . $this->user->getKey())
         ->and($reviewed->retain_until->toDateString())->toBe('2031-12-31');
 });
 
@@ -200,7 +212,13 @@ test('a locked document cannot be deleted before its retention ends', function (
     $this->travelTo('2032-01-01');
 
     expect(DeleteDocument::make(['id' => $media->getKey()])->validate()->execute())->toBeTrue()
-        ->and(Media::query()->withoutGlobalScopes()->whereKey($media->getKey())->exists())->toBeFalse();
+        ->and(
+            Media::query()
+                ->withoutGlobalScopes()
+                ->whereKey($media->getKey())
+                ->exists()
+        )
+        ->toBeFalse();
 });
 
 test('retention can only be extended', function (): void {
@@ -269,7 +287,8 @@ test('documents are exported as zip by record, year and type', function (): void
 
     $zip = new ZipArchive();
     $zip->open($path);
-    $entries = collect(range(0, $zip->numFiles - 1))->map(fn (int $index) => $zip->getNameIndex($index));
+    $entries = collect(range(0, $zip->numFiles - 1))
+        ->map(fn (int $index) => $zip->getNameIndex($index));
     $zip->close();
     unlink($path);
 
@@ -300,8 +319,20 @@ test('force deleting a record with a locked document is refused', function (): v
 
     expect(fn () => $this->employee->forceDelete())->toThrow(ValidationException::class);
 
-    expect(Employee::query()->withTrashed()->whereKey($this->employee->getKey())->exists())->toBeTrue()
-        ->and(Media::query()->withoutGlobalScopes()->whereKey($media->getKey())->exists())->toBeTrue();
+    expect(
+        Employee::query()
+            ->withTrashed()
+            ->whereKey($this->employee->getKey())
+            ->exists()
+    )
+        ->toBeTrue()
+        ->and(
+            Media::query()
+                ->withoutGlobalScopes()
+                ->whereKey($media->getKey())
+                ->exists()
+        )
+        ->toBeTrue();
 });
 
 test('force deleting a record removes its unlocked documents', function (): void {
@@ -310,5 +341,11 @@ test('force deleting a record removes its unlocked documents', function (): void
 
     $this->employee->forceDelete();
 
-    expect(Media::query()->withoutGlobalScopes()->whereKey($media->getKey())->exists())->toBeFalse();
+    expect(
+        Media::query()
+            ->withoutGlobalScopes()
+            ->whereKey($media->getKey())
+            ->exists()
+    )
+        ->toBeFalse();
 });

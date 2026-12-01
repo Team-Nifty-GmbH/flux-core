@@ -25,11 +25,7 @@ test('a chunk whose response got lost is resumed at the server offset', function
     JS);
 
     waitForCondition($page, <<<'JS'
-        () => {
-            const root = document.querySelector('.filepond--root');
-
-            return !! window.Alpine && !! root && !! Alpine.$data(root)?.pond;
-        }
+        () => document.querySelector('file-pond')?.noAttribution === true
     JS, 15000);
 
     $page->script(str_replace('PLAN', json_encode($plan), <<<'JS'
@@ -60,33 +56,32 @@ test('a chunk whose response got lost is resumed at the server offset', function
                 return response;
             };
 
-            const pond = Alpine.$data(document.querySelector('.filepond--root')).pond;
-
-            await pond.addFile(new File([new Uint8Array(2.5 * 1024 * 1024)], 'foto.txt', { type: 'text/plain' }));
+            document.querySelector('file-pond').insertEntries([
+                { src: new File([new Uint8Array(2.5 * 1024 * 1024)], 'foto.txt', { type: 'text/plain' }) },
+            ]);
         }
     JS));
 
     waitForCondition($page, <<<'JS'
-        () => {
-            const data = Alpine.$data(document.querySelector('.filepond--root'));
-
-            return [5, 6].includes(data.pond.getFiles()[0]?.status);
-        }
+        () => ['STORE_COMPLETE', 'STORE_ERROR'].includes(
+            document.querySelector('file-pond').currentEntries[0]?.extensionState.UploadStore?.status?.code
+        )
     JS, 20000);
 
     $state = $page->script(<<<'JS'
         () => {
-            const data = Alpine.$data(document.querySelector('.filepond--root'));
+            const pond = document.querySelector('file-pond');
+            const data = Alpine.$data(pond);
 
             return {
-                status: data.pond.getFiles()[0].status,
+                status: pond.currentEntries[0].extensionState.UploadStore.status.code,
                 patches: window.chunkPatches,
                 temp: data.tempFilesId.length,
             };
         }
     JS);
 
-    expect($state['status'])->toBe(5)
+    expect($state['status'])->toBe('STORE_COMPLETE')
         ->and($state['patches'])->toBe($expectedPatches)
         ->and($state['temp'])->toBe(1);
 })->with([
