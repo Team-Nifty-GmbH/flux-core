@@ -395,3 +395,7 @@ test('templates are loaded once per request for print views and labels', functio
 
     expect($this->employee->refresh()->resolvePrintViews())->toHaveKey($later->printViewName());
 });
+
+test('the former order event class still works for one release', function (): void {
+    expect(is_subclass_of('FluxErp\Events\Order\DocumentSignedEvent', DocumentSignedEvent::class))->toBeTrue();
+});
