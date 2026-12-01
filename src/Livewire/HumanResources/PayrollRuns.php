@@ -39,7 +39,9 @@ class PayrollRuns extends PayrollRunList
 
         $this->traitEdit();
         $this->payrollRunForm->tenant_id = resolve_static(Tenant::class, 'default')?->getKey();
-        $this->payrollRunForm->period = now()->startOfMonth()->toDateString();
+        $this->payrollRunForm->period = now()
+            ->startOfMonth()
+            ->toDateString();
     }
 
     #[Renderless]

@@ -46,7 +46,10 @@ class PayrollRun extends Component
             'flux::livewire.human-resources.payroll-run',
             [
                 'payrollTargets' => array_map(
-                    fn (string $class, string $name): array => ['value' => $name, 'label' => $class::label()],
+                    fn (string $class, string $name): array => [
+                        'value' => $name,
+                        'label' => $class::label(),
+                    ],
                     app(PayrollTargetManager::class)->all(),
                     array_keys(app(PayrollTargetManager::class)->all())
                 ),

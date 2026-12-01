@@ -49,7 +49,9 @@ class CreatePayrollRun extends FluxAction
     {
         parent::validateData();
 
-        $this->data['period'] = Carbon::parse($this->getData('period'))->startOfMonth()->toDateString();
+        $this->data['period'] = Carbon::parse($this->getData('period'))
+            ->startOfMonth()
+            ->toDateString();
 
         if (resolve_static(PayrollRun::class, 'query')
             ->where('tenant_id', $this->getData('tenant_id'))

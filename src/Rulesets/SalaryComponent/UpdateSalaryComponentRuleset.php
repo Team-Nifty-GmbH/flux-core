@@ -23,7 +23,10 @@ class UpdateSalaryComponentRuleset extends FluxRuleset
             'wage_type_id' => [
                 'nullable',
                 'integer',
-                app(ModelExists::class, ['model' => WageType::class, 'subject' => SalaryComponent::class])
+                app(ModelExists::class, [
+                    'model' => WageType::class,
+                    'subject' => SalaryComponent::class,
+                ])
                     ->where('is_active', true),
             ],
             'name' => 'sometimes|required|string|max:255',

@@ -20,7 +20,8 @@ class PayrollRunMediaScope implements Scope
         $builder->where(fn (Builder $query) => $query
             ->whereNot($model->qualifyColumn('model_type'), morph_alias(PayrollRun::class))
             ->when(
-                Auth::user() instanceof User && user_can_access_route('human-resources.payroll-runs.show'),
+                Auth::user() instanceof User
+                    && user_can_access_route('human-resources.payroll-runs.show'),
                 fn (Builder $query) => $query->orWhereIn(
                     $model->qualifyColumn('model_id'),
                     resolve_static(PayrollRun::class, 'query')->select('id')

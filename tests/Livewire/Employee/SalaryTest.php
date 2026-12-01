@@ -61,7 +61,11 @@ test('creates salary component and recalculates costs', function (): void {
 });
 
 test('creates a one off salary component with a wage type', function (): void {
-    $wageType = app(WageType::class)->create(['name' => 'Bonus', 'code' => '1200', 'is_active' => true]);
+    $wageType = app(WageType::class)->create([
+        'name' => 'Bonus',
+        'code' => '1200',
+        'is_active' => true,
+    ]);
 
     Livewire::test(Salary::class, ['employeeId' => $this->employee->getKey()])
         ->assertViewHas('wageTypes', [['id' => $wageType->getKey(), 'label' => '1200 Bonus']])

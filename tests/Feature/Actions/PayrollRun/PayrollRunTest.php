@@ -48,7 +48,9 @@ class FakePayrollTarget implements PayrollTarget
         return [
             'master-data.txt' => $run->lines->pluck('employee.lastname')->unique()->implode(';'),
             'payroll-data.txt' => $run->lines
-                ->map(fn (PayrollRunLine $line): string => $line->wage_type_code . '=' . $line->amount)
+                ->map(
+                    fn (PayrollRunLine $line): string => $line->wage_type_code . '=' . $line->amount
+                )
                 ->implode(';'),
         ];
     }
@@ -98,7 +100,11 @@ class RefusingPayrollTarget implements PayrollTarget
 
 beforeEach(function (): void {
     app(WageType::class)->create(['name' => 'Salary', 'code' => '2000', 'is_base_salary' => true]);
-    app(WageType::class)->create(['name' => 'Hourly wage', 'code' => '2100', 'is_hourly_wage' => true]);
+    app(WageType::class)->create([
+        'name' => 'Hourly wage',
+        'code' => '2100',
+        'is_hourly_wage' => true,
+    ]);
 });
 
 function payrollEmployee(array $attributes = []): Employee
@@ -191,13 +197,35 @@ test('quarterly and annual components are paid in the months of their cycle', fu
         'valid_from' => '2026-01-10',
     ]);
 
-    expect(createPayrollRun('2026-04-01')->lines()->pluck('label')->all())->toBe(['Quarterly bonus'])
-        ->and(createPayrollRun('2026-05-01')->lines()->pluck('label')->all())->toBe([])
-        ->and(createPayrollRun('2026-12-01')->lines()->pluck('label')->all())->toBe(['Christmas bonus']);
+    expect(
+        createPayrollRun('2026-04-01')
+            ->lines()
+            ->pluck('label')
+            ->all()
+    )
+        ->toBe(['Quarterly bonus'])
+        ->and(
+            createPayrollRun('2026-05-01')
+                ->lines()
+                ->pluck('label')
+                ->all()
+        )
+        ->toBe([])
+        ->and(
+            createPayrollRun('2026-12-01')
+                ->lines()
+                ->pluck('label')
+                ->all()
+        )
+        ->toBe(['Christmas bonus']);
 });
 
 test('annual pay is split, hourly pay uses the worked hours of the month', function (): void {
-    payrollEmployee(['lastname' => 'Annual', 'salary_type' => SalaryTypeEnum::Annual, 'base_salary' => 48000]);
+    payrollEmployee([
+        'lastname' => 'Annual',
+        'salary_type' => SalaryTypeEnum::Annual,
+        'base_salary' => 48000,
+    ]);
     $hourly = payrollEmployee([
         'lastname' => 'Hourly',
         'salary_type' => SalaryTypeEnum::Hourly,
@@ -233,7 +261,14 @@ test('employees outside the period or another tenant are not part of the run', f
 
     $run = createPayrollRun();
 
-    expect($run->lines()->with('employee')->get()->pluck('employee.lastname')->all())->toBe(['Stays']);
+    expect(
+        $run->lines()
+            ->with('employee')
+            ->get()
+            ->pluck('employee.lastname')
+            ->all()
+    )
+        ->toBe(['Stays']);
 });
 
 test('the period is normalised to the first of the month and unique per tenant', function (): void {
@@ -307,12 +342,24 @@ test('export refuses an open run and an unknown target', function (): void {
     payrollEmployee();
     $run = createPayrollRun();
 
-    expect(fn () => ExportPayrollRun::make(['id' => $run->getKey(), 'payroll_target' => 'fake'])->validate()->execute())
+    expect(fn () => ExportPayrollRun::make([
+        'id' => $run->getKey(),
+        'payroll_target' => 'fake',
+    ])
+        ->validate()
+        ->execute()
+    )
         ->toThrow(ValidationException::class);
 
     ClosePayrollRun::make(['id' => $run->getKey()])->validate()->execute();
 
-    expect(fn () => ExportPayrollRun::make(['id' => $run->getKey(), 'payroll_target' => 'missing'])->validate()->execute())
+    expect(fn () => ExportPayrollRun::make([
+        'id' => $run->getKey(),
+        'payroll_target' => 'missing',
+    ])
+        ->validate()
+        ->execute()
+    )
         ->toThrow(ValidationException::class);
 
     expect($run->refresh()->getMedia('exports'))->toBeEmpty()
@@ -365,8 +412,13 @@ function absenceType(string $percentageDeduction = '1.00'): AbsenceType
     ]);
 }
 
-function absenceRequest(Employee $employee, AbsenceType $absenceType, string $from, string $to, AbsenceRequestStateEnum $state): AbsenceRequest
-{
+function absenceRequest(
+    Employee $employee,
+    AbsenceType $absenceType,
+    string $from,
+    string $to,
+    AbsenceRequestStateEnum $state
+): AbsenceRequest {
     return app(AbsenceRequest::class)->create([
         'employee_id' => $employee->getKey(),
         'absence_type_id' => $absenceType->getKey(),
@@ -429,7 +481,10 @@ test('export files can only be fetched by users who may see payroll runs', funct
         ->execute()
         ->first();
 
-    $permission = Permission::findOrCreate(route_to_permission('human-resources.payroll-runs.show', false), 'web');
+    $permission = Permission::findOrCreate(
+        route_to_permission('human-resources.payroll-runs.show', false),
+        'web'
+    );
 
     $this->actingAs($this->user, 'web')
         ->get('/media/' . $media->getKey())
@@ -489,7 +544,11 @@ test('an invalid period is a validation error', function (mixed $period): void {
     ->throws(ValidationException::class);
 
 test('amounts are rounded half up to cents', function (): void {
-    payrollEmployee(['lastname' => 'Annual', 'salary_type' => SalaryTypeEnum::Annual, 'base_salary' => 50000]);
+    payrollEmployee([
+        'lastname' => 'Annual',
+        'salary_type' => SalaryTypeEnum::Annual,
+        'base_salary' => 50000,
+    ]);
     $hourly = payrollEmployee([
         'lastname' => 'Hourly',
         'salary_type' => SalaryTypeEnum::Hourly,
@@ -544,8 +603,20 @@ test('a one off component is only paid in its month', function (): void {
         'valid_from' => '2026-03-15',
     ]);
 
-    expect(createPayrollRun('2026-03-01')->lines()->pluck('label')->all())->toBe(['One off in March'])
-        ->and(createPayrollRun('2026-04-01')->lines()->pluck('label')->all())->toBe([]);
+    expect(
+        createPayrollRun('2026-03-01')
+            ->lines()
+            ->pluck('label')
+            ->all()
+    )
+        ->toBe(['One off in March'])
+        ->and(
+            createPayrollRun('2026-04-01')
+                ->lines()
+                ->pluck('label')
+                ->all()
+        )
+        ->toBe([]);
 });
 
 test('closing a run freezes the approved absences of its month', function (): void {
@@ -553,32 +624,97 @@ test('closing a run freezes the approved absences of its month', function (): vo
     $vacation = absenceType();
     $unpaid = absenceType('0.00');
 
-    $spanning = absenceRequest($employee, $vacation, '2026-02-23', '2026-03-06', AbsenceRequestStateEnum::Approved);
-    $withoutDeduction = absenceRequest($employee, $unpaid, '2026-03-16', '2026-03-17', AbsenceRequestStateEnum::Approved);
-    absenceRequest($employee, $vacation, '2026-03-09', '2026-03-09', AbsenceRequestStateEnum::Pending);
-    absenceRequest($employee, $vacation, '2026-03-10', '2026-03-10', AbsenceRequestStateEnum::Rejected);
-    absenceRequest($employee, $vacation, '2026-03-07', '2026-03-08', AbsenceRequestStateEnum::Approved);
-    absenceRequest($employee, $vacation, '2026-04-01', '2026-04-02', AbsenceRequestStateEnum::Approved);
+    $spanning = absenceRequest(
+        $employee,
+        $vacation,
+        '2026-02-23',
+        '2026-03-06',
+        AbsenceRequestStateEnum::Approved
+    );
+    $withoutDeduction = absenceRequest(
+        $employee,
+        $unpaid,
+        '2026-03-16',
+        '2026-03-17',
+        AbsenceRequestStateEnum::Approved
+    );
+    absenceRequest(
+        $employee,
+        $vacation,
+        '2026-03-09',
+        '2026-03-09',
+        AbsenceRequestStateEnum::Pending
+    );
+    absenceRequest(
+        $employee,
+        $vacation,
+        '2026-03-10',
+        '2026-03-10',
+        AbsenceRequestStateEnum::Rejected
+    );
+    absenceRequest(
+        $employee,
+        $vacation,
+        '2026-03-07',
+        '2026-03-08',
+        AbsenceRequestStateEnum::Approved
+    );
+    absenceRequest(
+        $employee,
+        $vacation,
+        '2026-04-01',
+        '2026-04-02',
+        AbsenceRequestStateEnum::Approved
+    );
 
     $run = closePayrollRun(createPayrollRun());
 
-    expect($run->absences()->orderBy('date_from')->get()->map(fn (PayrollRunAbsence $absence): array => [
-        $absence->employee_id,
-        $absence->absence_request_id,
-        $absence->absence_type_id,
-        $absence->date_from->toDateString(),
-        $absence->date_to->toDateString(),
-        $absence->days,
-        $absence->hours,
-    ])->all())->toBe([
-        [$employee->getKey(), $spanning->getKey(), $vacation->getKey(), '2026-03-01', '2026-03-06', '5.00', '40.00'],
-        [$employee->getKey(), $withoutDeduction->getKey(), $unpaid->getKey(), '2026-03-16', '2026-03-17', '2.00', '16.00'],
-    ]);
+    expect(
+        $run->absences()
+            ->orderBy('date_from')
+            ->get()
+            ->map(fn (PayrollRunAbsence $absence): array => [
+                $absence->employee_id,
+                $absence->absence_request_id,
+                $absence->absence_type_id,
+                $absence->date_from->toDateString(),
+                $absence->date_to->toDateString(),
+                $absence->days,
+                $absence->hours,
+            ])
+            ->all()
+    )
+        ->toBe([
+            [
+                $employee->getKey(),
+                $spanning->getKey(),
+                $vacation->getKey(),
+                '2026-03-01',
+                '2026-03-06',
+                '5.00',
+                '40.00',
+            ],
+            [
+                $employee->getKey(),
+                $withoutDeduction->getKey(),
+                $unpaid->getKey(),
+                '2026-03-16',
+                '2026-03-17',
+                '2.00',
+                '16.00',
+            ],
+        ]);
 });
 
 test('an absence approved after closing is not part of the frozen run', function (): void {
     $employee = absenceEmployee();
-    $absenceRequest = absenceRequest($employee, absenceType(), '2026-03-02', '2026-03-03', AbsenceRequestStateEnum::Pending);
+    $absenceRequest = absenceRequest(
+        $employee,
+        absenceType(),
+        '2026-03-02',
+        '2026-03-03',
+        AbsenceRequestStateEnum::Pending
+    );
 
     $run = closePayrollRun(createPayrollRun());
 
@@ -590,7 +726,13 @@ test('an absence approved after closing is not part of the frozen run', function
 
 test('closing is refused while an absent employee has no work time model', function (): void {
     $employee = payrollEmployee(['firstname' => 'Max', 'lastname' => 'Modellos']);
-    absenceRequest($employee, absenceType(), '2026-03-02', '2026-03-03', AbsenceRequestStateEnum::Approved);
+    absenceRequest(
+        $employee,
+        absenceType(),
+        '2026-03-02',
+        '2026-03-03',
+        AbsenceRequestStateEnum::Approved
+    );
     $run = createPayrollRun();
 
     expect(fn () => closePayrollRun($run))
@@ -634,7 +776,10 @@ test('export files of another tenant stay hidden from users who may see payroll 
         ->pluck('id');
 
     $this->user->givePermissionTo(
-        Permission::findOrCreate(route_to_permission('human-resources.payroll-runs.show', false), 'web')
+        Permission::findOrCreate(
+            route_to_permission('human-resources.payroll-runs.show', false),
+            'web'
+        )
     );
     $this->user->tenants()->sync([$this->dbTenant->getKey()]);
     Context::forget('user_tenant_ids');
@@ -657,10 +802,22 @@ test('export stores the files of the target byte for byte', function (): void {
 });
 
 test('base salary lines carry the wage type marked for their salary type', function (): void {
-    $baseSalary = app(WageType::class)->create(['name' => 'Salary', 'code' => '2000', 'is_base_salary' => true]);
-    $hourlyWage = app(WageType::class)->create(['name' => 'Hourly wage', 'code' => '2100', 'is_hourly_wage' => true]);
+    $baseSalary = app(WageType::class)->create([
+        'name' => 'Salary',
+        'code' => '2000',
+        'is_base_salary' => true,
+    ]);
+    $hourlyWage = app(WageType::class)->create([
+        'name' => 'Hourly wage',
+        'code' => '2100',
+        'is_hourly_wage' => true,
+    ]);
     payrollEmployee(['lastname' => 'Monthly']);
-    payrollEmployee(['lastname' => 'Annual', 'salary_type' => SalaryTypeEnum::Annual, 'base_salary' => 48000]);
+    payrollEmployee([
+        'lastname' => 'Annual',
+        'salary_type' => SalaryTypeEnum::Annual,
+        'base_salary' => 48000,
+    ]);
     payrollEmployee([
         'lastname' => 'Hourly',
         'salary_type' => SalaryTypeEnum::Hourly,
@@ -670,7 +827,12 @@ test('base salary lines carry the wage type marked for their salary type', funct
 
     $lines = createPayrollRun()->lines()->with('employee')->get()->keyBy('employee.lastname');
 
-    expect($lines->map(fn (PayrollRunLine $line): array => [$line->wage_type_id, $line->wage_type_code])->all())
+    expect(
+        $lines->map(
+            fn (PayrollRunLine $line): array => [$line->wage_type_id, $line->wage_type_code]
+        )
+            ->all()
+    )
         ->toBe([
             'Monthly' => [$baseSalary->getKey(), '2000'],
             'Annual' => [$baseSalary->getKey(), '2000'],
@@ -688,7 +850,10 @@ test('closing a run recalculates its lines first', function (): void {
 });
 
 test('joining, leaving and components starting within the month are not prorated', function (): void {
-    $employee = payrollEmployee(['employment_date' => '2026-03-16', 'termination_date' => '2026-03-20']);
+    $employee = payrollEmployee([
+        'employment_date' => '2026-03-16',
+        'termination_date' => '2026-03-20',
+    ]);
     app(SalaryComponent::class)->create([
         'employee_id' => $employee->getKey(),
         'name' => 'Bonus from the middle of the month',
@@ -697,11 +862,21 @@ test('joining, leaving and components starting within the month are not prorated
         'valid_from' => '2026-03-16',
     ]);
 
-    expect(createPayrollRun()->lines()->orderBy('id')->pluck('amount')->all())->toBe(['3000.00', '100.00']);
+    expect(
+        createPayrollRun()
+            ->lines()
+            ->orderBy('id')
+            ->pluck('amount')
+            ->all()
+    )
+        ->toBe(['3000.00', '100.00']);
 });
 
 test('a run created for the same period in parallel is a validation error', function (): void {
-    $action = CreatePayrollRun::make(['tenant_id' => $this->dbTenant->getKey(), 'period' => '2026-03-01'])->validate();
+    $action = CreatePayrollRun::make([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'period' => '2026-03-01',
+    ])->validate();
     createPayrollRun();
 
     expect(fn () => $action->execute())->toThrow(ValidationException::class);
@@ -726,7 +901,10 @@ test('a failing target is reported and turned into a validation error', function
         ->execute()
     )->toThrow(ValidationException::class)
         ->and($reported)->toBe(['Target broke'])
-        ->and(fn () => ExportPayrollRun::make(['id' => $run->getKey(), 'payroll_target' => 'refusing'])
+        ->and(fn () => ExportPayrollRun::make([
+            'id' => $run->getKey(),
+            'payroll_target' => 'refusing',
+        ])
             ->validate()
             ->execute()
         )->toThrow(ValidationException::class, 'Personnel number missing');
@@ -736,7 +914,11 @@ test('a failing target is reported and turned into a validation error', function
 });
 
 test('a line keeps its soft deleted wage type', function (): void {
-    $wageType = app(WageType::class)->create(['name' => 'Salary', 'code' => '2000', 'is_base_salary' => true]);
+    $wageType = app(WageType::class)->create([
+        'name' => 'Salary',
+        'code' => '2000',
+        'is_base_salary' => true,
+    ]);
     payrollEmployee();
     $run = createPayrollRun();
 

@@ -946,7 +946,8 @@ Route::prefix('api')
                 // PayrollRuns
                 Route::get('/payroll-runs/{id}', [BaseController::class, 'show'])
                     ->defaults('model', PayrollRun::class);
-                Route::get('/payroll-runs', [BaseController::class, 'index'])->defaults('model', PayrollRun::class);
+                Route::get('/payroll-runs', [BaseController::class, 'index'])
+                    ->defaults('model', PayrollRun::class);
                 Route::post('/payroll-runs', CreatePayrollRun::class);
                 Route::post('/payroll-runs/calculate', CalculatePayrollRun::class);
                 Route::post('/payroll-runs/close', ClosePayrollRun::class);
@@ -1328,8 +1329,10 @@ Route::prefix('api')
                 Route::delete('/vat-rates/{id}', DeleteVatRate::class);
 
                 // WageTypes
-                Route::get('/wage-types/{id}', [BaseController::class, 'show'])->defaults('model', WageType::class);
-                Route::get('/wage-types', [BaseController::class, 'index'])->defaults('model', WageType::class);
+                Route::get('/wage-types/{id}', [BaseController::class, 'show'])
+                    ->defaults('model', WageType::class);
+                Route::get('/wage-types', [BaseController::class, 'index'])
+                    ->defaults('model', WageType::class);
                 Route::post('/wage-types', CreateWageType::class);
                 Route::put('/wage-types', UpdateWageType::class);
                 Route::delete('/wage-types/{id}', DeleteWageType::class);

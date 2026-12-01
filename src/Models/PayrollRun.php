@@ -58,10 +58,24 @@ class PayrollRun extends FluxModel implements HasMedia
         return resolve_static(Employee::class, 'query')
             ->where('tenant_id', $this->tenant_id)
             ->where(fn (Builder $query) => $query->whereNull('employment_date')
-                ->orWhere('employment_date', '<=', $this->period->copy()->endOfMonth()->toDateString())
+                ->orWhere(
+                    'employment_date',
+                    '<=',
+                    $this->period
+                        ->copy()
+                        ->endOfMonth()
+                        ->toDateString()
+                )
             )
             ->where(fn (Builder $query) => $query->whereNull('termination_date')
-                ->orWhere('termination_date', '>=', $this->period->copy()->startOfMonth()->toDateString())
+                ->orWhere(
+                    'termination_date',
+                    '>=',
+                    $this->period
+                        ->copy()
+                        ->startOfMonth()
+                        ->toDateString()
+                )
             );
     }
 }

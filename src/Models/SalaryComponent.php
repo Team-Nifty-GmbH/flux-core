@@ -45,9 +45,14 @@ class SalaryComponent extends FluxModel implements ExcludedFromSearch
         }
 
         return match ($this->payment_interval) {
-            PaymentIntervalEnum::Once => $this->valid_from?->between($start, $end) ? $this->amount : null,
+            PaymentIntervalEnum::Once => $this->valid_from?->between($start, $end)
+                ? $this->amount
+                : null,
             PaymentIntervalEnum::Quarterly, PaymentIntervalEnum::Annual => (int) abs(
-                ($this->valid_from ?? $this->created_at)->copy()->startOfMonth()->diffInMonths($start)
+                ($this->valid_from ?? $this->created_at)
+                    ->copy()
+                    ->startOfMonth()
+                    ->diffInMonths($start)
             ) % (12 / $this->payment_interval->paymentsPerYear()) === 0
                 ? $this->amount
                 : null,

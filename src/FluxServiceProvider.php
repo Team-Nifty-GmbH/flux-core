@@ -117,7 +117,11 @@ class FluxServiceProvider extends ServiceProvider
         $this->bootRoutes();
         $this->bootMeilisearchClient();
 
-        resolve_static(Media::class, 'addGlobalScope', ['scope' => app(PayrollRunMediaScope::class)]);
+        resolve_static(
+            Media::class,
+            'addGlobalScope',
+            ['scope' => app(PayrollRunMediaScope::class)]
+        );
 
         ProductType::register(
             name: 'product',

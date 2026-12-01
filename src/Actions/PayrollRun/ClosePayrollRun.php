@@ -65,8 +65,14 @@ class ClosePayrollRun extends FluxAction
             ->orderBy('id')
             ->get()
             ->each(function (AbsenceRequest $absenceRequest) use ($payrollRun, $start, $end): void {
-                $dateFrom = $absenceRequest->start_date->max($start)->copy()->startOfDay();
-                $dateTo = $absenceRequest->end_date->min($end)->copy()->startOfDay();
+                $dateFrom = $absenceRequest->start_date
+                    ->max($start)
+                    ->copy()
+                    ->startOfDay();
+                $dateTo = $absenceRequest->end_date
+                    ->min($end)
+                    ->copy()
+                    ->startOfDay();
 
                 $days = 0;
                 $hours = 0;
@@ -86,8 +92,14 @@ class ClosePayrollRun extends FluxAction
                             ->errorBag('closePayrollRun');
                     }
 
-                    $days = bcadd($days, $absenceRequest->calculateWorkDaysAffected($date->copy(), false));
-                    $hours = bcadd($hours, $absenceRequest->calculateWorkHoursAffected($date->copy(), false));
+                    $days = bcadd(
+                        $days,
+                        $absenceRequest->calculateWorkDaysAffected($date->copy(), false)
+                    );
+                    $hours = bcadd(
+                        $hours,
+                        $absenceRequest->calculateWorkHoursAffected($date->copy(), false)
+                    );
                 }
 
                 if (bccomp($days, 0) === 0 && bccomp($hours, 0) === 0) {

@@ -24,5 +24,7 @@ test('creates a payroll run for the chosen month and opens it', function (): voi
 
     expect($payrollRun->period->toDateString())->toBe('2026-03-01');
 
-    $component->assertRedirect(route('human-resources.payroll-runs.show', ['id' => $payrollRun->getKey()]));
+    $component->assertRedirect(
+        route('human-resources.payroll-runs.show', ['id' => $payrollRun->getKey()])
+    );
 });

@@ -104,7 +104,8 @@ test('delete removes an open run and returns to the list', function (): void {
 });
 
 test('export stores the files of the chosen target and downloads a single file', function (): void {
-    app(PayrollTargetManager::class)->register('livewire-test', LivewirePayrollRunTestTarget::class);
+    app(PayrollTargetManager::class)
+        ->register('livewire-test', LivewirePayrollRunTestTarget::class);
     ClosePayrollRun::make(['id' => $this->payrollRun->getKey()])->validate()->execute();
 
     $component = Livewire::test(PayrollRunView::class, ['id' => $this->payrollRun->getKey()])
@@ -208,7 +209,8 @@ test('recalculate, close and delete are refused without their permission', funct
     ]);
 
 test('export is refused without its permission', function (): void {
-    app(PayrollTargetManager::class)->register('livewire-test', LivewirePayrollRunTestTarget::class);
+    app(PayrollTargetManager::class)
+        ->register('livewire-test', LivewirePayrollRunTestTarget::class);
     ClosePayrollRun::make(['id' => $this->payrollRun->getKey()])->validate()->execute();
     Permission::findOrCreate('action.' . ExportPayrollRun::name(), 'web');
 
@@ -249,8 +251,12 @@ test('a closed run lists its frozen absences', function (): void {
         ->assertSet('absences.0.absence_type', 'Vacation')
         ->assertSee('Vacation')
         ->assertSee(__(':from until :to, :days days, :hours hours', [
-            'from' => Illuminate\Support\Carbon::parse('2026-03-02')->locale(app()->getLocale())->isoFormat('L'),
-            'to' => Illuminate\Support\Carbon::parse('2026-03-03')->locale(app()->getLocale())->isoFormat('L'),
+            'from' => Illuminate\Support\Carbon::parse('2026-03-02')
+                ->locale(app()->getLocale())
+                ->isoFormat('L'),
+            'to' => Illuminate\Support\Carbon::parse('2026-03-03')
+                ->locale(app()->getLocale())
+                ->isoFormat('L'),
             'days' => '2.00',
             'hours' => '16.00',
         ]));

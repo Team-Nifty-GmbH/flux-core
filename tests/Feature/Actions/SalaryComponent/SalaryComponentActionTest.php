@@ -110,7 +110,11 @@ test('update can not drop the start of an anchored component', function (Payment
 
     expect($salaryComponent->refresh()->valid_from->toDateString())->toBe('2026-03-01');
 })
-    ->with([PaymentIntervalEnum::Once, PaymentIntervalEnum::Quarterly, PaymentIntervalEnum::Annual]);
+    ->with([
+        PaymentIntervalEnum::Once,
+        PaymentIntervalEnum::Quarterly,
+        PaymentIntervalEnum::Annual,
+    ]);
 
 test('update keeps an assigned wage type that was deactivated since', function (): void {
     $wageType = app(WageType::class)->create(['name' => 'Bonus', 'code' => '1200']);
@@ -136,7 +140,11 @@ test('update keeps an assigned wage type that was deactivated since', function (
 
     expect($salaryComponent->wage_type_id)->toBe($wageType->getKey());
 
-    $otherInactive = app(WageType::class)->create(['name' => 'Old', 'code' => '1300', 'is_active' => false]);
+    $otherInactive = app(WageType::class)->create([
+        'name' => 'Old',
+        'code' => '1300',
+        'is_active' => false,
+    ]);
 
     expect(fn () => UpdateSalaryComponent::make([
         'id' => $salaryComponent->getKey(),

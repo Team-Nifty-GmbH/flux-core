@@ -68,7 +68,10 @@ class UpdateSalaryComponent extends FluxAction
         ) {
             throw ValidationException::withMessages([
                 'valid_until' => [
-                    __('validation.after_or_equal', ['attribute' => __('Valid Until'), 'date' => __('Valid From')]),
+                    __('validation.after_or_equal', [
+                        'attribute' => __('Valid Until'),
+                        'date' => __('Valid From'),
+                    ]),
                 ],
             ])
                 ->errorBag('updateSalaryComponent');

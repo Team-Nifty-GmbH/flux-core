@@ -66,7 +66,12 @@ class CalculatePayrollRun extends FluxAction
             ->with('salaryComponents.wageType')
             ->orderBy('id')
             ->get()
-            ->each(function (Employee $employee) use ($payrollRun, $start, $baseSalaryWageType, $hourlyWageType): void {
+            ->each(function (Employee $employee) use (
+                $payrollRun,
+                $start,
+                $baseSalaryWageType,
+                $hourlyWageType
+            ): void {
                 $quantity = null;
                 $baseSalary = match ($employee->salary_type) {
                     SalaryTypeEnum::Hourly => is_null($employee->hourly_rate)
@@ -99,7 +104,11 @@ class CalculatePayrollRun extends FluxAction
 
                 $employee->salaryComponents
                     ->sortBy('id')
-                    ->each(function (SalaryComponent $salaryComponent) use ($payrollRun, $employee, $start): void {
+                    ->each(function (SalaryComponent $salaryComponent) use (
+                        $payrollRun,
+                        $employee,
+                        $start
+                    ): void {
                         $amount = $salaryComponent->getAmountForMonth($start);
 
                         if (is_null($amount)) {
