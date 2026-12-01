@@ -12,13 +12,7 @@ use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
-    config([
-        'filesystems.disks.private' => [
-            'driver' => 'local',
-            'root' => storage_path('app/private'),
-        ],
-    ]);
-    Storage::fake('private');
+    Storage::fake('local');
     Queue::fake();
 
     $this->employee = app(Employee::class)->create([
@@ -50,7 +44,7 @@ function myProfileDocument(Employee $employee, DocumentType $documentType): Medi
         'model_type' => morph_alias(Employee::class),
         'model_id' => $employee->getKey(),
         'collection_name' => 'documents',
-        'disk' => 'private',
+        'disk' => 'local',
         'document_type_id' => $documentType->getKey(),
         'document_date' => '2025-03-10',
         'review_state' => DocumentReviewStateEnum::Approved,
