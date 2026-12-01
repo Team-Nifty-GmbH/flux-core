@@ -2205,14 +2205,17 @@ test('replicate order types are limited to the tenant of the order', function ()
         ->create(['is_active' => true, 'is_hidden' => true]);
 
     Livewire::test(OrderView::class, ['id' => $this->order->id])
-        ->assertViewHas('orderTypes', function (array $orderTypes) use ($refund, $hidden, $otherTenant): bool {
-            $ids = array_column($orderTypes, 'id');
+        ->assertViewHas(
+            'orderTypes',
+            function (array $orderTypes) use ($refund, $hidden, $otherTenant): bool {
+                $ids = array_column($orderTypes, 'id');
 
-            return in_array($refund->getKey(), $ids)
-                && ! in_array($hidden->getKey(), $ids)
-                && OrderType::query()
-                    ->whereKey($ids)
-                    ->whereRelation('tenants', 'tenant_id', $otherTenant->getKey())
-                    ->doesntExist();
-        });
+                return in_array($refund->getKey(), $ids)
+                    && ! in_array($hidden->getKey(), $ids)
+                    && OrderType::query()
+                        ->whereKey($ids)
+                        ->whereRelation('tenants', 'tenant_id', $otherTenant->getKey())
+                        ->doesntExist();
+            }
+        );
 });
