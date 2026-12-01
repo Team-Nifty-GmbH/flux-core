@@ -237,22 +237,37 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                 $order->calculateBalance();
             }
 
-            if ($order->isDirty('iban')
-                && $order->iban
-                && str_replace(' ', '', strtoupper($order->iban)) !== $order->contactBankConnection?->iban
+            if ($order->isDirty('contact_bank_connection_id')) {
+                $order->unsetRelation('contactBankConnection');
+            }
+
+            if (
+                (
+                    $order->isDirty('iban')
+                    && $order->iban
+                    && str_replace(' ', '', strtoupper($order->iban)) !== $order->contactBankConnection?->iban
+                )
+                || (
+                    $order->isDirty('account_number')
+                    && $order->account_number
+                    && $order->account_number !== $order->contactBankConnection?->account_number
+                )
             ) {
                 $order->contact_bank_connection_id = null;
             }
 
             if (
-                $order->contact_bank_connection_id
-                && $order->isDirty('contact_bank_connection_id')
-                && ! $order->isDirty('iban')
+                $order->isDirty('contact_bank_connection_id')
+                && ! $order->isDirty(['iban', 'account_number'])
+                && $connection = $order->contactBankConnection
             ) {
-                $order->iban = $order->contactBankConnection->iban;
-                $order->account_holder = $order->contactBankConnection->account_holder;
-                $order->bank_name = $order->contactBankConnection->bank_name;
-                $order->bic = $order->contactBankConnection->bic;
+                $order->iban = $connection->iban;
+                $order->account_number = $connection->account_number;
+                $order->bank_code = $connection->bank_code;
+                $order->bank_country_id = $connection->bank_country_id;
+                $order->account_holder = $connection->account_holder;
+                $order->bank_name = $connection->bank_name;
+                $order->bic = $connection->bic;
             }
 
             if ($order->isDirty('iban') && $order->iban) {

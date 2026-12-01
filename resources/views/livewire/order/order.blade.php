@@ -801,7 +801,7 @@
                                         <x-select.styled
                                             wire:model="order.contact_bank_connection_id"
                                             :label="__('Bank connection')"
-                                            select="label:iban|value:id"
+                                            select="label:label|value:id"
                                             :options="$contactBankConnections"
                                         />
                                     @endif

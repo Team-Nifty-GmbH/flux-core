@@ -808,6 +808,28 @@ test('render view data', function (): void {
     expect($viewData['vatRates'])->toBeArray();
 });
 
+test('bank connection options fall back to the account number as label', function (): void {
+    $ibanConnection = ContactBankConnection::factory()->create([
+        'contact_id' => $this->order->contact_id,
+        'iban' => 'AT611904300234573201',
+    ]);
+    $accountConnection = ContactBankConnection::factory()->create([
+        'contact_id' => $this->order->contact_id,
+        'iban' => null,
+        'account_number' => '123456789',
+    ]);
+
+    $options = collect(
+        Livewire::test(OrderView::class, ['id' => $this->order->id])
+            ->instance()
+            ->render()
+            ->getData()['contactBankConnections']
+    )->keyBy('id');
+
+    expect(data_get($options, $ibanConnection->getKey() . '.label'))->toBe('AT611904300234573201')
+        ->and(data_get($options, $accountConnection->getKey() . '.label'))->toBe('123456789');
+});
+
 test('renders subscription order view', function (): void {
     $subscriptionOrderType = OrderType::factory()->create([
         'order_type_enum' => OrderTypeEnum::Subscription,

@@ -108,11 +108,70 @@ test('payeeBankDetails prefers the order fields when the order has an account nu
     $order->update(['account_number' => '987654321', 'bank_code' => '021000021']);
     $order->refresh();
 
-    expect($order->contact_bank_connection_id)->toBe($connection->getKey())
+    // An own account number that differs from the connection unlinks it, like a differing IBAN
+    expect($order->contact_bank_connection_id)->toBeNull()
         ->and($order->payeeBankDetails())->toMatchArray([
             'iban' => null,
             'bic' => null,
             'account_number' => '987654321',
             'bank_code' => '021000021',
         ]);
+});
+
+test('switching the contact bank connection copies all account data of the new connection', function (): void {
+    $us = Country::query()->where('iso_alpha2', 'US')->first()
+        ?? Country::factory()->create([
+            'iso_alpha2' => 'US',
+            'language_id' => $this->defaultLanguage->getKey(),
+            'currency_id' => $this->eur->getKey(),
+        ]);
+    $accountConnection = ContactBankConnection::factory()->create([
+        'contact_id' => $this->contact->getKey(),
+        'iban' => null,
+        'account_number' => '123456789',
+        'bank_code' => '021000021',
+        'bank_country_id' => $us->getKey(),
+        'bic' => 'CHASUS33',
+        'account_holder' => 'Jane Doe',
+        'bank_name' => 'Chase',
+    ]);
+    $ibanConnection = ContactBankConnection::factory()->create([
+        'contact_id' => $this->contact->getKey(),
+        'iban' => 'AT611904300234573201',
+        'account_number' => null,
+        'bank_code' => null,
+        'bank_country_id' => null,
+        'bic' => 'BKAUATWWXXX',
+        'account_holder' => 'Max Muster',
+        'bank_name' => 'Bank Austria',
+    ]);
+
+    $order = ($this->makeOrder)();
+    $order->update(['contact_bank_connection_id' => $accountConnection->getKey()]);
+    expect($order->refresh())
+        ->account_number->toBe('123456789')
+        ->bank_code->toBe('021000021')
+        ->bank_country_id->toBe($us->getKey());
+
+    $order->update(['contact_bank_connection_id' => $ibanConnection->getKey()]);
+
+    expect($order->refresh())
+        ->contact_bank_connection_id->toBe($ibanConnection->getKey())
+        ->iban->toBe('AT611904300234573201')
+        ->account_number->toBeNull()
+        ->bank_code->toBeNull()
+        ->bank_country_id->toBeNull()
+        ->bic->toBe('BKAUATWWXXX')
+        ->account_holder->toBe('Max Muster')
+        ->bank_name->toBe('Bank Austria');
+});
+
+test('a connection id pointing to a deleted connection does not crash saving', function (): void {
+    $connection = ContactBankConnection::factory()->create(['contact_id' => $this->contact->getKey()]);
+    $order = ($this->makeOrder)();
+    $connection->delete();
+
+    $order->update(['contact_bank_connection_id' => $connection->getKey()]);
+
+    expect($order->refresh()->iban)->toBeNull();
 });

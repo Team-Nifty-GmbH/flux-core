@@ -6,6 +6,7 @@ use FluxErp\Actions\Order\UpdateOrder;
 use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Models\Address;
 use FluxErp\Models\Contact;
+use FluxErp\Models\ContactBankConnection;
 use FluxErp\Models\Country;
 use FluxErp\Models\Currency;
 use FluxErp\Models\Order;
@@ -401,6 +402,37 @@ test('update order rejects an invalid us routing number', function (): void {
         'bank_country_id' => $this->us->getKey(),
         'bic' => 'CHASUS33',
     ], 'bank_code');
+});
+
+test('create order with an account number does not take the iban of the first contact connection', function (): void {
+    ContactBankConnection::factory()->create([
+        'contact_id' => $this->contact->getKey(),
+        'iban' => 'AT611904300234573201',
+        'account_number' => null,
+        'bic' => 'BKAUATWWXXX',
+    ]);
+
+    $order = CreateOrder::make([
+        'contact_id' => $this->contact->getKey(),
+        'address_invoice_id' => $this->address->getKey(),
+        'order_type_id' => $this->orderType->getKey(),
+        'payment_type_id' => $this->paymentType->getKey(),
+        'price_list_id' => $this->priceList->getKey(),
+        'currency_id' => $this->currency->getKey(),
+        'tenant_id' => $this->dbTenant->getKey(),
+        'language_id' => $this->defaultLanguage->getKey(),
+        'account_number' => '123456789',
+        'bank_code' => '021000021',
+        'bank_country_id' => $this->us->getKey(),
+        'bic' => 'CHASUS33',
+    ])->validate()->execute()->refresh();
+
+    expect($order)
+        ->iban->toBeNull()
+        ->account_number->toBe('123456789')
+        ->bank_code->toBe('021000021')
+        ->bic->toBe('CHASUS33')
+        ->contact_bank_connection_id->toBeNull();
 });
 
 test('order account number requires bank code, country and bic', function (): void {
