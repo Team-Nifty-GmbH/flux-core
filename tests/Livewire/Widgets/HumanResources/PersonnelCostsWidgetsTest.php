@@ -68,6 +68,13 @@ test('chart groups the costs by department', function (): void {
         ->assertSet('series.0.data', [3600, 1200]);
 });
 
+test('chart formats the cost axis as money and keeps the department names', function (): void {
+    $js = Livewire::test(PersonnelCostsByDepartmentChart::class)->effects['js'];
+
+    expect($js['xAxisFormatter'])->toContain('format.money(val)')
+        ->and($js['yAxisFormatter'])->not->toContain('format.money');
+});
+
 test('list shows the costs per employee', function (): void {
     Livewire::test(PersonnelCostsPerEmployeeWidget::class)
         ->assertOk()

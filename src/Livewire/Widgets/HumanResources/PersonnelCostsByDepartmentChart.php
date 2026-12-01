@@ -12,6 +12,7 @@ use FluxErp\Support\Auth\PermissionSet;
 use FluxErp\Traits\Livewire\Widget\MoneyChartFormattingTrait;
 use FluxErp\Traits\Livewire\Widget\Widgetable;
 use Illuminate\Support\Collection;
+use Livewire\Attributes\Js;
 
 class PersonnelCostsByDepartmentChart extends BarChart
 {
@@ -87,6 +88,20 @@ class PersonnelCostsByDepartmentChart extends BarChart
                 'color' => ChartColorEnum::Blue,
             ],
         ];
+    }
+
+    #[Js]
+    public function xAxisFormatter(): string
+    {
+        return $this->moneyFormatterJs();
+    }
+
+    #[Js]
+    public function yAxisFormatter(): string
+    {
+        return <<<'JS'
+            return val;
+        JS;
     }
 
     protected function liveUpdates(): array
