@@ -149,7 +149,7 @@ class PayrollRun extends Component
     {
         $this->payrollRunForm->fill($payrollRun);
         $this->absences = $payrollRun->absences()
-            ->with(['absenceType:id,name', 'employee:id,user_id,name'])
+            ->with(['absenceType:id,name', 'employee:id,user_id,name', 'employee.user:id,name'])
             ->orderBy('date_from')
             ->get()
             ->map(fn (PayrollRunAbsence $absence): array => [
