@@ -3078,6 +3078,7 @@
     "The order type must be an active refund order type.": "Die Auftragsart muss eine aktive Gutschrift-Auftragsart sein.",
     "The orders within the period use different currencies.": "Die Aufträge im Zeitraum haben unterschiedliche Währungen.",
     "The parent storage area belongs to a different warehouse": "Der übergeordnete Lagerplatz gehört zu einem anderen Lager",
+    "The payroll run could not be exported.": "Der Lohnlauf konnte nicht exportiert werden.",
     "The payroll run is closed.": "Der Lohnlauf ist abgeschlossen.",
     "The product is sellable again afterwards. Continue?": "Das Produkt ist danach wieder verkäuflich. Fortfahren?",
     "The project has supplementary orders of another contact. Remove them before changing the contact.": "Das Projekt hat Nachträge eines anderen Kunden. Entfernen Sie diese, bevor Sie den Kunden ändern.",

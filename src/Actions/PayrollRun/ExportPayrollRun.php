@@ -11,6 +11,7 @@ use FluxErp\Rulesets\PayrollRun\ExportPayrollRunRuleset;
 use FluxErp\Support\Payroll\PayrollTargetManager;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class ExportPayrollRun extends FluxAction
 {
@@ -38,9 +39,20 @@ class ExportPayrollRun extends FluxAction
             ])
             ->firstOrFail();
 
-        $files = app(PayrollTargetManager::class)
-            ->get($this->getData('payroll_target'))
-            ->export($payrollRun);
+        try {
+            $files = app(PayrollTargetManager::class)
+                ->get($this->getData('payroll_target'))
+                ->export($payrollRun);
+        } catch (ValidationException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            report($e);
+
+            throw ValidationException::withMessages([
+                'payroll_target' => [__('The payroll run could not be exported.')],
+            ])
+                ->errorBag('exportPayrollRun');
+        }
 
         $media = collect($files)
             ->map(function (string $contents, string $fileName) use ($payrollRun): Media {

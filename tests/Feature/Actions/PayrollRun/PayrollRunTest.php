@@ -70,6 +70,32 @@ class BytePayrollTarget implements PayrollTarget
     }
 }
 
+class FailingPayrollTarget implements PayrollTarget
+{
+    public static function label(): string
+    {
+        return 'Failing';
+    }
+
+    public function export(PayrollRun $run): array
+    {
+        throw new RuntimeException('Target broke');
+    }
+}
+
+class RefusingPayrollTarget implements PayrollTarget
+{
+    public static function label(): string
+    {
+        return 'Refusing';
+    }
+
+    public function export(PayrollRun $run): array
+    {
+        throw ValidationException::withMessages(['payroll_target' => ['Personnel number missing']]);
+    }
+}
+
 function payrollEmployee(array $attributes = []): Employee
 {
     return app(Employee::class)->create(array_merge([
@@ -674,4 +700,32 @@ test('a run created for the same period in parallel is a validation error', func
     createPayrollRun();
 
     expect(fn () => $action->execute())->toThrow(ValidationException::class);
+});
+
+test('a failing target is reported and turned into a validation error', function (): void {
+    app(PayrollTargetManager::class)->register('failing', FailingPayrollTarget::class);
+    app(PayrollTargetManager::class)->register('refusing', RefusingPayrollTarget::class);
+    payrollEmployee();
+    $run = closePayrollRun(createPayrollRun());
+    $reported = [];
+    app(Illuminate\Contracts\Debug\ExceptionHandler::class)->reportable(
+        function (RuntimeException $e) use (&$reported): bool {
+            $reported[] = $e->getMessage();
+
+            return false;
+        }
+    );
+
+    expect(fn () => ExportPayrollRun::make(['id' => $run->getKey(), 'payroll_target' => 'failing'])
+        ->validate()
+        ->execute()
+    )->toThrow(ValidationException::class)
+        ->and($reported)->toBe(['Target broke'])
+        ->and(fn () => ExportPayrollRun::make(['id' => $run->getKey(), 'payroll_target' => 'refusing'])
+            ->validate()
+            ->execute()
+        )->toThrow(ValidationException::class, 'Personnel number missing');
+
+    expect($run->refresh()->getMedia('exports'))->toBeEmpty()
+        ->and($run->exported_at)->toBeNull();
 });
