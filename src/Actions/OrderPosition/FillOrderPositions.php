@@ -151,7 +151,7 @@ class FillOrderPositions extends FluxAction
         if (is_int($data['id'] ?? false)) {
             $orderPosition = resolve_static(OrderPosition::class, 'query')
                 ->whereKey($data['id'])
-                ->where('order_id', $this->data['order_id'])
+                ->where('order_id', $this->getData('order_id'))
                 ->firstOrFail();
 
             $orderPosition->fill($data);
@@ -159,7 +159,7 @@ class FillOrderPositions extends FluxAction
             $orderPosition = app(OrderPosition::class, ['attributes' => $data]);
         }
 
-        $orderPosition->order_id = $this->data['order_id'];
+        $orderPosition->order_id = $this->getData('order_id');
 
         // If parentId !== null, set parent_id
         if ($parentId) {
