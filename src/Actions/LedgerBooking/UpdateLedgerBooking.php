@@ -40,10 +40,24 @@ class UpdateLedgerBooking extends FluxAction
         // cannot see both sides. Check the resulting pair against the stored one.
         $ledgerBooking = resolve_static(LedgerBooking::class, 'query')
             ->whereKey($this->getData('id'))
-            ->firstOrFail(['id', 'debit_ledger_account_id', 'credit_ledger_account_id', 'source_type']);
+            ->firstOrFail([
+                'id',
+                'debit_ledger_account_id',
+                'credit_ledger_account_id',
+                'source_type',
+            ]);
 
-        if (resolve_static(FixedAssetDepreciation::class, 'isMorphType', [$ledgerBooking->source_type])
-            || resolve_static(FixedAssetDepreciation::class, 'isMorphType', [$this->getData('source_type')])
+        if (
+            resolve_static(
+                FixedAssetDepreciation::class,
+                'isMorphType',
+                [$ledgerBooking->source_type]
+            )
+            || resolve_static(
+                FixedAssetDepreciation::class,
+                'isMorphType',
+                [$this->getData('source_type')]
+            )
         ) {
             throw ValidationException::withMessages([
                 'source_type' => [__('Depreciation bookings are managed by their fixed asset.')],

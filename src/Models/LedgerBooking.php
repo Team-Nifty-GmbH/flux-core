@@ -46,7 +46,10 @@ class LedgerBooking extends FluxModel
         ?string $sourceType,
         int|string|null $sourceId
     ): void {
-        if (! $sourceId || ! resolve_static(FixedAssetDepreciation::class, 'isMorphType', [$sourceType])) {
+        if (
+            ! $sourceId
+            || ! resolve_static(FixedAssetDepreciation::class, 'isMorphType', [$sourceType])
+        ) {
             return;
         }
 

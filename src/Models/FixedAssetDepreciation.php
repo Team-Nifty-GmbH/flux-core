@@ -24,7 +24,8 @@ class FixedAssetDepreciation extends FluxModel
 
     public static function isMorphType(?string $type): bool
     {
-        return filled($type) && is_a(morphed_model($type) ?? $type, FixedAssetDepreciation::class, true);
+        return filled($type)
+            && is_a(morphed_model($type) ?? $type, FixedAssetDepreciation::class, true);
     }
 
     protected static function externallyDepreciated(Builder $query): Builder
@@ -66,13 +67,19 @@ class FixedAssetDepreciation extends FluxModel
     {
         $query->where(function (Builder $query): void {
             $query->whereHas('ledgerBookings')
-                ->orWhereHas('fixedAsset', fn (Builder $query): Builder => static::externallyDepreciated($query));
+                ->orWhereHas(
+                    'fixedAsset',
+                    fn (Builder $query): Builder => static::externallyDepreciated($query)
+                );
         });
     }
 
     protected function scopeUndepreciated(Builder $query): void
     {
         $query->whereDoesntHave('ledgerBookings')
-            ->whereDoesntHave('fixedAsset', fn (Builder $query): Builder => static::externallyDepreciated($query));
+            ->whereDoesntHave(
+                'fixedAsset',
+                fn (Builder $query): Builder => static::externallyDepreciated($query)
+            );
     }
 }
