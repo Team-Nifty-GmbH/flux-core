@@ -2,6 +2,7 @@
 
 use FluxErp\Models\DocumentTemplate;
 use FluxErp\Models\Employee;
+use FluxErp\Models\Permission;
 
 test('the template editor offers the variables of the chosen model type', function (): void {
     $page = visit(route('settings.document-templates'))->assertNoSmoke();
@@ -24,6 +25,9 @@ test('the template editor offers the variables of the chosen model type', functi
 });
 
 test('the documents tab of an employee offers templates and a signature link', function (): void {
+    $this->user->givePermissionTo(
+        Permission::findOrCreate(print_view_to_permission('document-template', 'employee'), 'web')
+    );
     $employee = app(Employee::class)->create([
         'tenant_id' => $this->dbTenant->getKey(),
         'firstname' => 'Erika',

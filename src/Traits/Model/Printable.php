@@ -100,7 +100,8 @@ trait Printable
                         ?->hasPermissionTo($this->getPrintViewPermission($key))
                         ?? true;
                 } catch (PermissionDoesNotExist) {
-                    return ! $user instanceof Token;
+                    return ! $user instanceof Token
+                        && ! array_key_exists($key, $this->getDocumentTemplatePrintViews());
                 }
             },
             ARRAY_FILTER_USE_KEY

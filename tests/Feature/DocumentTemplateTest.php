@@ -36,8 +36,15 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use Spatie\Permission\Exceptions\UnauthorizedException;
+use Spatie\Permission\PermissionRegistrar;
 
 beforeEach(function (): void {
+    foreach (['employee', 'order'] as $morphAlias) {
+        $this->user->givePermissionTo(
+            Permission::findOrCreate(print_view_to_permission('document-template', $morphAlias), 'web')
+        );
+    }
+
     $this->employee = app(Employee::class)->create([
         'tenant_id' => $this->dbTenant->getKey(),
         'firstname' => 'Erika',
@@ -292,6 +299,7 @@ test('order types can pick order templates as print layout', function (): void {
 test('templates share one print permission per model type', function (): void {
     $template = documentTemplate(['model_type' => morph_alias(Order::class)]);
     $role = Role::findOrCreate('Accounting', 'web');
+    Permission::query()->where('name', 'like', 'print.%.document-template')->delete();
 
     Artisan::call(InitPermissions::class);
 
@@ -304,7 +312,7 @@ test('templates share one print permission per model type', function (): void {
 
 test('templates need the template print permission of their model type', function (): void {
     $template = documentTemplate();
-    Permission::findOrCreate('print.employee.document-template', 'web');
+    $this->user->revokePermissionTo('print.employee.document-template');
 
     expect($this->employee->resolvePrintViews())->not->toHaveKey($template->printViewName())
         ->and(fn () => printTemplate($this->employee, $template))->toThrow(UnauthorizedException::class);
@@ -474,7 +482,7 @@ class RefusingCreateEventSubscription extends CreateEventSubscription
 test('a signed link works for a logged in user without the template print permission', function (): void {
     config(['queue.default' => 'sync']);
     Storage::fake('local');
-    Permission::findOrCreate('print.employee.document-template', 'web');
+    $this->user->revokePermissionTo('print.employee.document-template');
     $template = documentTemplate(['is_signable' => true, 'html_body' => '<p>Arbeitsvertrag</p>']);
 
     Livewire::test(SignaturePublicLink::class, [
@@ -505,4 +513,12 @@ test('a new lifecycle of a worker sees templates created elsewhere', function ()
     app()->forgetScopedInstances();
 
     expect($this->employee->resolvePrintViews())->toHaveKey('document-template-' . $id);
+});
+
+test('template views stay hidden until their print permission exists', function (): void {
+    $template = documentTemplate();
+    Permission::query()->where('name', 'print.employee.document-template')->delete();
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+    expect($this->employee->refresh()->resolvePrintViews())->not->toHaveKey($template->printViewName());
 });

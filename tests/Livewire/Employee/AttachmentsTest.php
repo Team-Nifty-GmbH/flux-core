@@ -8,6 +8,9 @@ use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
+    $this->user->givePermissionTo(
+        Permission::findOrCreate(print_view_to_permission('document-template', 'employee'), 'web')
+    );
     $this->employee = app(Employee::class)->create([
         'tenant_id' => $this->dbTenant->getKey(),
         'firstname' => 'Erika',
