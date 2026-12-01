@@ -284,11 +284,11 @@
                                     x-show="!$wire.isReadonly && !readOnly"
                                 >
                                     <div class="mb-4 w-full">
-                                        <input
+                                        <file-pond
                                             x-init="loadFilePond(countChildren)"
-                                            id="filepond-drop"
-                                            type="file"
-                                        />
+                                        >
+                                            <input type="file" />
+                                        </file-pond>
                                     </div>
                                     <x-button
                                         class="w-full md:w-auto md:self-end"

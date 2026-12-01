@@ -239,11 +239,11 @@
                         @canAction(\FluxErp\Actions\Media\UploadMedia::class)
                             <div class="flex flex-col items-end">
                                 <div class="mb-4 w-full">
-                                    <input
-                                        x-init="loadFilePond(countChildren)"
-                                        id="filepond-drop"
-                                        type="file"
-                                    />
+                                    <file-pond x-init="loadFilePond(countChildren)">
+                                        <input
+                                            type="file"
+                                        />
+                                    </file-pond>
                                 </div>
                             </div>
                         @endcanAction
