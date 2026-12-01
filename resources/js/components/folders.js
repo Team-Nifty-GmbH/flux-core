@@ -1,5 +1,4 @@
 import { v4 as uuidv4 } from 'uuid';
-import { destroy } from 'filepond';
 
 // The tree is edited in place (nodes are pushed, removed and moved). A tree handed in
 // as a Livewire property is the live property, so editing it in place marks the property

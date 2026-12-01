@@ -61,17 +61,22 @@ class SignaturePublicLink extends Component
         ]);
         // This ensures livewire recognizes the content and wraps the view around it
         // override the x-layouts.print with an empty div
+        $layout = PrintableView::getLayout();
         PrintableView::setLayout(null);
 
-        return Blade::render(
-            '<div>{!! $view !!} @include(\'flux::livewire.features.signature-public-link\')</div>',
-            [
-                'view' => $this->getModel()->print()->renderView($this->getPrintClass()),
-                'modelInstance' => morphed_model($this->model)::query()
-                    ->where('uuid', $this->uuid)
-                    ->firstOrFail(),
-            ]
-        );
+        try {
+            return Blade::render(
+                '<div>{!! $view !!} @include(\'flux::livewire.features.signature-public-link\')</div>',
+                [
+                    'view' => $this->getModel()->print()->renderView($this->getPrintClass()),
+                    'modelInstance' => morphed_model($this->model)::query()
+                        ->where('uuid', $this->uuid)
+                        ->firstOrFail(),
+                ]
+            );
+        } finally {
+            PrintableView::setLayout($layout);
+        }
     }
 
     public function save(): bool
@@ -90,17 +95,15 @@ class SignaturePublicLink extends Component
                 'collection_name' => 'signature',
                 'disk' => 'local',
                 'stagedFiles' => [
-                    array_merge(
-                        $this->signature->stagedFiles[0],
-                        [
-                            'name' => 'signature-' . $this->printView,
-                            'file_name' => data_get(
-                                $this->signature->stagedFiles[0],
-                                'temporary_filename',
-                                Uuid::uuid4()->toString()
-                            ) . '.png',
-                        ]
-                    ),
+                    [
+                        'upload' => data_get($this->signature->stagedFiles, '0.upload'),
+                        'name' => 'signature-' . $this->printView,
+                        'file_name' => data_get(
+                            $this->signature->stagedFiles,
+                            '0.temporary_filename',
+                            Uuid::uuid4()->toString()
+                        ) . '.png',
+                    ],
                 ],
             ]);
 

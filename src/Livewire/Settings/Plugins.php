@@ -11,7 +11,6 @@ use FluxErp\Actions\Plugins\Upload;
 use FluxErp\Livewire\Forms\MediaUploadForm;
 use FluxErp\Traits\Livewire\Actions;
 use Illuminate\Contracts\View\View;
-use Illuminate\Process\Exceptions\ProcessFailedException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -21,10 +20,10 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Lazy;
 use Livewire\Attributes\Renderless;
 use Livewire\Component;
-use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
 use RuntimeException;
 use Spatie\Permission\Exceptions\UnauthorizedException;
+use Symfony\Component\Process\Exception\ProcessFailedException;
 
 #[Lazy]
 class Plugins extends Component
@@ -106,18 +105,22 @@ class Plugins extends Component
     {
         /** @var \FluxErp\Helpers\Composer $composer */
         $composer = app('composer');
-        $available = Arr::keyBy(
-            data_get(
-                Cache::flexible(
-                    'flux.plugins.available',
-                    [static::$availableFresh, static::$availableStale],
-                    fn (): array => $composer->showAvailable()
-                ),
-                'available',
-                []
-            ),
-            'name'
-        );
+
+        try {
+            $available = Cache::flexible(
+                'flux.plugins.available',
+                [static::$availableFresh, static::$availableStale],
+                fn (): array => $composer->showAvailable()
+            );
+        } catch (ProcessFailedException $e) {
+            $available = [];
+            $this->toast()
+                ->error(__('Failed to load available plugins.'))
+                ->send();
+            $this->addError('getInstalled', $e->getMessage());
+        }
+
+        $available = Arr::keyBy(data_get($available, 'available') ?? [], 'name');
         $this->installed = data_get($composer->installed(true), 'installed', []);
 
         foreach ($available as $key => $package) {
@@ -162,7 +165,11 @@ class Plugins extends Component
     {
         $packages = $this->file->stagedFiles;
         foreach ($packages as $package) {
-            $file = TemporaryUploadedFile::createFromLivewire(basename($package['media']));
+            $file = $this->file->stagedUpload(data_get($package, 'upload'));
+
+            if (is_null($file)) {
+                continue;
+            }
 
             try {
                 Upload::make(['packages' => [$file]])

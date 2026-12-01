@@ -57,6 +57,7 @@ use FluxErp\Models\MailAccount;
 use FluxErp\Models\MailFolder;
 use FluxErp\Models\Media;
 use FluxErp\Models\MediaFolder;
+use FluxErp\Models\Mention;
 use FluxErp\Models\Notification;
 use FluxErp\Models\NotificationSetting;
 use FluxErp\Models\Order;
@@ -138,6 +139,7 @@ use FluxErp\Models\PurchaseInvoice;
 use FluxErp\Models\PurchaseInvoicePosition;
 use FluxErp\Models\PushSubscription;
 use FluxErp\Models\QueueMonitor;
+use FluxErp\Models\RebateAgreement;
 use FluxErp\Models\RecordOrigin;
 use FluxErp\Models\Resource;
 use FluxErp\Models\ResourceBooking;
@@ -231,6 +233,7 @@ class MorphMapServiceProvider extends ServiceProvider
             'mail_folder' => MailFolder::class,
             'media' => Media::class,
             'media_folder' => MediaFolder::class,
+            'mention' => Mention::class,
             'notification' => Notification::class,
             'database_notification' => Notification::class,
             'notification_setting' => NotificationSetting::class,
@@ -261,6 +264,7 @@ class MorphMapServiceProvider extends ServiceProvider
             'purchase_invoice_position' => PurchaseInvoicePosition::class,
             'push_subscription' => PushSubscription::class,
             'queue_monitor' => QueueMonitor::class,
+            'rebate_agreement' => RebateAgreement::class,
             'record_origin' => RecordOrigin::class,
             'resource' => Resource::class,
             'resource_booking' => ResourceBooking::class,
