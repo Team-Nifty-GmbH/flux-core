@@ -2182,3 +2182,13 @@ test('changing the invoice address of a purchase order takes the purchase paymen
         ->assertOk()
         ->assertSet('order.payment_type_id', $purchasePaymentType->getKey());
 });
+
+test('saving an account number without bank code, country and bic fails', function (): void {
+    Livewire::test(OrderView::class, ['id' => $this->order->getKey()])
+        ->set('order.account_number', '123456789')
+        ->call('save')
+        ->assertReturned(false)
+        ->assertHasErrors(['order.bank_code', 'order.bank_country_id', 'order.bic']);
+
+    expect($this->order->refresh()->account_number)->toBeNull();
+});

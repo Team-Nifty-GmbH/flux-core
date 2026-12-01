@@ -125,3 +125,37 @@ test('the uploaded file of the media form is set only by an upload', function ()
 
     $component->set('mediaForm.uploadedFile', ['/etc/hosts']);
 })->throws(CannotUpdateLockedPropertyException::class);
+
+test('renders the foreign bank account fields', function (): void {
+    Livewire::test(PurchaseInvoiceList::class)
+        ->assertSee('purchaseInvoiceForm.account_number', false)
+        ->assertSee('purchaseInvoiceForm.bank_code', false)
+        ->assertSee('purchaseInvoiceForm.bank_country_id', false)
+        ->assertSee(__('Account number'))
+        ->assertSee(__('Routing number'));
+});
+
+test('saving an account number without bank code, country and bic fails', function (): void {
+    $purchaseInvoice = PurchaseInvoice::factory()->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'contact_id' => Contact::factory()->create()->getKey(),
+        'currency_id' => Currency::factory()->create(['is_default' => true])->getKey(),
+        'order_id' => null,
+    ]);
+    $purchaseInvoice
+        ->addMedia(UploadedFile::fake()->image('invoice.jpg'))
+        ->toMediaCollection('purchase_invoice');
+
+    Livewire::test(PurchaseInvoiceList::class)
+        ->call('edit', $purchaseInvoice->getKey())
+        ->set('purchaseInvoiceForm.account_number', '123456789')
+        ->call('save')
+        ->assertReturned(false)
+        ->assertHasErrors([
+            'purchaseInvoiceForm.bank_code',
+            'purchaseInvoiceForm.bank_country_id',
+            'purchaseInvoiceForm.bic',
+        ]);
+
+    expect($purchaseInvoice->refresh()->account_number)->toBeNull();
+});
