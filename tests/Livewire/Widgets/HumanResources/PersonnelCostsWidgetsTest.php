@@ -28,7 +28,11 @@ beforeEach(function (): void {
         'is_active' => true,
     ]);
 
-    $createEmployee = function (string $lastname, ?int $departmentId, array $attributes = []) use ($workTimeModel): Employee {
+    $createEmployee = function (
+        string $lastname,
+        ?int $departmentId,
+        array $attributes = []
+    ) use ($workTimeModel): Employee {
         $employee = app(Employee::class)->create(array_merge([
             'tenant_id' => $this->dbTenant->getKey(),
             'firstname' => 'Test',
@@ -90,6 +94,12 @@ test('widgets require their widget permission', function (string $widget, string
 })
     ->with([
         [PersonnelCostsBox::class, 'widgets.human-resources.personnel-costs-box'],
-        [PersonnelCostsByDepartmentChart::class, 'widgets.human-resources.personnel-costs-by-department-chart'],
-        [PersonnelCostsPerEmployeeWidget::class, 'widgets.human-resources.personnel-costs-per-employee-widget'],
+        [
+            PersonnelCostsByDepartmentChart::class,
+            'widgets.human-resources.personnel-costs-by-department-chart',
+        ],
+        [
+            PersonnelCostsPerEmployeeWidget::class,
+            'widgets.human-resources.personnel-costs-per-employee-widget',
+        ],
     ]);

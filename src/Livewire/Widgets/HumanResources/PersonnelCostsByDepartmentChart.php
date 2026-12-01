@@ -56,7 +56,8 @@ class PersonnelCostsByDepartmentChart extends BarChart
                 'employer_contribution_rate',
             ])
             ->groupBy(
-                fn (Employee $employee): string => $employee->employeeDepartment?->name ?? __('No Department')
+                fn (Employee $employee): string => $employee->employeeDepartment?->name
+                    ?? __('No Department')
             )
             ->map(fn (Collection $employees): float => (float) $employees->reduce(
                 fn (string $carry, Employee $employee): string => bcadd(
