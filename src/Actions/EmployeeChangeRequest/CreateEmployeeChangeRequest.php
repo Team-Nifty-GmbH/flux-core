@@ -28,7 +28,8 @@ class CreateEmployeeChangeRequest extends FluxAction
         $employee = resolve_static(Employee::class, 'query')
             ->whereKey($this->getData('employee_id'))
             ->firstOrFail();
-        $authId = auth()->id();
+        $user = auth()->user();
+        $authId = $user instanceof User ? $user->getKey() : null;
 
         if (! $employee->user_id || $employee->user_id !== $authId) {
             throw ValidationException::withMessages([

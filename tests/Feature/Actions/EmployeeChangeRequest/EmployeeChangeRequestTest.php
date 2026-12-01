@@ -11,6 +11,7 @@ use FluxErp\Models\Employee;
 use FluxErp\Models\EmployeeChangeRequest;
 use FluxErp\Models\EmployeeDepartment;
 use FluxErp\Models\Permission;
+use FluxErp\Models\Token;
 use FluxErp\Models\User;
 use FluxErp\Notifications\Employee\EmployeeChangeRequestApprovedNotification;
 use FluxErp\Notifications\Employee\EmployeeChangeRequestCreatedNotification;
@@ -276,4 +277,20 @@ test('the notification names changed fields without the id suffix', function ():
     $payload = EmployeeChangeRequestCreatedNotification::make($changeRequest)->toArray($this->supervisorUser);
 
     expect($payload['description'])->toBe(__('Country'));
+});
+
+test('a token can not file a request for the user with the same id', function (): void {
+    $token = app(Token::class)->forceFill(['id' => $this->user->getKey(), 'name' => 'integration']);
+    $token->save();
+
+    expect(fn () => CreateEmployeeChangeRequest::make([
+        'employee_id' => $this->employee->getKey(),
+        'data' => ['street' => 'Neuweg 2'],
+    ])
+        ->actingAs($token)
+        ->validate()
+        ->execute()
+    )->toThrow(ValidationException::class);
+
+    expect(app(EmployeeChangeRequest::class)->query()->count())->toBe(0);
 });
