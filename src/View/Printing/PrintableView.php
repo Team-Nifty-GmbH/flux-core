@@ -328,7 +328,10 @@ abstract class PrintableView extends Component implements Responsable
         }
 
         $signaturePath = null;
-        if (is_a(static::class, SignablePrintView::class, true) && $this->embedsSignature()) {
+        if (
+            is_a(static::class, SignablePrintView::class, true)
+            && $this->embedsSignature()
+        ) {
             $signaturePath = $model->media()
                 ->where('collection_name', 'signature')
                 ->where('name', 'signature-' . $this->getPrintViewName())

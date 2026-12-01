@@ -62,9 +62,10 @@ class DocumentTemplate extends FluxModel implements InteractsWithDataTables
         $printViewName = $this->printViewName();
 
         return resolve_static(OrderType::class, 'query')
-            ->where(fn (Builder $query) => $query->whereJsonContains('print_layouts', $printViewName)
-                ->orWhereJsonContains('post_stock_print_layouts', $printViewName)
-                ->orWhereJsonContains('reserve_stock_print_layouts', $printViewName)
+            ->where(
+                fn (Builder $query) => $query->whereJsonContains('print_layouts', $printViewName)
+                    ->orWhereJsonContains('post_stock_print_layouts', $printViewName)
+                    ->orWhereJsonContains('reserve_stock_print_layouts', $printViewName)
             )
             ->exists();
     }

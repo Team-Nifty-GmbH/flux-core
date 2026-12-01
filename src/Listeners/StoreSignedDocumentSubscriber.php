@@ -14,9 +14,16 @@ class StoreSignedDocumentSubscriber
     {
         $model = $event->signature->model;
         $printViewName = Str::after($event->signature->name, 'signature-');
-        $viewClass = data_get($model?->ignorePrintPermissions()->resolvePrintViews() ?? [], $printViewName);
+        $viewClass = data_get(
+            $model?->ignorePrintPermissions()
+                ->resolvePrintViews() ?? [],
+            $printViewName
+        );
 
-        if (! is_string($viewClass) || ! is_a($viewClass, DocumentTemplateView::class, true)) {
+        if (
+            ! is_string($viewClass)
+            || ! is_a($viewClass, DocumentTemplateView::class, true)
+        ) {
             return;
         }
 

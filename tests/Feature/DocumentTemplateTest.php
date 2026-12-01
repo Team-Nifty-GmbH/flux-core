@@ -42,7 +42,10 @@ use Spatie\Permission\PermissionRegistrar;
 beforeEach(function (): void {
     foreach (['employee', 'order'] as $morphAlias) {
         $this->user->givePermissionTo(
-            Permission::findOrCreate(print_view_to_permission('document-template', $morphAlias), 'web')
+            Permission::findOrCreate(
+                print_view_to_permission('document-template', $morphAlias),
+                'web'
+            )
         );
     }
 
@@ -97,7 +100,8 @@ test('printing a template fills its placeholders from the model', function (): v
             . 'Firstname</span> <span data-type="blade-variable" data-value="$model->lastname">Lastname</span></p>',
     ]);
 
-    expect(printTemplate($this->employee, $template))->toContain('Arbeitsvertrag für Erika Mustermann');
+    expect(printTemplate($this->employee, $template))
+        ->toContain('Arbeitsvertrag für Erika Mustermann');
 });
 
 test('every template of a model prints its own body', function (): void {
@@ -116,7 +120,10 @@ test('only signable templates are offered for a signature link', function (): vo
     $signable = documentTemplate(['is_signable' => true]);
     $plain = documentTemplate();
 
-    $unsignedViews = Livewire::test(SignatureLinkGenerator::class, ['modelId' => $this->employee->getKey()])
+    $unsignedViews = Livewire::test(
+        SignatureLinkGenerator::class,
+        ['modelId' => $this->employee->getKey()]
+    )
         ->get('unsignedViews');
 
     expect($unsignedViews)->toContain('document-template-' . $signable->getKey());
@@ -216,7 +223,10 @@ test('order templates follow the print layouts of the order type', function (): 
             'contact_id' => Contact::factory()->create()->getKey(),
         ])->getKey(),
     ]);
-    $template = documentTemplate(['model_type' => morph_alias(Order::class), 'name' => 'Rahmenvertrag']);
+    $template = documentTemplate([
+        'model_type' => morph_alias(Order::class),
+        'name' => 'Rahmenvertrag',
+    ]);
 
     expect($order->resolvePrintViews())->not->toHaveKey($template->printViewName());
 
@@ -289,9 +299,13 @@ test('a guest cannot switch the signature page to another document', function ()
 });
 
 test('order types can pick order templates as print layout', function (): void {
-    $template = documentTemplate(['model_type' => morph_alias(Order::class), 'name' => 'Rahmenvertrag']);
+    $template = documentTemplate([
+        'model_type' => morph_alias(Order::class),
+        'name' => 'Rahmenvertrag',
+    ]);
 
-    $printViews = Livewire::test(FluxErp\Livewire\Settings\OrderTypes::class)->viewData('printViews');
+    $printViews = Livewire::test(FluxErp\Livewire\Settings\OrderTypes::class)
+        ->viewData('printViews');
 
     expect(collect($printViews)->firstWhere('value', $template->printViewName()))
         ->toBe(['value' => $template->printViewName(), 'label' => 'Rahmenvertrag']);
@@ -305,8 +319,20 @@ test('templates share one print permission per model type', function (): void {
     Artisan::call(InitPermissions::class);
 
     expect(app(Order::class)->getAvailableViews())->not->toContain($template->printViewName())
-        ->and(Permission::query()->where('name', 'like', 'print.%.document-template-%')->exists())->toBeFalse()
-        ->and(Permission::query()->where('name', 'print.order.document-template')->pluck('guard_name')->sort()->values()->all())
+        ->and(
+            Permission::query()
+                ->where('name', 'like', 'print.%.document-template-%')
+                ->exists()
+        )
+        ->toBeFalse()
+        ->and(
+            Permission::query()
+                ->where('name', 'print.order.document-template')
+                ->pluck('guard_name')
+                ->sort()
+                ->values()
+                ->all()
+        )
         ->toBe(['token', 'web'])
         ->and($role->refresh()->hasPermissionTo('print.employee.document-template'))->toBeTrue();
 });
@@ -316,7 +342,8 @@ test('templates need the template print permission of their model type', functio
     $this->user->revokePermissionTo('print.employee.document-template');
 
     expect($this->employee->resolvePrintViews())->not->toHaveKey($template->printViewName())
-        ->and(fn () => printTemplate($this->employee, $template))->toThrow(UnauthorizedException::class);
+        ->and(fn () => printTemplate($this->employee, $template))
+        ->toThrow(UnauthorizedException::class);
 
     $this->user->givePermissionTo('print.employee.document-template');
 
@@ -331,7 +358,10 @@ test('the employee signature links cannot be moved to another employee', functio
         'is_active' => true,
     ]);
 
-    $component = Livewire::test(SignatureLinkGenerator::class, ['modelId' => $this->employee->getKey()]);
+    $component = Livewire::test(
+        SignatureLinkGenerator::class,
+        ['modelId' => $this->employee->getKey()]
+    );
 
     expect(fn () => $component->set('modelId', $other->getKey()))
         ->toThrow(CannotUpdateLockedPropertyException::class);
@@ -348,7 +378,10 @@ test('signature links need access to the employee', function (): void {
 
     Livewire::test(SignatureLinkGenerator::class, ['modelId' => $this->employee->getKey()])
         ->call('setPublicLink', $template->printViewName())
-        ->assertSet('generatedUrls', fn (array $urls) => array_key_exists($template->printViewName(), $urls));
+        ->assertSet(
+            'generatedUrls',
+            fn (array $urls) => array_key_exists($template->printViewName(), $urls)
+        );
 });
 
 test('a failing filing of the signed pdf keeps the signature and reports the error', function (): void {
@@ -370,7 +403,10 @@ test('a failing filing of the signed pdf keeps the signature and reports the err
 
     expect($this->employee->media()->where('collection_name', 'signature')->exists())->toBeTrue();
     Log::shouldHaveReceived('warning')
-        ->withArgs(fn (string $message, array $context) => data_get($context, 'exception')?->getMessage() === 'Filing failed')
+        ->withArgs(
+            fn (string $message, array $context) => data_get($context, 'exception')?->getMessage()
+                === 'Filing failed'
+        )
         ->once();
 });
 
@@ -404,7 +440,8 @@ test('templates are loaded once per request for print views and labels', functio
         $employee->getPrintViewLabel($template->printViewName());
     });
 
-    expect(SignableDocumentTemplateView::getLabel($template->printViewName()))->toBe('Arbeitsvertrag')
+    expect(SignableDocumentTemplateView::getLabel($template->printViewName()))
+        ->toBe('Arbeitsvertrag')
         ->and($queries)->toBe(1);
 
     $later = documentTemplate(['name' => 'Zeugnis']);
@@ -413,7 +450,8 @@ test('templates are loaded once per request for print views and labels', functio
 });
 
 test('the former order event class still works for one release', function (): void {
-    expect(is_subclass_of('FluxErp\Events\Order\DocumentSignedEvent', DocumentSignedEvent::class))->toBeTrue();
+    expect(is_subclass_of('FluxErp\Events\Order\DocumentSignedEvent', DocumentSignedEvent::class))
+        ->toBeTrue();
 });
 
 test('a template view without print view name refuses to guess the template', function (): void {
@@ -459,7 +497,12 @@ test('a template chosen as print layout of an order type cannot be deleted', fun
         ->validate()
         ->execute();
 
-    expect(resolve_static(DocumentTemplate::class, 'query')->whereKey($template->getKey())->exists())->toBeFalse();
+    expect(
+        resolve_static(DocumentTemplate::class, 'query')
+            ->whereKey($template->getKey())
+            ->exists()
+    )
+        ->toBeFalse();
 });
 
 test('a refused signature subscription still creates the link and is reported', function (): void {
@@ -469,10 +512,16 @@ test('a refused signature subscription still creates the link and is reported', 
 
     Livewire::test(SignatureLinkGenerator::class, ['modelId' => $this->employee->getKey()])
         ->call('setPublicLink', $template->printViewName())
-        ->assertSet('generatedUrls', fn (array $urls) => array_key_exists($template->printViewName(), $urls));
+        ->assertSet(
+            'generatedUrls',
+            fn (array $urls) => array_key_exists($template->printViewName(), $urls)
+        );
 
     Log::shouldHaveReceived('warning')
-        ->withArgs(fn (string $message, array $context) => data_get($context, 'exception') instanceof ValidationException)
+        ->withArgs(
+            fn (string $message, array $context) => data_get($context, 'exception')
+                instanceof ValidationException
+        )
         ->once();
 });
 
@@ -525,7 +574,8 @@ test('template views stay hidden until their print permission exists', function 
     Permission::query()->where('name', 'print.employee.document-template')->delete();
     app(PermissionRegistrar::class)->forgetCachedPermissions();
 
-    expect($this->employee->refresh()->resolvePrintViews())->not->toHaveKey($template->printViewName());
+    expect($this->employee->refresh()->resolvePrintViews())
+        ->not->toHaveKey($template->printViewName());
 });
 
 test('a template chosen as print layout of an order type cannot be deactivated', function (): void {
@@ -537,7 +587,13 @@ test('a template chosen as print layout of an order type cannot be deactivated',
             'print_layouts' => ['offer', $template->printViewName()],
         ]);
 
-    expect(fn () => UpdateDocumentTemplate::make(['id' => $template->getKey(), 'is_active' => false])->validate())
+    expect(
+        fn () => UpdateDocumentTemplate::make([
+            'id' => $template->getKey(),
+            'is_active' => false,
+        ])
+            ->validate()
+    )
         ->toThrow(ValidationException::class);
 
     UpdateDocumentTemplate::make(['id' => $template->getKey(), 'name' => 'Rahmenvertrag'])

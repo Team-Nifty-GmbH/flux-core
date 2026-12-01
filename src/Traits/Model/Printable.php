@@ -58,7 +58,9 @@ trait Printable
     public function getPrintViewPermission(string $printViewName): string
     {
         return print_view_to_permission(
-            str_starts_with($printViewName, 'document-template-') ? 'document-template' : $printViewName,
+            str_starts_with($printViewName, 'document-template-')
+                ? 'document-template'
+                : $printViewName,
             $this->getMorphClass()
         );
     }

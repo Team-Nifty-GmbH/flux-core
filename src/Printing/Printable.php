@@ -85,12 +85,15 @@ class Printable
 
     public function printView(string $view, mixed ...$arguments): PrintableView
     {
-        return $this->makeView($view, ...$arguments)->preview($this->preview)->print();
+        return $this->makeView($view, ...$arguments)
+            ->preview($this->preview)
+            ->print();
     }
 
     public function renderView(string $view, mixed ...$arguments): HtmlString
     {
-        return $this->makeView($view, ...$arguments)->renderAndHydrate();
+        return $this->makeView($view, ...$arguments)
+            ->renderAndHydrate();
     }
 
     protected function makeView(string $view, mixed ...$arguments): PrintableView
@@ -100,6 +103,7 @@ class Printable
             return $view::make($this->dataSet, ...$arguments);
         }
 
-        return $this->getViewClass($view)::make($this->dataSet, ...$arguments)->setPrintViewName($view);
+        return $this->getViewClass($view)::make($this->dataSet, ...$arguments)
+            ->setPrintViewName($view);
     }
 }

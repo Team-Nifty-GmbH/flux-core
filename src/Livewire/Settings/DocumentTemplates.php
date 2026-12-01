@@ -52,7 +52,9 @@ class DocumentTemplates extends DocumentTemplateList
     public function updatedDocumentTemplateFormModelType(): void
     {
         $this->skipRender();
-        $variables = json_encode(Editor::getTranslatedVariables($this->documentTemplateForm->model_type));
+        $variables = json_encode(
+            Editor::getTranslatedVariables($this->documentTemplateForm->model_type)
+        );
 
         $this->js(<<<JS
             const editorElement = document.querySelector('[x-ref="editor-{$this->editorId}"]');

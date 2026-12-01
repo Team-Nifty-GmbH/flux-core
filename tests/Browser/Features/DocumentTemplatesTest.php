@@ -41,7 +41,12 @@ test('the documents tab of an employee offers templates and a signature link', f
         'is_signable' => true,
     ]);
 
-    $page = visit(route('human-resources.employees.id', ['id' => $employee->getKey(), 'tab' => 'employee.attachments']))
+    $page = visit(
+        route(
+            'human-resources.employees.id',
+            ['id' => $employee->getKey(), 'tab' => 'employee.attachments']
+        )
+    )
         ->assertNoSmoke();
 
     waitForCondition(

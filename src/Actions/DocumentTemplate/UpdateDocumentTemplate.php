@@ -31,7 +31,8 @@ class UpdateDocumentTemplate extends FluxAction
         $documentTemplate->fill($this->getData());
         $documentTemplate->save();
 
-        return $documentTemplate->withoutRelations()->fresh();
+        return $documentTemplate->withoutRelations()
+            ->fresh();
     }
 
     protected function validateData(): void

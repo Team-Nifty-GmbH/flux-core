@@ -33,7 +33,9 @@ class Attachments extends FolderTree
         abort_unless($this->canManageDocuments(), 403);
 
         $this->createDocumentFromItems(
-            resolve_static(Employee::class, 'query')->whereKey($this->modelId)->firstOrFail()
+            resolve_static(Employee::class, 'query')
+                ->whereKey($this->modelId)
+                ->firstOrFail()
         );
 
         $this->mediaTree = $this->getTree();
@@ -41,7 +43,8 @@ class Attachments extends FolderTree
 
     protected function canManageDocuments(): bool
     {
-        return PermissionSet::make()->allows(route_to_permission('human-resources.employees.id', false));
+        return PermissionSet::make()
+            ->allows(route_to_permission('human-resources.employees.id', false));
     }
 
     protected function getPrintLayouts(): array

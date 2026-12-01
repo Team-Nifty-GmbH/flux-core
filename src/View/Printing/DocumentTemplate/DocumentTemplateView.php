@@ -48,7 +48,9 @@ class DocumentTemplateView extends PrintableView
 
     public function getFileName(): string
     {
-        return Str::of($this->getSubject())->slug()->toString();
+        return Str::of($this->getSubject())
+            ->slug()
+            ->toString();
     }
 
     public function getModel(): Model

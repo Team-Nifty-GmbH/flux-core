@@ -50,7 +50,10 @@ class OrderTypes extends OrderTypeList
     {
         $printViews = [];
         $order = app(Order::class);
-        $views = array_merge($order->getAvailableViews(), array_keys($order->getDocumentTemplatePrintViews()));
+        $views = array_merge(
+            $order->getAvailableViews(),
+            array_keys($order->getDocumentTemplatePrintViews())
+        );
         foreach ($views as $view) {
             $printViews[] = [
                 'value' => $view,

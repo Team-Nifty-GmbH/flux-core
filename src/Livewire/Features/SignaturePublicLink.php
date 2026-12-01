@@ -71,7 +71,9 @@ class SignaturePublicLink extends Component
             return Blade::render(
                 '<div>{!! $view !!} @include(\'flux::livewire.features.signature-public-link\')</div>',
                 [
-                    'view' => $this->getModel()->print()->renderView($this->getPrintViewName()),
+                    'view' => $this->getModel()
+                        ->print()
+                        ->renderView($this->getPrintViewName()),
                     'modelInstance' => morphed_model($this->model)::query()
                         ->where('uuid', $this->uuid)
                         ->firstOrFail(),

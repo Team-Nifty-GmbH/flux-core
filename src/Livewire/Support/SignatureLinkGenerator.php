@@ -68,7 +68,10 @@ abstract class SignatureLinkGenerator extends Component
                 resolve_static(DocumentSignedEvent::class, 'class')
             );
         } catch (UnauthorizedException|ValidationException $exception) {
-            Log::warning('Could not subscribe to the signature of a document.', ['exception' => $exception]);
+            Log::warning(
+                'Could not subscribe to the signature of a document.',
+                ['exception' => $exception]
+            );
         }
 
         $this->generatedUrls[$printView] = URL::signedRoute(

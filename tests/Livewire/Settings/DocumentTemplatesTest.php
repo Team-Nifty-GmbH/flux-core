@@ -74,10 +74,15 @@ test('can delete a document template', function (): void {
 });
 
 test('only printable models can be chosen as model type', function (): void {
-    $modelTypes = collect(Livewire::test(DocumentTemplates::class)->viewData('modelTypes'))->pluck('value');
+    $modelTypes = collect(
+        Livewire::test(DocumentTemplates::class)
+            ->viewData('modelTypes')
+    )
+        ->pluck('value');
 
     expect($modelTypes)->toContain(morph_alias(Employee::class));
     $modelTypes->each(
-        fn (string $modelType) => expect(is_a(morphed_model($modelType), OffersPrinting::class, true))->toBeTrue()
+        fn (string $modelType) => expect(is_a(morphed_model($modelType), OffersPrinting::class, true))
+            ->toBeTrue()
     );
 });

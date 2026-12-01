@@ -18,7 +18,8 @@ class SignatureLinkGenerator extends BaseSignatureLinkGenerator
     protected function getModel(): OffersPrinting
     {
         abort_unless(
-            PermissionSet::make()->allows(route_to_permission('human-resources.employees.id', false)),
+            PermissionSet::make()
+                ->allows(route_to_permission('human-resources.employees.id', false)),
             403
         );
 
