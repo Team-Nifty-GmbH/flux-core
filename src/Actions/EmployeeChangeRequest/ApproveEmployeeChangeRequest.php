@@ -10,6 +10,7 @@ use FluxErp\Models\EmployeeChangeRequest;
 use FluxErp\Models\User;
 use FluxErp\Notifications\Employee\EmployeeChangeRequestApprovedNotification;
 use FluxErp\Rulesets\EmployeeChangeRequest\DecideEmployeeChangeRequestRuleset;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 
 class ApproveEmployeeChangeRequest extends FluxAction
@@ -52,10 +53,14 @@ class ApproveEmployeeChangeRequest extends FluxAction
                 ->errorBag('approveEmployeeChangeRequest');
         }
 
+        $data = Arr::only(
+            $changeRequest->data,
+            resolve_static(EmployeeChangeRequest::class, 'class')::CHANGEABLE_ATTRIBUTES
+        );
         $changed = collect(resolve_static(
             EmployeeChangeRequest::class,
             'currentValues',
-            ['employee' => $employee, 'attributes' => array_keys($changeRequest->data)]
+            ['employee' => $employee, 'attributes' => array_keys($data)]
         ))
             ->contains(
                 fn (?string $value, string $attribute): bool => $value !== data_get(
@@ -72,7 +77,7 @@ class ApproveEmployeeChangeRequest extends FluxAction
         }
 
         UpdateEmployee::make(array_merge(
-            $changeRequest->data,
+            $data,
             ['id' => $employee->getKey()]
         ))
             ->checkPermission()

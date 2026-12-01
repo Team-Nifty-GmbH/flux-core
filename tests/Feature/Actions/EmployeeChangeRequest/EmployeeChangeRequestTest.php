@@ -309,3 +309,27 @@ test('without supervisor and manager the users allowed to approve are notified',
     Notification::assertNotSentTo($inactive, EmployeeChangeRequestCreatedNotification::class);
     Notification::assertNotSentTo($this->supervisorUser, EmployeeChangeRequestCreatedNotification::class);
 });
+
+test('approving applies only the changeable attributes of a request', function (): void {
+    $changeRequest = ($this->propose)(['street' => 'Neuweg 2']);
+    DB::table('employee_change_requests')
+        ->where('id', $changeRequest->getKey())
+        ->update([
+            'data' => Illuminate\Support\Facades\Crypt::encryptString(
+                json_encode(['street' => 'Neuweg 2', 'base_salary' => 99999])
+            ),
+        ]);
+    $this->supervisorUser->givePermissionTo(
+        Permission::findOrCreate('action.' . UpdateEmployee::name(), 'web')
+    );
+
+    ApproveEmployeeChangeRequest::make(['id' => $changeRequest->getKey()])
+        ->actingAs($this->supervisorUser)
+        ->validate()
+        ->execute();
+
+    $employee = $this->employee->refresh();
+
+    expect($employee->street)->toBe('Neuweg 2')
+        ->and($employee->base_salary)->not->toEqual(99999);
+});
