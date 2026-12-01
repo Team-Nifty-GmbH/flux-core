@@ -87,6 +87,7 @@ abstract class Activities extends Component
             }
 
             $changes[$changeKey] = collect($changes[$changeKey])
+                ->except(encrypted_attributes(app($this->modelType)))
                 ->mapWithKeys(fn (mixed $value, string $key) => [__(Str::headline($key)) => $value])
                 ->toArray();
         }
