@@ -115,7 +115,13 @@ class QueryBuilder
             $queryBuilder->allowedFilters(...$filters);
         }
 
-        $sorts = array_merge($allowed->pluck('Field')->toArray(), $relatedAllowedSorts);
+        $sorts = array_merge(
+            $allowed->pluck('Field')
+                ->diff(encrypted_attributes($model))
+                ->values()
+                ->toArray(),
+            $relatedAllowedSorts
+        );
         if (count($sorts) > 0) {
             $queryBuilder->allowedSorts(...$sorts);
         }
@@ -152,7 +158,7 @@ class QueryBuilder
             'text',
         ];
 
-        $allowed = $model::getColumns();
+        $allowed = $model::getColumns()->whereNotIn('Field', encrypted_attributes($model));
 
         $exact = [];
         $partial = [];
@@ -195,7 +201,10 @@ class QueryBuilder
 
     private static function calculateRelatedSorts(string $baseModelClass, object $model, string $relation): array
     {
-        $allowed = $model::getColumns()->pluck('Field')->toArray();
+        $allowed = $model::getColumns()
+            ->whereNotIn('Field', encrypted_attributes($model))
+            ->pluck('Field')
+            ->toArray();
 
         array_walk($allowed, function (&$item) use ($baseModelClass, $relation): void {
             $item = AllowedSort::custom(
