@@ -34,7 +34,9 @@ class ForeignTransferPain001
     public function build(PaymentRun $paymentRun): string
     {
         if (! $paymentRun->exported_at) {
-            throw new RuntimeException('Payment run ' . $paymentRun->getKey() . ' has no exported_at, set it before building the file.');
+            throw new RuntimeException(
+                __('Payment run :id has no export date, set it before building the file.', ['id' => $paymentRun->getKey()])
+            );
         }
 
         $orders = $paymentRun->orders()
@@ -54,13 +56,14 @@ class ForeignTransferPain001
             ->groupBy(fn (Order $order): string => strtoupper($order->currency?->iso ?? $defaultCurrency))
             ->sortKeys();
 
-        $msgId = 'FT' . substr(str_replace('-', '', $paymentRun->uuid), 0, 33);
+        // MsgId 30 chars, PmtInfId MsgId + '-' + currency = 34, both Max35Text
+        $msgId = 'FT' . substr(str_replace('-', '', $paymentRun->uuid), 0, 28);
         $debtor = $paymentRun->bankConnection;
         $debtorName = $this->text($debtor?->account_holder ?: $debtor?->name, 140);
         $debtorIban = strtoupper(str_replace(' ', '', (string) $debtor?->iban));
         if (! $debtorName || ! $debtorIban) {
             throw new RuntimeException(
-                'Payment run ' . $paymentRun->getKey() . ': the debtor bank connection needs a name and an IBAN.'
+                __('Payment run :id: the debtor bank connection needs a name and an IBAN.', ['id' => $paymentRun->getKey()])
             );
         }
 
@@ -122,8 +125,9 @@ class ForeignTransferPain001
         $accountNumber = $this->text($payee['account_number'], 34);
         if (! $creditorName || (! $iban && ! $accountNumber)) {
             throw new RuntimeException(
-                'Invoice ' . ($order->invoice_number ?? $order->getKey())
-                . ': the payee needs a name and an IBAN or account number.'
+                __('Invoice :invoice_number: the payee needs a name and an IBAN or account number.', [
+                    'invoice_number' => $order->invoice_number ?? $order->getKey(),
+                ])
             );
         }
 

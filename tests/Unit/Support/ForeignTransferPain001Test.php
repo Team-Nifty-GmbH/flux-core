@@ -130,7 +130,8 @@ test('builds one PmtInf per currency with correct totals', function (): void {
     $uuid = str_replace('-', '', $this->run->uuid);
 
     expect($x->evaluate('string(/p:Document/p:CstmrCdtTrfInitn/p:GrpHdr/p:MsgId)'))
-        ->toBe('FT' . substr($uuid, 0, 33))
+        ->toBe('FT' . substr($uuid, 0, 28))
+        ->and($x->evaluate('string(//p:PmtInf[1]/p:PmtInfId)'))->toBe('FT' . substr($uuid, 0, 28) . '-AUD')
         ->and($x->evaluate('string(//p:GrpHdr/p:NbOfTxs)'))->toBe('3')
         ->and($x->evaluate('string(//p:GrpHdr/p:CtrlSum)'))->toBe('420.50')
         ->and($x->evaluate('string(//p:GrpHdr/p:InitgPty/p:Nm)'))->toBe('Acme GmbH')
@@ -275,3 +276,28 @@ test('throws without creditor account', function (): void {
 
     ForeignTransferPain001::make($this->run);
 })->throws(RuntimeException::class, 'Invoice RE-AU-1');
+
+test('validates against the pain.001.001.09 schema for a USD, AUD and JPY run', function (): void {
+    $jpy = Currency::query()->where('iso', 'JPY')->first() ?? Currency::factory()->create(['iso' => 'JPY']);
+    $jpyOrder = $this->auOrder->replicate(['uuid', 'order_number']);
+    $jpyOrder->fill(['currency_id' => $jpy->getKey(), 'invoice_number' => 'RE-JP-1'])->save();
+    $this->run->orders()->attach($jpyOrder->getKey(), ['amount' => 1234.6]);
+
+    $dom = new DOMDocument();
+    $dom->loadXML(ForeignTransferPain001::make($this->run));
+    libxml_use_internal_errors(true);
+    $valid = $dom->schemaValidate(__DIR__ . '/../../Fixtures/Xsd/pain.001.001.09.xsd');
+    $errors = collect(libxml_get_errors())->map(fn (LibXMLError $error): string => trim($error->message))->all();
+    libxml_clear_errors();
+
+    expect($errors)->toBe([])
+        ->and($valid)->toBeTrue()
+        ->and(strlen($dom->getElementsByTagName('PmtInfId')->item(0)->textContent))->toBeLessThanOrEqual(35);
+});
+
+test('exception messages are translated', function (): void {
+    app()->setLocale('de');
+    $this->auOrder->update(['account_number' => null, 'iban' => null]);
+
+    ForeignTransferPain001::make($this->run);
+})->throws(RuntimeException::class, 'Rechnung RE-AU-1: Der Zahlungsempfänger braucht');
