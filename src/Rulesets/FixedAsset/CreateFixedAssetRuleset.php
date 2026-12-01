@@ -46,7 +46,10 @@ class CreateFixedAssetRuleset extends FluxRuleset
                 app(ModelExists::class, ['model' => Order::class])
                     ->whereHas(
                         'orderType',
-                        fn (Builder $query): Builder => $query->where('order_type_enum', OrderTypeEnum::Purchase)
+                        fn (Builder $query): Builder => $query->where(
+                            'order_type_enum',
+                            OrderTypeEnum::Purchase
+                        )
                     ),
             ],
             'order_position_id' => [

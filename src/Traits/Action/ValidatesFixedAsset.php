@@ -29,13 +29,19 @@ trait ValidatesFixedAsset
                 ->doesntExist()
         ) {
             $errors['contact_id'] = [
-                __('The selected :attribute must belong to the fixed asset tenant.', ['attribute' => __('Supplier')]),
+                __(
+                    'The selected :attribute must belong to the fixed asset tenant.',
+                    ['attribute' => __('Supplier')]
+                ),
             ];
         }
 
         foreach ([
             'ledger_account_id' => [LedgerAccountTypeEnum::Asset, __('Fixed Asset Account')],
-            'depreciation_ledger_account_id' => [LedgerAccountTypeEnum::Expense, __('Depreciation Account')],
+            'depreciation_ledger_account_id' => [
+                LedgerAccountTypeEnum::Expense,
+                __('Depreciation Account'),
+            ],
         ] as $attribute => [$type, $label]) {
             if (in_array($attribute, $keys)
                 && resolve_static(LedgerAccount::class, 'query')
@@ -46,10 +52,13 @@ trait ValidatesFixedAsset
                     ->doesntExist()
             ) {
                 $errors[$attribute] = [
-                    __('The selected :attribute must be a :type account of the fixed asset tenant.', [
-                        'attribute' => $label,
-                        'type' => __($type->name),
-                    ]),
+                    __(
+                        'The selected :attribute must be a :type account of the fixed asset tenant.',
+                        [
+                            'attribute' => $label,
+                            'type' => __($type->name),
+                        ]
+                    ),
                 ];
             }
         }
@@ -63,7 +72,10 @@ trait ValidatesFixedAsset
                 ->doesntExist()
         ) {
             $errors['order_id'] = [
-                __('The selected :attribute must belong to the fixed asset tenant.', ['attribute' => __('Purchase Order')]),
+                __(
+                    'The selected :attribute must belong to the fixed asset tenant.',
+                    ['attribute' => __('Purchase Order')]
+                ),
             ];
         }
 
@@ -75,7 +87,10 @@ trait ValidatesFixedAsset
                 ->where('tenant_id', $tenantId)
                 ->when(
                     ! is_null(data_get($attributes, 'order_id')),
-                    fn (Builder $query): Builder => $query->where('order_id', data_get($attributes, 'order_id'))
+                    fn (Builder $query): Builder => $query->where(
+                        'order_id',
+                        data_get($attributes, 'order_id')
+                    )
                 )
                 ->doesntExist()
         ) {
@@ -92,11 +107,15 @@ trait ValidatesFixedAsset
             (string) data_get($attributes, 'acquisition_cost'),
             2
         ) !== -1) {
-            $errors['residual_value'] = [__('The residual value must be lower than the acquisition cost.')];
+            $errors['residual_value'] = [
+                __('The residual value must be lower than the acquisition cost.'),
+            ];
         }
 
         if ($fixedAsset->depreciation_starts_at->lt($fixedAsset->acquired_at)) {
-            $errors['depreciation_starts_at'] = [__('The depreciation cannot start before the acquisition.')];
+            $errors['depreciation_starts_at'] = [
+                __('The depreciation cannot start before the acquisition.'),
+            ];
         }
 
         if ($errors) {
