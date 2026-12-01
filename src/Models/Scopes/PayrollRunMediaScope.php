@@ -13,10 +13,19 @@ class PayrollRunMediaScope implements Scope
 {
     public function apply(Builder $builder, Model $model): void
     {
-        if (! Auth::user() instanceof User || user_can_access_route('human-resources.payroll-runs.show')) {
+        if (! Auth::hasUser()) {
             return;
         }
 
-        $builder->whereNot($model->qualifyColumn('model_type'), morph_alias(PayrollRun::class));
+        $builder->where(fn (Builder $query) => $query
+            ->whereNot($model->qualifyColumn('model_type'), morph_alias(PayrollRun::class))
+            ->when(
+                Auth::user() instanceof User && user_can_access_route('human-resources.payroll-runs.show'),
+                fn (Builder $query) => $query->orWhereIn(
+                    $model->qualifyColumn('model_id'),
+                    resolve_static(PayrollRun::class, 'query')->select('id')
+                )
+            )
+        );
     }
 }

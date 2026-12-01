@@ -16,8 +16,11 @@ use FluxErp\Enums\PayrollRunStateEnum;
 use FluxErp\Enums\SalaryTypeEnum;
 use FluxErp\Models\AbsenceRequest;
 use FluxErp\Models\AbsenceType;
+use FluxErp\Models\Address;
+use FluxErp\Models\Contact;
 use FluxErp\Models\Employee;
 use FluxErp\Models\EmployeeDay;
+use FluxErp\Models\Media;
 use FluxErp\Models\PayrollRun;
 use FluxErp\Models\PayrollRunAbsence;
 use FluxErp\Models\PayrollRunLine;
@@ -25,6 +28,7 @@ use FluxErp\Models\Permission;
 use FluxErp\Models\Pivots\EmployeeWorkTimeModel;
 use FluxErp\Models\SalaryComponent;
 use FluxErp\Models\Tenant;
+use FluxErp\Models\Token;
 use FluxErp\Models\WageType;
 use FluxErp\Models\WorkTimeModel;
 use FluxErp\Support\Payroll\PayrollTargetManager;
@@ -547,4 +551,47 @@ test('closing is refused while an absent employee has no work time model', funct
 
     expect($run->refresh()->state)->toBe(PayrollRunStateEnum::Open)
         ->and($run->absences()->count())->toBe(0);
+});
+
+test('export files stay hidden from tokens and addresses', function (): void {
+    app(PayrollTargetManager::class)->register('fake', FakePayrollTarget::class);
+    payrollEmployee();
+    $run = closePayrollRun(createPayrollRun());
+    $mediaIds = ExportPayrollRun::make(['id' => $run->getKey(), 'payroll_target' => 'fake'])
+        ->validate()
+        ->execute()
+        ->pluck('id');
+    $address = Address::factory()->create(['contact_id' => Contact::factory()->create()->getKey()]);
+
+    $this->actingAs(Token::query()->create(['name' => 'integration']), 'web');
+
+    expect(resolve_static(Media::class, 'query')->whereKey($mediaIds)->exists())->toBeFalse();
+
+    $this->actingAs($address, 'web');
+
+    expect(resolve_static(Media::class, 'query')->whereKey($mediaIds)->exists())->toBeFalse();
+});
+
+test('export files of another tenant stay hidden from users who may see payroll runs', function (): void {
+    app(PayrollTargetManager::class)->register('fake', FakePayrollTarget::class);
+    $otherTenant = Tenant::factory()->create();
+    payrollEmployee(['tenant_id' => $otherTenant->getKey()]);
+    $run = closePayrollRun(
+        CreatePayrollRun::make(['tenant_id' => $otherTenant->getKey(), 'period' => '2026-03-01'])
+            ->validate()
+            ->execute()
+    );
+    $mediaIds = ExportPayrollRun::make(['id' => $run->getKey(), 'payroll_target' => 'fake'])
+        ->validate()
+        ->execute()
+        ->pluck('id');
+
+    $this->user->givePermissionTo(
+        Permission::findOrCreate(route_to_permission('human-resources.payroll-runs.show', false), 'web')
+    );
+    $this->user->tenants()->sync([$this->dbTenant->getKey()]);
+    Context::forget('user_tenant_ids');
+    $this->actingAs($this->user->fresh(), 'web');
+
+    expect(resolve_static(Media::class, 'query')->whereKey($mediaIds)->exists())->toBeFalse();
 });
