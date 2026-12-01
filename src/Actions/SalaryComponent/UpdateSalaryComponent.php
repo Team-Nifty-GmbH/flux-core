@@ -61,7 +61,11 @@ class UpdateSalaryComponent extends FluxAction
                 ->errorBag('updateSalaryComponent');
         }
 
-        if ($validFrom && $validUntil && Carbon::parse($validUntil)->lt(Carbon::parse($validFrom))) {
+        if (
+            $validFrom
+            && $validUntil
+            && Carbon::parse($validUntil)->lt(Carbon::parse($validFrom))
+        ) {
             throw ValidationException::withMessages([
                 'valid_until' => [
                     __('validation.after_or_equal', ['attribute' => __('Valid Until'), 'date' => __('Valid From')]),

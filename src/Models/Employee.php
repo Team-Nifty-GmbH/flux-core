@@ -238,7 +238,9 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
 
     public function getMonthlyPersonnelCosts(?Carbon $date = null): array
     {
-        $date = ($date ?? now())->copy()->startOfDay();
+        $date = ($date ?? now())
+            ->copy()
+            ->startOfDay();
 
         $baseSalary = match ($this->salary_type) {
             SalaryTypeEnum::Hourly => bcdiv(
@@ -247,7 +249,8 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
                         $this->hourly_rate ?? 0,
                         $this->workTimeModelHistory
                             ->first(
-                                fn (EmployeeWorkTimeModel $assignment): bool => $assignment->valid_from
+                                fn (EmployeeWorkTimeModel $assignment): bool => $assignment
+                                    ->valid_from
                                     ->lte($date)
                                     && ! $assignment->valid_until?->lt($date)
                             )
@@ -264,7 +267,8 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
 
         $gross = $this->salaryComponents
             ->filter(
-                fn (SalaryComponent $salaryComponent): bool => ! $salaryComponent->valid_from?->isAfter($date)
+                fn (SalaryComponent $salaryComponent): bool => ! $salaryComponent->valid_from
+                    ?->isAfter($date)
                     && ! $salaryComponent->valid_until?->isBefore($date)
             )
             ->reduce(

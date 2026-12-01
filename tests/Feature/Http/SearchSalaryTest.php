@@ -26,7 +26,10 @@ test('salary components are not searchable', function (): void {
 });
 
 test('employees cannot be searched by hidden columns', function (array $payload): void {
-    $this->post(route('search', Employee::class), array_merge(['search' => '', 'searchFields' => ['name']], $payload))
+    $this->post(
+        route('search', Employee::class),
+        array_merge(['search' => '', 'searchFields' => ['name']], $payload)
+    )
         ->assertForbidden();
 })
     ->with([
@@ -36,16 +39,22 @@ test('employees cannot be searched by hidden columns', function (array $payload)
         'where assoc' => [['where' => ['base_salary' => 2000]]],
         'where table prefix' => [['where' => [['employees.base_salary', '>', 1999]]]],
         'where database prefix' => fn (): array => [
-            'where' => [[DB::connection()->getDatabaseName() . '.employees.base_salary', '>', 1999]],
+            'where' => [
+                [DB::connection()->getDatabaseName() . '.employees.base_salary', '>', 1999],
+            ],
         ],
         'where string keys' => [['where' => [['a' => 'base_salary', 'b' => '>', 'c' => 1999]]]],
         'where upper case' => [['where' => [['BASE_SALARY', '>', 1999]]]],
         'where in' => [['whereIn' => [['hourly_rate', [20]]]]],
         'where between' => [['whereBetween' => ['employer_contribution_rate', [1, 100]]]],
         'where relation' => [['whereRelation' => ['supervisor', 'base_salary', '>', 1999]]],
-        'nested relation field' => [['searchFields' => ['supervisor.base_salary'], 'search' => '2000']],
+        'nested relation field' => [
+            ['searchFields' => ['supervisor.base_salary'], 'search' => '2000'],
+        ],
         'where has hidden relation' => [['whereHas' => 'salaryComponents']],
-        'option value' => [['selected' => [2000], 'option-value' => 'base_salary', 'search' => null]],
+        'option value' => [
+            ['selected' => [2000], 'option-value' => 'base_salary', 'search' => null],
+        ],
     ]);
 
 test('employees stay searchable by visible columns', function (): void {
@@ -86,7 +95,10 @@ test('employees do not return salary data as requested fields', function (array 
     ]);
 
 test('employees cannot eager load salary components', function (array $payload): void {
-    $this->post(route('search', Employee::class), array_merge(['search' => 'Test', 'searchFields' => ['name']], $payload))
+    $this->post(
+        route('search', Employee::class),
+        array_merge(['search' => 'Test', 'searchFields' => ['name']], $payload)
+    )
         ->assertForbidden();
 })
     ->with([
@@ -95,21 +107,32 @@ test('employees cannot eager load salary components', function (array $payload):
     ]);
 
 test('departments cannot reach salary data through employees', function (array $payload): void {
-    $this->post(route('search', EmployeeDepartment::class), array_merge(['search' => '', 'searchFields' => ['name']], $payload))
+    $this->post(
+        route('search', EmployeeDepartment::class),
+        array_merge(['search' => '', 'searchFields' => ['name']], $payload)
+    )
         ->assertForbidden();
 })
     ->with([
         'with nested relation' => [['with' => ['employees.salarycomponents']]],
         'where relation array' => [['whereRelation' => ['employees', ['base_salary' => 2000]]]],
-        'where doesnt have relation array' => [['whereDoesntHaveRelation' => ['employees', ['base_salary' => 2000]]]],
+        'where doesnt have relation array' => [
+            ['whereDoesntHaveRelation' => ['employees', ['base_salary' => 2000]]],
+        ],
     ]);
 
 test('named arguments that point at salary data are rejected', function (string $model, array $payload): void {
-    $this->post(route('search', $model), array_merge(['search' => '', 'searchFields' => ['name']], $payload))
+    $this->post(
+        route('search', $model),
+        array_merge(['search' => '', 'searchFields' => ['name']], $payload)
+    )
         ->assertUnprocessable();
 })
     ->with([
-        'where between named' => [Employee::class, ['whereBetween' => ['column' => 'base_salary', 'values' => [1999, 2001]]]],
+        'where between named' => [
+            Employee::class,
+            ['whereBetween' => ['column' => 'base_salary', 'values' => [1999, 2001]]],
+        ],
         'where relation named array' => [
             EmployeeDepartment::class,
             ['whereRelation' => ['relation' => 'employees', 'column' => ['base_salary' => 2000]]],
@@ -117,18 +140,28 @@ test('named arguments that point at salary data are rejected', function (string 
     ]);
 
 test('activities cannot be filtered by logged changes', function (array $payload): void {
-    $this->post(route('search', Activity::class), array_merge(['search' => '', 'searchFields' => ['log_name']], $payload))
+    $this->post(
+        route('search', Activity::class),
+        array_merge(['search' => '', 'searchFields' => ['log_name']], $payload)
+    )
         ->assertForbidden();
 })
     ->with([
-        'where json path' => [['where' => [['attribute_changes->attributes->base_salary', '>', 1999]]]],
-        'where legacy json path' => [['where' => [['properties->attributes->base_salary', '>', 1999]]]],
+        'where json path' => [
+            ['where' => [['attribute_changes->attributes->base_salary', '>', 1999]]],
+        ],
+        'where legacy json path' => [
+            ['where' => [['properties->attributes->base_salary', '>', 1999]]],
+        ],
         'search field' => [['searchFields' => ['attribute_changes'], 'search' => 'base_salary']],
         'search legacy field' => [['searchFields' => ['properties'], 'search' => 'base_salary']],
     ]);
 
 test('logged salary changes of older rows are not returned', function (): void {
-    $logged = ['attributes' => ['base_salary' => 9000, 'job_title' => 'Developer'], 'old' => ['base_salary' => 2000]];
+    $logged = [
+        'attributes' => ['base_salary' => 9000, 'job_title' => 'Developer'],
+        'old' => ['base_salary' => 2000],
+    ];
 
     DB::table('activity_log')->insert([
         [
