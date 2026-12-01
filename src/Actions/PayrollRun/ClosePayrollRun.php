@@ -42,6 +42,17 @@ class ClosePayrollRun extends FluxAction
             ->validate()
             ->execute();
 
+        if ($payrollRun->lines()
+            ->whereNull('wage_type_id')
+            ->where('is_base_salary', true)
+            ->exists()
+        ) {
+            throw ValidationException::withMessages([
+                'id' => [__('Mark an active wage type for the base salary and the hourly wage before closing.')],
+            ])
+                ->errorBag('closePayrollRun');
+        }
+
         $start = $payrollRun->period->copy()->startOfMonth();
         $end = $payrollRun->period->copy()->endOfMonth();
 

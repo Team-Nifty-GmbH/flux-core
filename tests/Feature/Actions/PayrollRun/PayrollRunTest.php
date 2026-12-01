@@ -96,6 +96,11 @@ class RefusingPayrollTarget implements PayrollTarget
     }
 }
 
+beforeEach(function (): void {
+    app(WageType::class)->create(['name' => 'Salary', 'code' => '2000', 'is_base_salary' => true]);
+    app(WageType::class)->create(['name' => 'Hourly wage', 'code' => '2100', 'is_hourly_wage' => true]);
+});
+
 function payrollEmployee(array $attributes = []): Employee
 {
     return app(Employee::class)->create(array_merge([
@@ -162,7 +167,7 @@ test('a run snapshots base salary and the components due in its month', function
             (float) $line->amount,
         ])->all())
         ->toBe([
-            ['Base salary', true, null, 3000.0],
+            ['Base salary', true, '2000', 3000.0],
             ['Monthly bonus', false, '1200', 100.0],
             ['One off in March', false, null, 500.0],
         ]);
@@ -291,7 +296,7 @@ test('export hands the closed run to the chosen target and stores every file', f
 
     expect($media->pluck('file_name')->all())->toBe(['master-data.txt', 'payroll-data.txt'])
         ->and(file_get_contents($media->first()->getPath()))->toBe('Doe')
-        ->and(file_get_contents($media->last()->getPath()))->toBe('=3000.00')
+        ->and(file_get_contents($media->last()->getPath()))->toBe('2000=3000.00')
         ->and($run->payroll_target)->toBe('fake')
         ->and($run->exported_at)->not->toBeNull()
         ->and($run->getMedia('exports'))->toHaveCount(2);
@@ -738,4 +743,34 @@ test('a line keeps its soft deleted wage type', function (): void {
     $wageType->delete();
 
     expect($run->lines()->sole()->wageType?->getKey())->toBe($wageType->getKey());
+});
+
+test('closing is refused while no active wage type holds the base salary of a line', function (string $salaryType, string $flag): void {
+    payrollEmployee([
+        'salary_type' => $salaryType,
+        'base_salary' => $salaryType === SalaryTypeEnum::Hourly->value ? null : 3000,
+        'hourly_rate' => $salaryType === SalaryTypeEnum::Hourly->value ? 15 : null,
+    ]);
+    WageType::query()->where($flag, true)->update(['is_active' => false]);
+    $run = createPayrollRun();
+
+    expect(fn () => closePayrollRun($run))->toThrow(ValidationException::class);
+    expect($run->refresh()->state)->toBe(PayrollRunStateEnum::Open);
+})
+    ->with([
+        'monthly' => [SalaryTypeEnum::Monthly->value, 'is_base_salary'],
+        'hourly' => [SalaryTypeEnum::Hourly->value, 'is_hourly_wage'],
+    ]);
+
+test('a run without base salary lines closes without a marked wage type', function (): void {
+    WageType::query()->update(['is_base_salary' => false, 'is_hourly_wage' => false]);
+    $employee = payrollEmployee(['base_salary' => null]);
+    app(SalaryComponent::class)->create([
+        'employee_id' => $employee->getKey(),
+        'name' => 'Bonus',
+        'amount' => 100,
+        'payment_interval' => PaymentIntervalEnum::Monthly,
+    ]);
+
+    expect(closePayrollRun(createPayrollRun())->state)->toBe(PayrollRunStateEnum::Closed);
 });
