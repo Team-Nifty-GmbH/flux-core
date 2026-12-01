@@ -78,7 +78,7 @@ class MediaSource implements DataAwareRule, ValidationRule
         $valid = match (strtolower($mediaType ?? '')) {
             '' => $value instanceof SplFileInfo
                 || ($this->allowMediaId && is_array($value) && data_get($value, 'id'))
-                || resolve_static(static::class, 'isStagedPath', ['path' => $value]),
+                || static::isStagedPath($value),
             'base64' => is_string($value) && $this->base64FitsMaxFileSize($value),
             default => true,
         };

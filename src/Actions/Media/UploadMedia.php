@@ -113,7 +113,11 @@ class UploadMedia extends FluxAction
         $this->data['file_name'] ??= match (true) {
             data_get($this->data, 'media') instanceof UploadedFile => $this->data['media']->getClientOriginalName(),
             data_get($this->data, 'media') instanceof SplFileInfo,
-            resolve_static(MediaSource::class, 'isStagedPath', ['path' => data_get($this->data, 'media')]) => basename((string) $this->data['media']),
+            resolve_static(
+                MediaSource::class,
+                'isStagedPath',
+                ['path' => data_get($this->data, 'media')]
+            ) => basename((string) $this->data['media']),
             default => hash('sha512', microtime() . Str::uuid()),
         };
         $this->data['name'] ??= $this->data['file_name'];
