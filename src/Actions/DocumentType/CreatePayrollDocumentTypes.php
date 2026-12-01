@@ -62,7 +62,11 @@ class CreatePayrollDocumentTypes extends FluxAction
             ['name' => 'Notice from a social insurance agency'],
             ['name' => 'Proof of parenthood', 'is_owner_uploadable' => true],
             ['name' => 'Residence and work permit', 'is_owner_uploadable' => true],
-            ['name' => 'Proof of health insurance', 'is_owner_uploadable' => true, 'is_required' => true],
+            [
+                'name' => 'Proof of health insurance',
+                'is_owner_uploadable' => true,
+                'is_required' => true,
+            ],
         ];
     }
 }

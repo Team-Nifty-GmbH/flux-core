@@ -47,8 +47,11 @@ function employedEmployee(WorkTimeModel $workTimeModel, string $lastname): Emplo
     return $employee;
 }
 
-function personnelFileEntry(Employee $employee, DocumentType $documentType, array $attributes = []): Media
-{
+function personnelFileEntry(
+    Employee $employee,
+    DocumentType $documentType,
+    array $attributes = []
+): Media {
     return Media::factory()->create(array_merge([
         'model_type' => morph_alias(Employee::class),
         'model_id' => $employee->getKey(),
@@ -66,12 +69,22 @@ test('renders successfully', function (): void {
 });
 
 test('lists employed employees without an approved document of a required type', function (): void {
-    DocumentType::factory()->create(['name' => 'Optional', 'model_types' => ['employee'], 'is_required' => false]);
-    DocumentType::factory()->create(['name' => 'Contact only', 'model_types' => ['contact'], 'is_required' => true]);
+    DocumentType::factory()->create([
+        'name' => 'Optional',
+        'model_types' => ['employee'],
+        'is_required' => false,
+    ]);
+    DocumentType::factory()->create([
+        'name' => 'Contact only',
+        'model_types' => ['contact'],
+        'is_required' => true,
+    ]);
     $complete = employedEmployee($this->workTimeModel, 'Complete');
     personnelFileEntry($complete, $this->contract);
     $pending = employedEmployee($this->workTimeModel, 'Pending');
-    personnelFileEntry($pending, $this->contract, ['review_state' => DocumentReviewStateEnum::Pending]);
+    personnelFileEntry($pending, $this->contract, [
+        'review_state' => DocumentReviewStateEnum::Pending,
+    ]);
     $empty = employedEmployee($this->workTimeModel, 'Empty');
 
     $missing = Livewire::withoutLazyLoading()
