@@ -115,6 +115,7 @@ test('embeds the query once and hands the vector to every index', function (): v
     SearchSettings::fake([
         'semantic_search_enabled' => true,
         'embedder_url' => 'https://embedder.test/v1/embeddings',
+        'embedder_api_key' => null,
         'embedder_model' => 'test-embed',
         'semantic_ratio' => 0.5,
     ]);
@@ -142,6 +143,7 @@ test('falls back to keyword search when the embedder fails', function (): void {
     SearchSettings::fake([
         'semantic_search_enabled' => true,
         'embedder_url' => 'https://embedder.test/v1/embeddings',
+        'embedder_api_key' => null,
         'semantic_ratio' => 0.5,
     ]);
     Http::fake(['embedder.test/*' => Http::response([], 504)]);
