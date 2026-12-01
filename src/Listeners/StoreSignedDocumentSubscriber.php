@@ -4,6 +4,7 @@ namespace FluxErp\Listeners;
 
 use FluxErp\Events\DocumentSignedEvent;
 use FluxErp\View\Printing\DocumentTemplate\DocumentTemplateView;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -26,7 +27,7 @@ class StoreSignedDocumentSubscriber
                 ->print()
                 ->attachToModel();
         } catch (Throwable $exception) {
-            report($exception);
+            Log::warning('Could not file the signed document.', ['exception' => $exception]);
         }
     }
 

@@ -7,6 +7,7 @@ use FluxErp\Contracts\SignablePrintView;
 use FluxErp\Events\DocumentSignedEvent;
 use FluxErp\Models\Media;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -67,7 +68,7 @@ abstract class SignatureLinkGenerator extends Component
                 resolve_static(DocumentSignedEvent::class, 'class')
             );
         } catch (UnauthorizedException|ValidationException $exception) {
-            report($exception);
+            Log::warning('Could not subscribe to the signature of a document.', ['exception' => $exception]);
         }
 
         $this->generatedUrls[$printView] = URL::signedRoute(

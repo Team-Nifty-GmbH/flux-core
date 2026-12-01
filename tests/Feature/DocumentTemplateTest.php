@@ -28,7 +28,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -352,7 +352,7 @@ test('signature links need access to the employee', function (): void {
 
 test('a failing filing of the signed pdf keeps the signature and reports the error', function (): void {
     Storage::fake('local');
-    Exceptions::fake();
+    Log::spy();
     app()->bind(SignableDocumentTemplateView::class, FailingSignableDocumentTemplateView::class);
     $template = documentTemplate(['is_signable' => true]);
 
@@ -368,7 +368,9 @@ test('a failing filing of the signed pdf keeps the signature and reports the err
         ->assertReturned(true);
 
     expect($this->employee->media()->where('collection_name', 'signature')->exists())->toBeTrue();
-    Exceptions::assertReported(fn (RuntimeException $exception) => $exception->getMessage() === 'Filing failed');
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn (string $message, array $context) => data_get($context, 'exception')?->getMessage() === 'Filing failed')
+        ->once();
 });
 
 class FailingSignableDocumentTemplateView extends SignableDocumentTemplateView
@@ -460,7 +462,7 @@ test('a template chosen as print layout of an order type cannot be deleted', fun
 });
 
 test('a refused signature subscription still creates the link and is reported', function (): void {
-    Exceptions::fake();
+    Log::spy();
     app()->bind(CreateEventSubscription::class, RefusingCreateEventSubscription::class);
     $template = documentTemplate(['is_signable' => true]);
 
@@ -468,7 +470,9 @@ test('a refused signature subscription still creates the link and is reported', 
         ->call('setPublicLink', $template->printViewName())
         ->assertSet('generatedUrls', fn (array $urls) => array_key_exists($template->printViewName(), $urls));
 
-    Exceptions::assertReported(ValidationException::class);
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn (string $message, array $context) => data_get($context, 'exception') instanceof ValidationException)
+        ->once();
 });
 
 class RefusingCreateEventSubscription extends CreateEventSubscription
