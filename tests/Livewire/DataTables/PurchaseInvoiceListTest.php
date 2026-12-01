@@ -8,6 +8,8 @@ use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PurchaseInvoice;
 use Illuminate\Http\UploadedFile;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
 test('renders successfully', function (): void {
@@ -110,3 +112,16 @@ test('finishing reports a position without vat rate on that position', function 
 
     expect($purchaseInvoice->refresh()->order_id)->toBeNull();
 });
+
+test('the uploaded file of the media form is set only by an upload', function (): void {
+    $component = Livewire::test(PurchaseInvoiceList::class)
+        ->set('mediaForm.file', [UploadedFile::fake()->create('invoice.pdf', 10, 'application/pdf')]);
+
+    $uploaded = $component->get('mediaForm.uploadedFile');
+
+    expect($uploaded)->toHaveCount(1)
+        ->and($uploaded[0])->toBeInstanceOf(TemporaryUploadedFile::class)
+        ->and($uploaded[0]->getClientOriginalName())->toBe('invoice.pdf');
+
+    $component->set('mediaForm.uploadedFile', ['/etc/hosts']);
+})->throws(CannotUpdateLockedPropertyException::class);
