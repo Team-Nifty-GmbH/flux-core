@@ -48,10 +48,12 @@ class CalculatePayrollRun extends FluxAction
         $baseSalaryWageType = resolve_static(WageType::class, 'query')
             ->where('is_active', true)
             ->where('is_base_salary', true)
+            ->orderBy('id')
             ->first(['id', 'code']);
         $hourlyWageType = resolve_static(WageType::class, 'query')
             ->where('is_active', true)
             ->where('is_hourly_wage', true)
+            ->orderBy('id')
             ->first(['id', 'code']);
 
         $payrollRun->employeeQuery()
