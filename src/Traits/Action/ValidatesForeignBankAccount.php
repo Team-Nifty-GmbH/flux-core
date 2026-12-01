@@ -31,6 +31,7 @@ trait ValidatesForeignBankAccount
         Validator::validate($merged, [
             'bank_code' => [
                 'required_with:account_number',
+                'nullable',
                 app(NationalBankCode::class, [
                     'countryIso' => resolve_static(Country::class, 'query')
                         ->whereKey(data_get($merged, 'bank_country_id'))

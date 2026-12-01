@@ -375,3 +375,28 @@ test('a manual transfer invoice without any bank account is rejected', function 
     expect(fn () => CreateOrderFromPurchaseInvoice::make(['id' => $purchaseInvoice->getKey()])->validate())
         ->toThrow(ValidationException::class, 'IBAN');
 });
+
+test('an iban invoice with a bank country but no bank code creates the order', function (): void {
+    $this->paymentType->update(['requires_manual_transfer' => true]);
+    $de = Country::query()->where('iso_alpha2', 'DE')->first()
+        ?? Country::factory()->create([
+            'iso_alpha2' => 'DE',
+            'language_id' => $this->defaultLanguage->getKey(),
+            'currency_id' => $this->currency->getKey(),
+        ]);
+    $purchaseInvoice = ($this->createPurchaseInvoice)();
+    $purchaseInvoice->update([
+        'iban' => 'DE89370400440532013000',
+        'account_number' => null,
+        'bank_code' => null,
+        'bank_country_id' => $de->getKey(),
+    ]);
+
+    $order = CreateOrderFromPurchaseInvoice::make(['id' => $purchaseInvoice->getKey()])
+        ->validate()
+        ->execute();
+
+    expect($order->iban)->toBe('DE89370400440532013000')
+        ->and(ContactBankConnection::query()->where('contact_id', $this->contact->getKey())->sole()->iban)
+        ->toBe('DE89370400440532013000');
+});

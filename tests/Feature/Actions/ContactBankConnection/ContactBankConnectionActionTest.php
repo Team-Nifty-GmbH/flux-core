@@ -188,3 +188,22 @@ test('create credit account without iban', function (): void {
         ->is_credit_account->toBeTrue()
         ->iban->toBeNull();
 });
+
+test('an iban connection with a bank country but no bank code is accepted', function (): void {
+    $de = Country::query()->where('iso_alpha2', 'DE')->first()
+        ?? Country::factory()->create([
+            'iso_alpha2' => 'DE',
+            'language_id' => Language::factory(),
+            'currency_id' => Currency::factory(),
+        ]);
+
+    $conn = CreateContactBankConnection::make([
+        'contact_id' => $this->contact->getKey(),
+        'iban' => 'DE89370400440532013000',
+        'bank_country_id' => $de->getKey(),
+        'bank_code' => null,
+    ])->validate()->execute();
+
+    expect($conn->iban)->toBe('DE89370400440532013000')
+        ->and($conn->bank_code)->toBeNull();
+});
