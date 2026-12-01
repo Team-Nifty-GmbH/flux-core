@@ -20,8 +20,13 @@ class WageType extends FluxModel
                 }
 
                 resolve_static(WageType::class, 'query')
-                    ->whereKeyNot($wageType->getKey())
-                    ->where($flag, true)
+                    ->whereKey(
+                        resolve_static(WageType::class, 'query')
+                            ->whereKeyNot($wageType->getKey())
+                            ->where($flag, true)
+                            ->lockForUpdate()
+                            ->pluck('id')
+                    )
                     ->update([$flag => false]);
             }
         });
