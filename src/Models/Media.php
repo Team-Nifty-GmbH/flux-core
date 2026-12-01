@@ -45,7 +45,6 @@ class Media extends BaseMedia
     protected static function booted(): void
     {
         static::creating(function (Media $media): void {
-            // Conversions of a non public original follow the original's disk.
             if ($media->disk !== 'public') {
                 $media->conversions_disk = $media->disk;
             }

@@ -23,7 +23,6 @@ function makeMediaOnDisk(string $disk, string $conversionsDisk, string $thumbnai
 {
     // We can't rely on toMediaCollection() because it has side effects (writing actual files).
     // For URL generation we only need a valid Media instance whose attributes drive the URL builder.
-    // Without events so rows from before conversions followed the original's disk can be built.
     $media = Media::withoutEvents(fn () => Media::query()->forceCreate([
         'model_type' => 'user',
         'model_id' => test()->user->getKey(),

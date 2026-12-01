@@ -408,7 +408,6 @@ Route::middleware('web')
             Route::post('/push-subscription', UpsertPushSubscription::class);
 
             Route::get('/media/{media}/{filename}', function (Media $media) {
-                // The related model is queried with its own global scopes.
                 abort_unless($media->model()->exists(), 404);
 
                 return $media;

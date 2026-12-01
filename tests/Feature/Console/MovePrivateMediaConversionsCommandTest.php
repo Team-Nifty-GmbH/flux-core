@@ -10,7 +10,6 @@ function mediaWithPublicConversion(object $model, string $disk): Media
     $media = $model->addMedia(UploadedFile::fake()->image(Str::random() . '.png', 800, 600))
         ->toMediaCollection(diskName: $disk);
 
-    // Simulate the state before conversions followed the original's disk.
     Storage::disk($disk)->deleteDirectory(dirname($media->getPathRelativeToRoot('thumb')));
     $media->conversions_disk = 'public';
     $media->generated_conversions = ['thumb' => true];
@@ -63,7 +62,6 @@ test('keeps the public conversion and the disk when writing to the target disk f
     $media = mediaWithPublicConversion($this->user, 'local');
     $path = $media->getPathRelativeToRoot('thumb');
 
-    // A disk the files cannot be written to.
     config(['filesystems.disks.unwritable' => ['driver' => 'local', 'root' => '/dev/null/unwritable']]);
     $media->disk = 'unwritable';
     $media->saveQuietly();
@@ -74,4 +72,20 @@ test('keeps the public conversion and the disk when writing to the target disk f
 
     expect($media->refresh()->conversions_disk)->toBe('public')
         ->and(Storage::disk('public')->get($path))->toBe('thumb-bytes');
+});
+
+test('keeps every public conversion when one of several files cannot be written', function (): void {
+    $media = mediaWithPublicConversion($this->user, 'local');
+    $thumb = $media->getPathRelativeToRoot('thumb');
+    $preview = $media->getPathRelativeToRoot('preview');
+    Storage::disk('public')->put($preview, 'preview-bytes');
+    Storage::disk('local')->makeDirectory($thumb);
+
+    $this->artisan('flux:move-private-media-conversions')
+        ->expectsOutputToContain('Media that could not be moved: 1')
+        ->assertFailed();
+
+    expect($media->refresh()->conversions_disk)->toBe('public')
+        ->and(Storage::disk('public')->get($preview))->toBe('preview-bytes')
+        ->and(Storage::disk('public')->get($thumb))->toBe('thumb-bytes');
 });

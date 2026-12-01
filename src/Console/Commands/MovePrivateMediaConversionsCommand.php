@@ -43,29 +43,23 @@ class MovePrivateMediaConversionsCommand extends Command
                             continue;
                         }
 
-                        $failed = false;
-
                         foreach ($files as $file) {
-                            // Keep the public copy until the file is safely on the target disk.
                             if (! $this->copyFile($public, $item->disk, $file)) {
-                                $failed = true;
+                                $failedCount++;
 
-                                continue;
+                                continue 2;
                             }
-
-                            $public->delete($file);
-                            $fileCount++;
-                        }
-
-                        if ($failed) {
-                            $failedCount++;
-
-                            continue;
                         }
 
                         $item->conversions_disk = $item->disk;
                         $item->saveQuietly();
                         $mediaCount++;
+                        $fileCount += count($files);
+
+                        if (! $public->delete($files)) {
+                            error('Public conversions of media ' . $item->getKey() . ' could not be deleted.');
+                            $failedCount++;
+                        }
                     }
                 }
             );
@@ -84,9 +78,11 @@ class MovePrivateMediaConversionsCommand extends Command
 
     protected function copyFile(Filesystem $public, string $disk, string $file): bool
     {
-        $stream = $public->readStream($file);
+        $stream = null;
 
         try {
+            $stream = $public->readStream($file);
+
             return $stream && Storage::disk($disk)->writeStream($file, $stream);
         } catch (Throwable) {
             return false;
