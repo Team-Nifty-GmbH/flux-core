@@ -624,3 +624,25 @@ test('export stores the files of the target byte for byte', function (): void {
     expect(file_get_contents($media->first()->getPath()))->toBe("\xEF\xBB\xBF 1;2\r\n")
         ->and(file_get_contents($media->last()->getPath()))->toBe('');
 });
+
+test('base salary lines carry the wage type marked for their salary type', function (): void {
+    $baseSalary = app(WageType::class)->create(['name' => 'Salary', 'code' => '2000', 'is_base_salary' => true]);
+    $hourlyWage = app(WageType::class)->create(['name' => 'Hourly wage', 'code' => '2100', 'is_hourly_wage' => true]);
+    payrollEmployee(['lastname' => 'Monthly']);
+    payrollEmployee(['lastname' => 'Annual', 'salary_type' => SalaryTypeEnum::Annual, 'base_salary' => 48000]);
+    payrollEmployee([
+        'lastname' => 'Hourly',
+        'salary_type' => SalaryTypeEnum::Hourly,
+        'base_salary' => null,
+        'hourly_rate' => 15,
+    ]);
+
+    $lines = createPayrollRun()->lines()->with('employee')->get()->keyBy('employee.lastname');
+
+    expect($lines->map(fn (PayrollRunLine $line): array => [$line->wage_type_id, $line->wage_type_code])->all())
+        ->toBe([
+            'Monthly' => [$baseSalary->getKey(), '2000'],
+            'Annual' => [$baseSalary->getKey(), '2000'],
+            'Hourly' => [$hourlyWage->getKey(), '2100'],
+        ]);
+});

@@ -8,6 +8,7 @@ use FluxErp\Enums\SalaryTypeEnum;
 use FluxErp\Models\Employee;
 use FluxErp\Models\PayrollRun;
 use FluxErp\Models\SalaryComponent;
+use FluxErp\Models\WageType;
 use FluxErp\Rulesets\PayrollRun\PayrollRunIdRuleset;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
@@ -44,6 +45,15 @@ class CalculatePayrollRun extends FluxAction
 
         $payrollRun->lines()->delete();
 
+        $baseSalaryWageType = resolve_static(WageType::class, 'query')
+            ->where('is_active', true)
+            ->where('is_base_salary', true)
+            ->first(['id', 'code']);
+        $hourlyWageType = resolve_static(WageType::class, 'query')
+            ->where('is_active', true)
+            ->where('is_hourly_wage', true)
+            ->first(['id', 'code']);
+
         $payrollRun->employeeQuery()
             ->withSum(
                 ['employeeDays' => fn (Builder $query) => $query
@@ -54,7 +64,7 @@ class CalculatePayrollRun extends FluxAction
             ->with('salaryComponents.wageType')
             ->orderBy('id')
             ->get()
-            ->each(function (Employee $employee) use ($payrollRun, $start): void {
+            ->each(function (Employee $employee) use ($payrollRun, $start, $baseSalaryWageType, $hourlyWageType): void {
                 $quantity = null;
                 $baseSalary = match ($employee->salary_type) {
                     SalaryTypeEnum::Hourly => is_null($employee->hourly_rate)
@@ -70,8 +80,14 @@ class CalculatePayrollRun extends FluxAction
                 };
 
                 if (! is_null($baseSalary)) {
+                    $wageType = $employee->salary_type === SalaryTypeEnum::Hourly
+                        ? $hourlyWageType
+                        : $baseSalaryWageType;
+
                     $payrollRun->lines()->create([
                         'employee_id' => $employee->getKey(),
+                        'wage_type_id' => $wageType?->getKey(),
+                        'wage_type_code' => $wageType?->code,
                         'label' => __('Base salary'),
                         'quantity' => $quantity,
                         'amount' => bcround($baseSalary, 2),

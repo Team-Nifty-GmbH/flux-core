@@ -15,6 +15,16 @@
                 wire:model="wageTypeForm.is_active"
                 :label="__('Is Active')"
             />
+            <x-toggle
+                wire:model="wageTypeForm.is_base_salary"
+                :label="__('Base salary')"
+                :hint="__('Used for the base salary of monthly and annual salaries in payroll runs.')"
+            />
+            <x-toggle
+                wire:model="wageTypeForm.is_hourly_wage"
+                :label="__('Hourly wage')"
+                :hint="__('Used for the base salary of hourly wages in payroll runs.')"
+            />
         </div>
 
         <x-slot:footer>

@@ -12,6 +12,8 @@ class CreateWageTypeRuleset extends FluxRuleset
             'name' => 'required|string|max:255',
             'code' => 'nullable|string|max:255',
             'is_active' => 'boolean',
+            'is_base_salary' => 'boolean',
+            'is_hourly_wage' => 'boolean',
         ];
     }
 }

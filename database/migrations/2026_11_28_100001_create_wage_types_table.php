@@ -14,6 +14,8 @@ return new class() extends Migration
             $table->string('name');
             $table->string('code')->nullable();
             $table->boolean('is_active')->default(true);
+            $table->boolean('is_base_salary')->default(false);
+            $table->boolean('is_hourly_wage')->default(false);
 
             $table->timestamp('created_at')->nullable();
             $table->string('created_by')->nullable();
