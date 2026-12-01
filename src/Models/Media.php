@@ -133,7 +133,11 @@ class Media extends BaseMedia
     public function hasIntactFile(): bool
     {
         return ! is_null($this->checksum)
-            && rescue(fn () => hash_equals($this->checksum, $this->calculateChecksum()), false, false);
+            && rescue(
+                fn () => hash_equals($this->checksum, $this->calculateChecksum()),
+                false,
+                false
+            );
     }
 
     public function isLocked(): bool

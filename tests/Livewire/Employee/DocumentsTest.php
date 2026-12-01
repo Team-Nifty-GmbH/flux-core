@@ -143,7 +143,12 @@ test('uploading a new version links it to the previous document', function (): v
         ->assertHasNoErrors()
         ->assertReturned(true);
 
-    expect(Media::query()->withoutGlobalScopes()->where('previous_version_id', $previous->getKey())->sole())
+    expect(
+        Media::query()
+            ->withoutGlobalScopes()
+            ->where('previous_version_id', $previous->getKey())
+            ->sole()
+    )
         ->model_id->toBe($this->employee->getKey());
 });
 

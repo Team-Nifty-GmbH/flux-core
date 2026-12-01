@@ -314,7 +314,8 @@ class DocumentList extends BaseDataTable
             ->addSelect(['review_state', 'retain_until'])
             ->withExists([
                 'nextVersion',
-                'documentType as document_type_is_active' => fn (Builder $query) => $query->where('is_active', true),
+                'documentType as document_type_is_active' => fn (Builder $query) => $query
+                    ->where('is_active', true),
             ]);
     }
 
