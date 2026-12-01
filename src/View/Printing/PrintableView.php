@@ -8,6 +8,7 @@ use Dompdf\Canvas;
 use Dompdf\FontMetrics;
 use Dompdf\Options;
 use FluxErp\Actions\Media\UploadMedia;
+use FluxErp\Contracts\OffersPrinting;
 use FluxErp\Contracts\SignablePrintView;
 use FluxErp\Models\Tenant;
 use FluxErp\Printing\Printable;
@@ -185,13 +186,18 @@ abstract class PrintableView extends Component implements Responsable
 
         if (! $this->preview) {
             $model = $this->getModel();
+            $printViewName = $this->getPrintViewName();
             activity()
                 ->performedOn($model)
                 ->event('pdf_created')
                 ->log(
                     __(
                         ':view PDF created',
-                        ['view' => $this->getPrintViewName()]
+                        [
+                            'view' => $model instanceof OffersPrinting && ! is_null($printViewName)
+                                ? $model->getPrintViewLabel($printViewName)
+                                : $printViewName,
+                        ]
                     )
                 );
         }

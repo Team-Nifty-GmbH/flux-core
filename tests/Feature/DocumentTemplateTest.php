@@ -7,6 +7,7 @@ use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Events\DocumentSignedEvent;
 use FluxErp\Livewire\Employee\SignatureLinkGenerator;
 use FluxErp\Livewire\Features\SignaturePublicLink;
+use FluxErp\Models\Activity;
 use FluxErp\Models\Address;
 use FluxErp\Models\Contact;
 use FluxErp\Models\Currency;
@@ -407,4 +408,21 @@ test('a template view without print view name refuses to guess the template', fu
 
     expect(fn () => DocumentTemplateView::make($this->employee)->getTemplate())
         ->toThrow(LogicException::class);
+});
+
+test('the activity log names the printed template', function (): void {
+    $template = documentTemplate(['name' => 'Arbeitsvertrag']);
+
+    DocumentTemplateView::make($this->employee)
+        ->setPrintViewName($template->printViewName())
+        ->print();
+
+    expect(
+        Activity::query()
+            ->where('subject_type', $this->employee->getMorphClass())
+            ->where('subject_id', $this->employee->getKey())
+            ->where('event', 'pdf_created')
+            ->value('description')
+    )
+        ->toBe('Arbeitsvertrag PDF created');
 });
