@@ -10,7 +10,7 @@ class ContactBankConnectionList extends BaseDataTable
         'iban',
         'account_number',
         'bank_name',
-        'bankCountry.name',
+        'bank_country.name',
     ];
 
     protected string $model = ContactBankConnection::class;

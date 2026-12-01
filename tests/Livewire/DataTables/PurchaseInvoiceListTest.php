@@ -3,6 +3,8 @@
 use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Livewire\DataTables\PurchaseInvoiceList;
 use FluxErp\Models\Contact;
+use FluxErp\Models\ContactBankConnection;
+use FluxErp\Models\Country;
 use FluxErp\Models\Currency;
 use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
@@ -158,4 +160,40 @@ test('saving an account number without bank code, country and bic fails', functi
         ]);
 
     expect($purchaseInvoice->refresh()->account_number)->toBeNull();
+});
+
+test('selecting a contact takes the account data of its bank connection and resets it on switch', function (): void {
+    $country = Country::factory()->create([
+        'language_id' => $this->defaultLanguage->getKey(),
+        'currency_id' => Currency::default()->getKey(),
+    ]);
+    $accountContact = Contact::factory()->create();
+    ContactBankConnection::factory()->create([
+        'contact_id' => $accountContact->getKey(),
+        'iban' => null,
+        'account_number' => '123456789',
+        'bank_code' => '021000021',
+        'bank_country_id' => $country->getKey(),
+        'bic' => 'CHASUS33',
+    ]);
+    $ibanContact = Contact::factory()->create();
+    ContactBankConnection::factory()->create([
+        'contact_id' => $ibanContact->getKey(),
+        'iban' => 'AT611904300234573201',
+        'account_number' => null,
+        'bank_code' => null,
+        'bank_country_id' => null,
+    ]);
+
+    Livewire::test(PurchaseInvoiceList::class)
+        ->call('fillFromSelectedContact', $accountContact->getKey())
+        ->assertSet('purchaseInvoiceForm.iban', null)
+        ->assertSet('purchaseInvoiceForm.account_number', '123456789')
+        ->assertSet('purchaseInvoiceForm.bank_code', '021000021')
+        ->assertSet('purchaseInvoiceForm.bank_country_id', $country->getKey())
+        ->call('fillFromSelectedContact', $ibanContact->getKey())
+        ->assertSet('purchaseInvoiceForm.iban', 'AT611904300234573201')
+        ->assertSet('purchaseInvoiceForm.account_number', null)
+        ->assertSet('purchaseInvoiceForm.bank_code', null)
+        ->assertSet('purchaseInvoiceForm.bank_country_id', null);
 });
