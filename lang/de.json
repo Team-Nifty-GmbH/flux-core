@@ -2999,6 +2999,7 @@
     "The dashboard was saved as default for the role ':role'.": "Das Dashboard wurde als Standard für die Rolle ':role' gespeichert.",
     "The debit and credit account must differ.": "Sollkonto und Habenkonto müssen sich unterscheiden.",
     "The default mail account must be one of the selected mail accounts.": "Das Standard-Mailkonto muss eines der ausgewählten Mailkonten sein.",
+    "The document template is used as print layout of an order type.": "Die Dokumentvorlage ist als Drucklayout einer Auftragsart hinterlegt.",
     "The employee is already assigned to this work time model": "Der Mitarbeiter ist bereits diesem Arbeitszeitmodell zugewiesen",
     "The extra repayment cannot be executed after the loan ends.": "Die Sondertilgung kann nicht nach dem Ende des Darlehens ausgeführt werden.",
     "The extra repayment cannot be executed before the loan starts.": "Die Sondertilgung kann nicht vor dem Beginn des Darlehens ausgeführt werden.",

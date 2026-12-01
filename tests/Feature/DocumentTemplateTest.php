@@ -1,6 +1,7 @@
 <?php
 
 use FluxErp\Actions\DocumentTemplate\CreateDocumentTemplate;
+use FluxErp\Actions\DocumentTemplate\DeleteDocumentTemplate;
 use FluxErp\Actions\Printing;
 use FluxErp\Console\Commands\Init\InitPermissions;
 use FluxErp\Enums\OrderTypeEnum;
@@ -425,4 +426,25 @@ test('the activity log names the printed template', function (): void {
             ->value('description')
     )
         ->toBe('Arbeitsvertrag PDF created');
+});
+
+test('a template chosen as print layout of an order type cannot be deleted', function (): void {
+    $template = documentTemplate(['model_type' => morph_alias(Order::class)]);
+    $orderType = OrderType::factory()
+        ->hasAttached(factory: $this->dbTenant, relationship: 'tenants')
+        ->create([
+            'order_type_enum' => OrderTypeEnum::Order->value,
+            'print_layouts' => ['offer', $template->printViewName()],
+        ]);
+
+    expect(fn () => DeleteDocumentTemplate::make(['id' => $template->getKey()])->validate())
+        ->toThrow(ValidationException::class);
+
+    $orderType->update(['print_layouts' => ['offer']]);
+
+    DeleteDocumentTemplate::make(['id' => $template->getKey()])
+        ->validate()
+        ->execute();
+
+    expect(resolve_static(DocumentTemplate::class, 'query')->whereKey($template->getKey())->exists())->toBeFalse();
 });
