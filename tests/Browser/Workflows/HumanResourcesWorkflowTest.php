@@ -9,6 +9,7 @@ use FluxErp\Models\Media;
 use FluxErp\Models\Permission;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Number;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -133,12 +134,7 @@ test('salary tab saves the salary and a component and updates the costs', functi
 });
 
 test('personnel file takes an employee upload for review and locks it after approval', function (): void {
-    config([
-        'filesystems.disks.private' => [
-            'driver' => 'local',
-            'root' => storage_path('app/private'),
-        ],
-    ]);
+    Storage::fake('local');
     Queue::fake();
 
     $employee = app(Employee::class)->create([

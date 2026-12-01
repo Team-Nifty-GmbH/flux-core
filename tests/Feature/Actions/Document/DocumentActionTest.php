@@ -20,13 +20,7 @@ use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Exceptions\UnauthorizedException;
 
 beforeEach(function (): void {
-    config([
-        'filesystems.disks.private' => [
-            'driver' => 'local',
-            'root' => storage_path('app/private'),
-        ],
-    ]);
-    Storage::fake('private');
+    Storage::fake('local');
     Queue::fake();
 
     $this->employeeUser = User::factory()->create(['is_active' => true]);
@@ -196,7 +190,8 @@ test('a rejected document keeps its file and can be deleted', function (): void 
     expect($rejected->review_state)->toBe(DocumentReviewStateEnum::Rejected)
         ->and($rejected->review_note)->toBe('Wrong person')
         ->and($rejected->retain_until)->toBeNull()
-        ->and(Storage::disk('private')->exists($rejected->getPathRelativeToRoot()))->toBeTrue()
+        ->and(Storage::disk($rejected->disk)->exists($rejected->getPathRelativeToRoot()))
+        ->toBeTrue()
         ->and(DeleteDocument::make(['id' => $media->getKey()])->validate()->execute())->toBeTrue();
 });
 
@@ -207,7 +202,7 @@ test('a locked document cannot be deleted before its retention ends', function (
         ->toThrow(ValidationException::class);
 
     expect(Media::query()->withoutGlobalScopes()->whereKey($media->getKey())->exists())->toBeTrue()
-        ->and(Storage::disk('private')->exists($media->getPathRelativeToRoot()))->toBeTrue();
+        ->and(Storage::disk($media->disk)->exists($media->getPathRelativeToRoot()))->toBeTrue();
 
     $this->travelTo('2032-01-01');
 
