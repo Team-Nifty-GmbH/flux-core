@@ -437,3 +437,71 @@ test('a supervisor in another tenant than the acting user is notified', function
 
     Notification::assertSentTo($supervisorUser, AbsenceRequestCreatedNotification::class);
 });
+
+test('an inactive supervisor employee is skipped in favour of the department manager', function (): void {
+    $managerUser = ($this->createUser)();
+    $manager = ($this->createEmployee)([], $managerUser);
+    $department = CreateEmployeeDepartment::make([
+        'name' => 'Inactive Supervisor Employee Dept',
+        'manager_employee_id' => $manager->getKey(),
+    ])
+        ->validate()
+        ->execute();
+
+    $supervisorUser = ($this->createUser)();
+    $supervisor = ($this->createEmployee)([], $supervisorUser);
+    $supervisor->update(['is_active' => false]);
+
+    $employee = ($this->createEmployee)([
+        'employee_department_id' => $department->getKey(),
+        'supervisor_id' => $supervisor->getKey(),
+    ]);
+
+    ($this->requestAbsence)($employee->getKey());
+
+    Notification::assertSentTo($managerUser, AbsenceRequestCreatedNotification::class);
+    Notification::assertNotSentTo($supervisorUser, AbsenceRequestCreatedNotification::class);
+});
+
+test('nothing is sent when neither supervisor nor department manager is suitable', function (): void {
+    $managerUser = ($this->createUser)();
+    $manager = ($this->createEmployee)([], $managerUser);
+    $department = CreateEmployeeDepartment::make([
+        'name' => 'Unsuitable Dept',
+        'manager_employee_id' => $manager->getKey(),
+    ])
+        ->validate()
+        ->execute();
+    $managerUser->update(['is_active' => false]);
+
+    $supervisorUser = ($this->createUser)();
+    $supervisor = ($this->createEmployee)([], $supervisorUser);
+    $supervisor->update(['is_active' => false]);
+
+    $employee = ($this->createEmployee)([
+        'employee_department_id' => $department->getKey(),
+        'supervisor_id' => $supervisor->getKey(),
+    ]);
+
+    ($this->requestAbsence)($employee->getKey());
+
+    Notification::assertNothingSent();
+});
+
+test('an inactive department manager without a supervisor is not notified', function (): void {
+    $managerUser = ($this->createUser)();
+    $manager = ($this->createEmployee)([], $managerUser);
+    $department = CreateEmployeeDepartment::make([
+        'name' => 'Inactive Manager Dept',
+        'manager_employee_id' => $manager->getKey(),
+    ])
+        ->validate()
+        ->execute();
+    $manager->update(['is_active' => false]);
+
+    $employee = ($this->createEmployee)(['employee_department_id' => $department->getKey()]);
+
+    ($this->requestAbsence)($employee->getKey());
+
+    Notification::assertNothingSent();
+});

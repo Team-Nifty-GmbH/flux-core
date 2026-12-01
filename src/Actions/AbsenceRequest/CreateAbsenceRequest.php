@@ -58,7 +58,8 @@ class CreateAbsenceRequest extends FluxAction
                 ->with('user')
                 ->first(),
         ])
-            ->first(fn (?Employee $approver): bool => $approver?->user?->is_active
+            ->first(fn (?Employee $approver): bool => $approver?->is_active
+                && $approver->user?->is_active
                 && $approver->user->getKey() !== $authId
             )
             ?->user
