@@ -58,7 +58,12 @@ trait LogsActivity
     protected function getSecretAttributes(): array
     {
         return array_merge(
-            array_keys(array_filter($this->getCasts(), fn (mixed $cast): bool => $cast === 'hashed')),
+            array_keys(
+                array_filter(
+                    $this->getCasts(),
+                    fn (mixed $cast): bool => $cast === 'hashed'
+                )
+            ),
             encrypted_attributes($this)
         );
     }

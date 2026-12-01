@@ -158,7 +158,8 @@ class QueryBuilder
             'text',
         ];
 
-        $allowed = $model::getColumns()->whereNotIn('Field', encrypted_attributes($model));
+        $allowed = $model::getColumns()
+            ->whereNotIn('Field', encrypted_attributes($model));
 
         $exact = [];
         $partial = [];
