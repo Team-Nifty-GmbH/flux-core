@@ -59,7 +59,7 @@ class Printing extends FluxAction
             return;
         }
 
-        $permission = print_view_to_permission($this->getData('view'), $model->getMorphClass());
+        $permission = $model->getPrintViewPermission($this->getData('view'));
 
         try {
             $denied = auth()->user()?->hasPermissionTo($permission) === false;

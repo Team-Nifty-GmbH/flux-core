@@ -2,6 +2,7 @@
 
 use FluxErp\Actions\DocumentTemplate\CreateDocumentTemplate;
 use FluxErp\Actions\Printing;
+use FluxErp\Console\Commands\Init\InitPermissions;
 use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Events\DocumentSignedEvent;
 use FluxErp\Livewire\Employee\SignatureLinkGenerator;
@@ -16,14 +17,17 @@ use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\Permission;
 use FluxErp\Models\PriceList;
+use FluxErp\Models\Role;
 use FluxErp\Notifications\Order\DocumentSignedNotification;
 use FluxErp\View\Printing\DocumentTemplate\SignableDocumentTemplateView;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
+use Spatie\Permission\Exceptions\UnauthorizedException;
 
 beforeEach(function (): void {
     $this->employee = app(Employee::class)->create([
@@ -277,10 +281,29 @@ test('order types can pick order templates as print layout', function (): void {
         ->toBe(['value' => $template->printViewName(), 'label' => 'Rahmenvertrag']);
 });
 
-test('templates create no print permissions', function (): void {
+test('templates share one print permission per model type', function (): void {
     $template = documentTemplate(['model_type' => morph_alias(Order::class)]);
+    $role = Role::findOrCreate('Accounting', 'web');
 
-    expect(app(Order::class)->getAvailableViews())->not->toContain($template->printViewName());
+    Artisan::call(InitPermissions::class);
+
+    expect(app(Order::class)->getAvailableViews())->not->toContain($template->printViewName())
+        ->and(Permission::query()->where('name', 'like', 'print.%.document-template-%')->exists())->toBeFalse()
+        ->and(Permission::query()->where('name', 'print.order.document-template')->pluck('guard_name')->sort()->values()->all())
+        ->toBe(['token', 'web'])
+        ->and($role->refresh()->hasPermissionTo('print.employee.document-template'))->toBeTrue();
+});
+
+test('templates need the template print permission of their model type', function (): void {
+    $template = documentTemplate();
+    Permission::findOrCreate('print.employee.document-template', 'web');
+
+    expect($this->employee->resolvePrintViews())->not->toHaveKey($template->printViewName())
+        ->and(fn () => printTemplate($this->employee, $template))->toThrow(UnauthorizedException::class);
+
+    $this->user->givePermissionTo('print.employee.document-template');
+
+    expect($this->employee->refresh()->resolvePrintViews())->toHaveKey($template->printViewName());
 });
 
 test('the employee signature links cannot be moved to another employee', function (): void {

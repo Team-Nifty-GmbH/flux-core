@@ -56,6 +56,14 @@ trait Printable
             : __($printViewName);
     }
 
+    public function getPrintViewPermission(string $printViewName): string
+    {
+        return print_view_to_permission(
+            str_starts_with($printViewName, 'document-template-') ? 'document-template' : $printViewName,
+            $this->getMorphClass()
+        );
+    }
+
     public function getPrintViews(): array
     {
         return [];
@@ -83,7 +91,7 @@ trait Printable
 
                 try {
                     return $user
-                        ?->hasPermissionTo(print_view_to_permission($key, $this->getMorphClass()))
+                        ?->hasPermissionTo($this->getPrintViewPermission($key))
                         ?? true;
                 } catch (PermissionDoesNotExist) {
                     return ! $user instanceof Token;
