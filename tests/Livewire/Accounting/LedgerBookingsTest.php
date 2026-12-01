@@ -80,7 +80,10 @@ test('depreciation bookings are marked and cannot be deleted from the page', fun
     ])
         ->validate()
         ->execute();
-    BookFixedAssetDepreciations::make(['fixed_asset_id' => $fixedAsset->getKey(), 'until' => '2026-03-31'])
+    BookFixedAssetDepreciations::make([
+        'fixed_asset_id' => $fixedAsset->getKey(),
+        'until' => '2026-03-31',
+    ])
         ->validate()
         ->execute();
     $booking = LedgerBooking::query()->sole();
@@ -89,7 +92,8 @@ test('depreciation bookings are marked and cannot be deleted from the page', fun
         ->call('loadData')
         ->assertOk();
 
-    expect(data_get($component->instance()->getDataForTesting(), 'data.0.is_depreciation'))->toBeTrue();
+    expect(data_get($component->instance()->getDataForTesting(), 'data.0.is_depreciation'))
+        ->toBeTrue();
 
     $component->call('delete', $booking->getKey())
         ->assertReturned(false);

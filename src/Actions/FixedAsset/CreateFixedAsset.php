@@ -30,7 +30,8 @@ class CreateFixedAsset extends FluxAction
         $fixedAsset = app(FixedAsset::class, ['attributes' => $this->getData()]);
         $fixedAsset->save();
 
-        $fixedAsset->depreciations()->createMany($this->schedule);
+        $fixedAsset->depreciations()
+            ->createMany($this->schedule);
 
         $fixedAsset->calculateBookValue()
             ->save();

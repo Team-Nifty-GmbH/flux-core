@@ -40,7 +40,11 @@ class CreateLedgerBooking extends FluxAction
     {
         parent::validateData();
 
-        if (resolve_static(FixedAssetDepreciation::class, 'isMorphType', [$this->getData('source_type')])) {
+        if (resolve_static(
+            FixedAssetDepreciation::class,
+            'isMorphType',
+            [$this->getData('source_type')]
+        )) {
             throw ValidationException::withMessages([
                 'source_type' => [__('Depreciation bookings are managed by their fixed asset.')],
             ]);

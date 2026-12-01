@@ -121,7 +121,10 @@ test('create fixed asset rejects a depreciation start before the acquisition', f
 })->throws(ValidationException::class);
 
 test('create fixed asset rejects an amount too small for the useful life', function (): void {
-    CreateFixedAsset::make(baseFixedAssetData(['acquisition_cost' => '0.10', 'useful_life_months' => 36]))
+    CreateFixedAsset::make(baseFixedAssetData([
+        'acquisition_cost' => '0.10',
+        'useful_life_months' => 36,
+    ]))
         ->validate()
         ->execute();
 })->throws(ValidationException::class);
@@ -150,7 +153,11 @@ test('update fixed asset keeps the schedule when unchanged values are sent', fun
 
     $updated = UpdateFixedAsset::make(array_merge(
         baseFixedAssetData(['name' => 'Renamed van']),
-        ['id' => $fixedAsset->getKey(), 'depreciation_starts_at' => '2026-03-20', 'residual_value' => 0]
+        [
+            'id' => $fixedAsset->getKey(),
+            'depreciation_starts_at' => '2026-03-20',
+            'residual_value' => 0,
+        ]
     ))
         ->validate()
         ->execute();
@@ -160,7 +167,9 @@ test('update fixed asset keeps the schedule when unchanged values are sent', fun
 });
 
 test('update fixed asset starts depreciating in the acquisition month when the start is cleared', function (): void {
-    $fixedAsset = CreateFixedAsset::make(baseFixedAssetData(['depreciation_starts_at' => '2026-05-01']))
+    $fixedAsset = CreateFixedAsset::make(
+        baseFixedAssetData(['depreciation_starts_at' => '2026-05-01'])
+    )
         ->validate()
         ->execute();
 
@@ -172,7 +181,14 @@ test('update fixed asset starts depreciating in the acquisition month when the s
         ->execute();
 
     expect($updated->depreciation_starts_at->toDateString())->toBe('2026-03-20')
-        ->and($updated->depreciations()->orderBy('sequence')->first()->booking_date->toDateString())->toBe('2026-03-31');
+        ->and(
+            $updated->depreciations()
+                ->orderBy('sequence')
+                ->first()
+                ->booking_date
+                ->toDateString()
+        )
+        ->toBe('2026-03-31');
 });
 
 test('update fixed asset rejects schedule changes once a depreciation is booked', function (): void {
@@ -199,14 +215,19 @@ test('the stored book value follows the depreciation bookings', function (): voi
 });
 
 test('depreciations up to the externally depreciated month count towards the book value', function (): void {
-    $fixedAsset = CreateFixedAsset::make(baseFixedAssetData(['externally_depreciated_until' => '2026-05-31']))
+    $fixedAsset = CreateFixedAsset::make(
+        baseFixedAssetData(['externally_depreciated_until' => '2026-05-31'])
+    )
         ->validate()
         ->execute();
 
     expect($fixedAsset->book_value)->toEqual(34500)
         ->and($fixedAsset->hasBookedDepreciations())->toBeFalse();
 
-    $updated = UpdateFixedAsset::make(['id' => $fixedAsset->getKey(), 'externally_depreciated_until' => null])
+    $updated = UpdateFixedAsset::make([
+        'id' => $fixedAsset->getKey(),
+        'externally_depreciated_until' => null,
+    ])
         ->validate()
         ->execute();
 
@@ -237,13 +258,17 @@ test('create fixed asset accepts a purchase order', function (): void {
 });
 
 test('create fixed asset rejects an order that is not a purchase', function (): void {
-    CreateFixedAsset::make(baseFixedAssetData(['order_id' => fixedAssetOrder(OrderTypeEnum::Order)->getKey()]))
+    CreateFixedAsset::make(
+        baseFixedAssetData(['order_id' => fixedAssetOrder(OrderTypeEnum::Order)->getKey()])
+    )
         ->validate()
         ->execute();
 })->throws(ValidationException::class);
 
 test('update fixed asset locks the externally depreciated month once a depreciation is booked', function (): void {
-    $fixedAsset = CreateFixedAsset::make(baseFixedAssetData(['externally_depreciated_until' => '2026-04-30']))
+    $fixedAsset = CreateFixedAsset::make(
+        baseFixedAssetData(['externally_depreciated_until' => '2026-04-30'])
+    )
         ->validate()
         ->execute();
     BookFixedAssetDepreciations::make([
@@ -262,7 +287,9 @@ test('update fixed asset locks the externally depreciated month once a depreciat
 })->throws(ValidationException::class);
 
 test('update fixed asset keeps an unchanged externally depreciated month after bookings', function (): void {
-    $fixedAsset = CreateFixedAsset::make(baseFixedAssetData(['externally_depreciated_until' => '2026-04-30']))
+    $fixedAsset = CreateFixedAsset::make(
+        baseFixedAssetData(['externally_depreciated_until' => '2026-04-30'])
+    )
         ->validate()
         ->execute();
     bookFirstDepreciation($fixedAsset);
