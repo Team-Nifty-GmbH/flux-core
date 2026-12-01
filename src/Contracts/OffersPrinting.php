@@ -21,6 +21,8 @@ interface OffersPrinting
 
     public function getPrintViews(): array;
 
+    public function ignorePrintPermissions(bool $ignore = true): static;
+
     public function print(): Printable;
 
     public function resolvePrintViews(): array;

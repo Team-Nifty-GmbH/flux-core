@@ -149,6 +149,7 @@ class SignaturePublicLink extends Component
             fn () => morphed_model($this->model)::query()
                 ->where('uuid', $this->uuid)
                 ->firstOrFail()
+                ->ignorePrintPermissions()
         );
     }
 

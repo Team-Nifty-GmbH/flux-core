@@ -469,3 +469,23 @@ class RefusingCreateEventSubscription extends CreateEventSubscription
         throw ValidationException::withMessages(['channel' => ['Refused']]);
     }
 }
+
+test('a signed link works for a logged in user without the template print permission', function (): void {
+    config(['queue.default' => 'sync']);
+    Storage::fake('local');
+    Permission::findOrCreate('print.employee.document-template', 'web');
+    $template = documentTemplate(['is_signable' => true, 'html_body' => '<p>Arbeitsvertrag</p>']);
+
+    Livewire::test(SignaturePublicLink::class, [
+        'uuid' => $this->employee->uuid,
+        'model' => $this->employee->getMorphClass(),
+        'printView' => $template->printViewName(),
+    ])
+        ->assertSee('Arbeitsvertrag')
+        ->set('signature.file', UploadedFile::fake()->image('signature.png'))
+        ->set('signature.custom_properties.name', 'Erika Mustermann')
+        ->call('save')
+        ->assertReturned(true);
+
+    expect($this->employee->media()->where('collection_name', 'documents')->exists())->toBeTrue();
+});

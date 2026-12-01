@@ -14,6 +14,8 @@ trait Printable
 {
     public static array $registeredPrintViews = [];
 
+    protected bool $ignoresPrintPermissions = false;
+
     public static function registerPrintView(string $name, Closure|string $viewClass): void
     {
         static::$registeredPrintViews[$name] = $viewClass;
@@ -66,6 +68,13 @@ trait Printable
         return [];
     }
 
+    public function ignorePrintPermissions(bool $ignore = true): static
+    {
+        $this->ignoresPrintPermissions = $ignore;
+
+        return $this;
+    }
+
     public function print(): \FluxErp\Printing\Printable
     {
         return new \FluxErp\Printing\Printable($this);
@@ -82,7 +91,7 @@ trait Printable
                 $this->getDocumentTemplatePrintViews()
             ),
             function (string|int $key) use ($user) {
-                if ($user?->hasRole('Super Admin')) {
+                if ($this->ignoresPrintPermissions || $user?->hasRole('Super Admin')) {
                     return true;
                 }
 
