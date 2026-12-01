@@ -15,7 +15,12 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function (): void {
-    config(['filesystems.disks.private' => ['driver' => 'local', 'root' => storage_path('app/private')]]);
+    config([
+        'filesystems.disks.private' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private'),
+        ],
+    ]);
     Storage::fake('private');
     Queue::fake();
 
@@ -76,7 +81,9 @@ function zipFileNames(ZipArchive $zip): array
 
 function exportIndexRows(ZipArchive $zip): array
 {
-    $lines = array_filter(explode("\n", str_replace("\u{FEFF}", '', $zip->getFromName('index.csv'))));
+    $lines = array_filter(
+        explode("\n", str_replace("\u{FEFF}", '', $zip->getFromName('index.csv')))
+    );
 
     return array_map(fn (string $line): array => str_getcsv($line, ';'), array_values($lines));
 }
@@ -101,7 +108,10 @@ test('export files payroll records by year, document type and personnel number',
 });
 
 test('export leaves out documents that are no payroll records, pending or outside the period', function (): void {
-    $other = DocumentType::factory()->create(['model_types' => ['employee'], 'is_payroll_record' => false]);
+    $other = DocumentType::factory()->create([
+        'model_types' => ['employee'],
+        'is_payroll_record' => false,
+    ]);
     payrollRecord($this->employee, $other);
     payrollRecord($this->employee, $this->contract, ['document_date' => '2024-12-31']);
     payrollRecord($this->employee, $this->contract)
@@ -122,11 +132,14 @@ test('export includes former employees and previous versions', function (): void
     $version = payrollRecord($this->employee, $this->contract, [
         'previous_version_id' => $previous->getKey(),
         'document_date' => '2025-04-01',
-        'media' => UploadedFile::fake()->createWithContent('contract-corrected.pdf', "%PDF-1.4\n%%EOF\n"),
+        'media' => UploadedFile::fake()
+            ->createWithContent('contract-corrected.pdf', "%PDF-1.4\n%%EOF\n"),
     ]);
     $this->employee->delete();
 
-    $rows = exportIndexRows(exportPayrollRecordsZip(['from' => '2025-01-01', 'to' => '2025-12-31']));
+    $rows = exportIndexRows(
+        exportPayrollRecordsZip(['from' => '2025-01-01', 'to' => '2025-12-31'])
+    );
 
     expect(array_column(array_slice($rows, 1), 8, 5))->toBe([
         '2025/Employment contract/P-17/contract.pdf' => (string) $version->getKey(),
@@ -138,13 +151,18 @@ test('export marks a changed file as not intact', function (): void {
     $media = payrollRecord($this->employee, $this->contract);
     file_put_contents($media->getPath(), 'tampered');
 
-    $rows = exportIndexRows(exportPayrollRecordsZip(['from' => '2025-01-01', 'to' => '2025-12-31']));
+    $rows = exportIndexRows(
+        exportPayrollRecordsZip(['from' => '2025-01-01', 'to' => '2025-12-31'])
+    );
 
     expect($rows[1][7])->toBe('no');
 });
 
 test('export refuses a period that ends before it starts', function (): void {
-    ExportPayrollRecords::assertValidationErrors(['from' => '2025-12-31', 'to' => '2025-01-01'], ['to']);
+    ExportPayrollRecords::assertValidationErrors(
+        ['from' => '2025-12-31', 'to' => '2025-01-01'],
+        ['to']
+    );
 });
 
 test('export does not show a rejected version as replacement', function (): void {
@@ -153,7 +171,9 @@ test('export does not show a rejected version as replacement', function (): void
         ->forceFill(['review_state' => DocumentReviewStateEnum::Rejected])
         ->save();
 
-    $rows = exportIndexRows(exportPayrollRecordsZip(['from' => '2025-01-01', 'to' => '2025-12-31']));
+    $rows = exportIndexRows(
+        exportPayrollRecordsZip(['from' => '2025-01-01', 'to' => '2025-12-31'])
+    );
 
     expect(array_column(array_slice($rows, 1), 8, 0))->toBe([(string) $previous->getKey() => '']);
 });
@@ -192,10 +212,16 @@ test('export keeps dot segments out of the zip paths', function (): void {
 });
 
 test('export writes spreadsheet formulas in the index as text', function (): void {
-    $this->employee->update(['employee_number' => '=1+1', 'firstname' => '@SUM(A1)', 'lastname' => '']);
+    $this->employee->update([
+        'employee_number' => '=1+1',
+        'firstname' => '@SUM(A1)',
+        'lastname' => '',
+    ]);
     payrollRecord($this->employee, $this->contract);
 
-    $row = exportIndexRows(exportPayrollRecordsZip(['from' => '2025-01-01', 'to' => '2025-12-31']))[1];
+    $row = exportIndexRows(
+        exportPayrollRecordsZip(['from' => '2025-01-01', 'to' => '2025-12-31'])
+    )[1];
 
     expect($row[1])->toBe("'=1+1")
         ->and($row[2])->toStartWith("'");

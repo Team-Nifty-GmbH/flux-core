@@ -40,7 +40,11 @@ class Employees extends BaseEmployeeList
             DataTableButton::make()
                 ->text(__('Export payroll records'))
                 ->icon('archive-box-arrow-down')
-                ->when(fn () => resolve_static(ExportPayrollRecords::class, 'canPerformAction', [false]))
+                ->when(fn () => resolve_static(
+                    ExportPayrollRecords::class,
+                    'canPerformAction',
+                    [false]
+                ))
                 ->xOnClick(<<<'JS'
                     $wire.payrollRecordsPeriod = [];
                     $tsui.open.modal('export-payroll-records-modal');

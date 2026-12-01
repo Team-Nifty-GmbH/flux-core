@@ -34,8 +34,16 @@ class ExportPayrollRecords extends FluxAction
         $documents = resolve_static(Media::class, 'query')
             ->withoutGlobalScope(ExcludeDocumentsScope::class)
             ->where('model_type', morph_alias(Employee::class))
-            ->whereIn('model_id', resolve_static(Employee::class, 'query')->withTrashed()->select('id'))
-            ->whereHas('documentType', fn (Builder $query) => $query->where('is_payroll_record', true))
+            ->whereIn(
+                'model_id',
+                resolve_static(Employee::class, 'query')
+                    ->withTrashed()
+                    ->select('id')
+            )
+            ->whereHas(
+                'documentType',
+                fn (Builder $query) => $query->where('is_payroll_record', true)
+            )
             ->where('document_date', '>=', $this->getData('from'))
             ->where('document_date', '<=', $this->getData('to'))
             ->where('review_state', DocumentReviewStateEnum::Approved)
@@ -45,7 +53,12 @@ class ExportPayrollRecords extends FluxAction
 
         $employees = resolve_static(Employee::class, 'query')
             ->withTrashed()
-            ->whereIntegerInRaw('id', $documents->pluck('model_id')->unique()->all())
+            ->whereIntegerInRaw(
+                'id',
+                $documents->pluck('model_id')
+                    ->unique()
+                    ->all()
+            )
             ->get()
             ->keyBy('id');
 
@@ -58,7 +71,11 @@ class ExportPayrollRecords extends FluxAction
                     $document->documentType->name,
                     $this->personnelNumber($document->model),
                 ])
-                    ->map(fn (mixed $segment): string => preg_replace(['#[/\\\\]#', '/^\.{1,2}$/'], '-', (string) $segment))
+                    ->map(fn (mixed $segment): string => preg_replace(
+                        ['#[/\\\\]#', '/^\.{1,2}$/'],
+                        '-',
+                        (string) $segment
+                    ))
                     ->implode('/') . '/'
             );
         });
@@ -96,17 +113,24 @@ class ExportPayrollRecords extends FluxAction
 
             fputcsv(
                 $handle,
-                array_map(fn (mixed $value): string => preg_replace('/^[=+\-@\t\r]/', "'$0", (string) $value), [
-                    $media->getKey(),
-                    $this->personnelNumber($media->model),
-                    $media->model->getLabel(),
-                    $media->documentType->name,
-                    $media->document_date->toDateString(),
-                    data_get($mediaInZip, 'fileNameInZip'),
-                    $media->checksum,
-                    $media->hasIntactFile() ? __('yes') : __('no'),
-                    $media->nextVersion?->getKey(),
-                ]),
+                array_map(
+                    fn (mixed $value): string => preg_replace(
+                        '/^[=+\-@\t\r]/',
+                        "'$0",
+                        (string) $value
+                    ),
+                    [
+                        $media->getKey(),
+                        $this->personnelNumber($media->model),
+                        $media->model->getLabel(),
+                        $media->documentType->name,
+                        $media->document_date->toDateString(),
+                        data_get($mediaInZip, 'fileNameInZip'),
+                        $media->checksum,
+                        $media->hasIntactFile() ? __('yes') : __('no'),
+                        $media->nextVersion?->getKey(),
+                    ]
+                ),
                 ';'
             );
         });
