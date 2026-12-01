@@ -452,3 +452,60 @@ test('order without bank details is listed as missing and put into no run', func
     expect(PaymentRun::count())->toEqual(1)
         ->and(PaymentRun::first()->orders->modelKeys())->toEqual([$this->orders[0]->id]);
 });
+
+test('foreign grouping is decided on the server, not from the client payload', function (): void {
+    $usd = Currency::factory()->create(['iso' => 'USD']);
+    $this->orders[1]->update(['currency_id' => $usd->id]);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id, $this->orders[1]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    Livewire::test(PaymentRunPreview::class)
+        ->set('orders.' . $this->orders[1]->id . '.is_foreign', false)
+        ->call('createPaymentRun')
+        ->assertRedirect(route('accounting.payment-runs'));
+
+    $runs = PaymentRun::query()->with('orders:id')->get()
+        ->mapWithKeys(fn (PaymentRun $run) => [
+            $run->payment_run_type_enum->value => $run->orders->modelKeys(),
+        ]);
+
+    expect($runs->toArray())->toEqual([
+        PaymentRunTypeEnum::MoneyTransfer->value => [$this->orders[0]->id],
+        PaymentRunTypeEnum::ForeignTransfer->value => [$this->orders[1]->id],
+    ]);
+});
+
+test('direct debit needs an iban, an account number alone is missing bank details', function (): void {
+    $this->orders[1]->update(['iban' => null, 'account_number' => '123456789']);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id, $this->orders[1]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::DirectDebit,
+    ]);
+
+    $component = Livewire::test(PaymentRunPreview::class)
+        ->assertSee('Bank details missing');
+
+    expect($component->get('orders'))->toHaveKey($this->orders[0]->id)
+        ->not->toHaveKey($this->orders[1]->id)
+        ->and($component->get('ordersWithoutBankDetails'))->toHaveKey($this->orders[1]->id);
+});
+
+test('shows a warning and stays when no order is left to pay', function (): void {
+    $this->orders[0]->update(['iban' => null]);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    Livewire::test(PaymentRunPreview::class)
+        ->call('createPaymentRun')
+        ->assertToastNotification(type: 'warning')
+        ->assertNoRedirect();
+
+    expect(PaymentRun::count())->toEqual(0);
+});

@@ -97,15 +97,22 @@ test('order without iban but contact connection with account number is foreign a
         ]);
 });
 
-test('payeeBankDetails prefers the order fields when the order has an iban', function (): void {
+test('payeeBankDetails prefers the order fields when the order has an account number', function (): void {
     $connection = ContactBankConnection::factory()->create([
         'contact_id' => $this->contact->getKey(),
         'iban' => 'AT611904300234573201',
+        'bic' => 'BKAUATWWXXX',
     ]);
 
     $order = ($this->makeOrder)(['contact_bank_connection_id' => $connection->getKey()]);
-    $order->update(['iban' => 'DE89370400440532013000', 'bic' => 'COBADEFFXXX']);
+    $order->update(['account_number' => '987654321', 'bank_code' => '021000021']);
+    $order->refresh();
 
-    expect($order->refresh()->payeeBankDetails())
-        ->toMatchArray(['iban' => 'DE89370400440532013000', 'bic' => 'COBADEFFXXX', 'account_number' => null]);
+    expect($order->contact_bank_connection_id)->toBe($connection->getKey())
+        ->and($order->payeeBankDetails())->toMatchArray([
+            'iban' => null,
+            'bic' => null,
+            'account_number' => '987654321',
+            'bank_code' => '021000021',
+        ]);
 });

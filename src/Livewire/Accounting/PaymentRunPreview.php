@@ -63,8 +63,7 @@ class PaymentRunPreview extends Component
             ->keyBy('id');
 
         [$orders, $ordersWithoutBankDetails] = $orders->partition(
-            fn (Order $order) => data_get($order->payeeBankDetails(), 'iban')
-                || data_get($order->payeeBankDetails(), 'account_number')
+            fn (Order $order) => $this->hasPayableBankDetails($order)
         );
 
         $this->ordersWithoutBankDetails = $ordersWithoutBankDetails
@@ -157,7 +156,29 @@ class PaymentRunPreview extends Component
     {
         $paymentRunTypeEnum = PaymentRunTypeEnum::from($this->paymentRunTypeEnum);
 
+        // payability and the foreign split are decided here, never from the client payload
+        $payableOrders = resolve_static(Order::class, 'query')
+            ->whereKey(array_keys($this->orders))
+            ->with([
+                'currency:id,iso',
+                'bankCountry:id,iso_alpha2',
+                'contactBankConnection',
+                'contactBankConnection.bankCountry:id,iso_alpha2',
+            ])
+            ->get()
+            ->filter(fn (Order $order) => $this->hasPayableBankDetails($order))
+            ->keyBy('id');
+
+        if ($payableOrders->isEmpty()) {
+            $this->toast()
+                ->warning(__('No order with bank details left to pay'))
+                ->send();
+
+            return;
+        }
+
         $orderPayments = collect($this->orders)
+            ->only($payableOrders->keys()->all())
             ->map(fn (array $order, int $orderId) => [
                 'order_id' => $orderId,
                 'amount' => bcmul(
@@ -176,7 +197,7 @@ class PaymentRunPreview extends Component
                     'orders' => $payments->toArray(),
                 ])
             : $orderPayments
-                ->groupBy(fn (array $payment) => data_get($this->orders, $payment['order_id'] . '.is_foreign')
+                ->groupBy(fn (array $payment) => $payableOrders->get($payment['order_id'])->requiresForeignTransfer()
                     ? PaymentRunTypeEnum::ForeignTransfer->value
                     : $paymentRunTypeEnum->value
                 )
@@ -239,5 +260,17 @@ class PaymentRunPreview extends Component
         }
 
         return bcabs(bcround($amount, 2));
+    }
+
+    protected function hasPayableBankDetails(Order $order): bool
+    {
+        $bankDetails = $order->payeeBankDetails();
+
+        // a SEPA direct debit can only collect from an IBAN
+        return data_get($bankDetails, 'iban')
+            || (
+                $this->paymentRunTypeEnum !== PaymentRunTypeEnum::DirectDebit->value
+                && data_get($bankDetails, 'account_number')
+            );
     }
 }

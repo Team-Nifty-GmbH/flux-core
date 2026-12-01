@@ -1942,6 +1942,7 @@
     "No invoices found": "Keine Rechnungen gefunden",
     "No leads found": "Keine Leads gefunden",
     "No order to mark as paid.": "Kein Auftrag zum Kennzeichnen als bezahlt.",
+    "No order with bank details left to pay": "Kein Auftrag mit Bankverbindung zum Bezahlen übrig",
     "No overtime data available": "Keine Überstundendaten verfügbar",
     "No payment reminder text for level :level": "Kein Mahntext für Mahnstufe :level",
     "No payment reminders are due.": "Keine Mahnungen fällig.",
