@@ -25,6 +25,9 @@ class PaymentRunPreview extends Component
     public array $orders = [];
 
     #[Locked]
+    public array $ordersWithoutBankDetails = [];
+
+    #[Locked]
     public ?string $paymentRunTypeEnum = null;
 
     public function mount(): void
@@ -41,21 +44,39 @@ class PaymentRunPreview extends Component
             return;
         }
 
-        $this->orders = resolve_static(Order::class, 'query')
+        $orders = resolve_static(Order::class, 'query')
             ->whereKey($orderIds)
             ->with([
                 'contact',
                 'addressInvoice',
                 'orderType',
                 'currency',
-                'contactBankConnection:id,contact_id',
+                'bankCountry:id,iso_alpha2',
+                'contactBankConnection',
+                'contactBankConnection.bankCountry:id,iso_alpha2',
                 'contactBankConnection.sepaMandates' => function (HasMany $query): void {
                     $query->select(['id', 'contact_bank_connection_id', 'sepa_mandate_type_enum'])
                         ->whereNotNull('signed_date');
                 },
             ])
             ->get()
-            ->keyBy('id')
+            ->keyBy('id');
+
+        [$orders, $ordersWithoutBankDetails] = $orders->partition(
+            fn (Order $order) => data_get($order->payeeBankDetails(), 'iban')
+                || data_get($order->payeeBankDetails(), 'account_number')
+        );
+
+        $this->ordersWithoutBankDetails = $ordersWithoutBankDetails
+            ->map(fn (Order $order) => [
+                'id' => $order->getKey(),
+                'invoice_number' => $order->invoice_number,
+                'contact_name' => $order->contact?->name,
+                'address_name' => $order->addressInvoice?->name,
+            ])
+            ->toArray();
+
+        $this->orders = $orders
             ->map(fn (Order $order) => [
                 'id' => $order->getKey(),
                 'invoice_number' => $order->invoice_number,
@@ -71,6 +92,8 @@ class PaymentRunPreview extends Component
                 'amount' => $this->calculateAmount($order),
                 'multiplier' => bccomp($order->balance, 0),
                 'type' => $order->contactBankConnection?->sepaMandates->last()?->sepa_mandate_type_enum ?? null,
+                'is_foreign' => $order->requiresForeignTransfer(),
+                'bank_details' => $order->payeeBankDetails(),
             ])
             ->toArray();
     }
@@ -146,20 +169,27 @@ class PaymentRunPreview extends Component
             ->values();
 
         $groupedPayments = $paymentRunTypeEnum === PaymentRunTypeEnum::DirectDebit
-            ? $orderPayments->groupBy('type')->toArray()
-            : [null => $orderPayments->toArray()];
+            ? $orderPayments->groupBy('type')
+                ->map(fn ($payments, $type) => [
+                    'payment_run_type_enum' => $paymentRunTypeEnum,
+                    'sepa_mandate_type_enum' => SepaMandateTypeEnum::tryFrom($type) ?? SepaMandateTypeEnum::BASIC,
+                    'orders' => $payments->toArray(),
+                ])
+            : $orderPayments
+                ->groupBy(fn (array $payment) => data_get($this->orders, $payment['order_id'] . '.is_foreign')
+                    ? PaymentRunTypeEnum::ForeignTransfer->value
+                    : $paymentRunTypeEnum->value
+                )
+                ->map(fn ($payments, $type) => [
+                    'payment_run_type_enum' => PaymentRunTypeEnum::from($type),
+                    'sepa_mandate_type_enum' => null,
+                    'orders' => $payments->toArray(),
+                ]);
 
         $paymentRuns = [];
-        foreach ($groupedPayments as $type => $payments) {
+        foreach ($groupedPayments as $paymentRunData) {
             try {
-                $paymentRuns[] = CreatePaymentRun::make([
-                    'state' => Open::$name,
-                    'payment_run_type_enum' => $paymentRunTypeEnum,
-                    'sepa_mandate_type_enum' => $paymentRunTypeEnum === PaymentRunTypeEnum::DirectDebit
-                        ? SepaMandateTypeEnum::tryFrom($type) ?? SepaMandateTypeEnum::BASIC
-                        : null,
-                    'orders' => $payments,
-                ])
+                $paymentRuns[] = CreatePaymentRun::make(array_merge(['state' => Open::$name], $paymentRunData))
                     ->checkPermission()
                     ->validate()
                     ->execute();

@@ -37,6 +37,7 @@ use FluxErp\States\Order\PaymentState\Paid;
 use FluxErp\States\Order\PaymentState\PartialPaid;
 use FluxErp\States\Order\PaymentState\PaymentState;
 use FluxErp\States\PaymentRun\NotSuccessful;
+use FluxErp\Support\Banking\Sepa;
 use FluxErp\Support\Calculation\Rounding;
 use FluxErp\Support\Collection\OrderCollection;
 use FluxErp\Traits\HasStates;
@@ -1354,6 +1355,21 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
         return app(OrderCollection::class, ['items' => $models]);
     }
 
+    public function payeeBankDetails(): array
+    {
+        $source = $this->iban || $this->account_number ? $this : $this->contactBankConnection;
+
+        return [
+            'iban' => $source?->iban,
+            'bic' => $source?->bic,
+            'account_number' => $source?->account_number,
+            'bank_code' => $source?->bank_code,
+            'bank_country_iso' => $source?->bankCountry?->iso_alpha2,
+            'account_holder' => $source?->account_holder,
+            'bank_name' => $source?->bank_name,
+        ];
+    }
+
     public function recalculateOrderPositionSlugPositions(): static
     {
         DB::table('order_positions')
@@ -1434,6 +1450,16 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
             ->acceptsMimeTypes(['image/jpeg', 'image/png'])
             ->useDisk('local')
             ->readOnly();
+    }
+
+    public function requiresForeignTransfer(): bool
+    {
+        $currencyIso = $this->currency?->iso
+            ?? resolve_static(Currency::class, 'default')?->iso
+            ?? 'EUR';
+
+        return strtoupper($currencyIso) !== 'EUR'
+            || ! Sepa::isSepaIban(data_get($this->payeeBankDetails(), 'iban'));
     }
 
     public function resolvePrintViews(): array

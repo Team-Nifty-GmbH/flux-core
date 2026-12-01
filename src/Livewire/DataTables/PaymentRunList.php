@@ -145,12 +145,28 @@ class PaymentRunList extends BaseDataTable
                         'orders.contact_bank_connection_id',
                         'orders.address_invoice_id',
                         'orders.iban',
+                        'orders.bic',
+                        'orders.account_number',
+                        'orders.bank_code',
+                        'orders.bank_country_id',
+                        'orders.account_holder',
+                        'orders.bank_name',
                     ])
-                    ->with(['contactBankConnection:id,iban', 'addressInvoice:id,name'])
+                    ->with([
+                        'bankCountry:id,iso_alpha2',
+                        'contactBankConnection:id,iban,bic,account_number,bank_code,bank_country_id,account_holder,bank_name',
+                        'contactBankConnection.bankCountry:id,iso_alpha2',
+                        'addressInvoice:id,name',
+                    ])
                     ->withPivot('amount'),
             ]);
 
         $this->paymentRunForm->fill($paymentRun);
-        $this->paymentRunForm->orders = $paymentRun->orders->toArray();
+        $this->paymentRunForm->orders = $paymentRun->orders
+            ->map(fn (Order $order) => array_merge(
+                $order->toArray(),
+                ['bank_details' => $order->payeeBankDetails()]
+            ))
+            ->toArray();
     }
 }

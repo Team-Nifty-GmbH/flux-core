@@ -10,6 +10,15 @@
             },
         }"
     >
+        <div
+            x-cloak
+            x-show="
+                $wire.paymentRunForm.payment_run_type_enum ===
+                '{{ \FluxErp\Enums\PaymentRunTypeEnum::ForeignTransfer->value }}'
+            "
+        >
+            <x-badge color="amber" sm :text="__('Foreign transfer')" />
+        </div>
         <div class="grid grid-cols-1">
             <div class="max-h-96 overflow-y-auto">
                 <template x-for="order in $wire.paymentRunForm.orders">
@@ -28,10 +37,27 @@
                             <div x-text="order.address_invoice.name"></div>
                             <div
                                 x-text="
-                                    order.iban ||
-                                    order.contact_bank_connection?.iban
+                                    order.bank_details?.iban ||
+                                    [
+                                        order.bank_details?.account_number,
+                                        order.bank_details?.bank_code,
+                                        order.bank_details?.bank_country_iso,
+                                        order.bank_details?.bic,
+                                    ]
+                                        .filter(Boolean)
+                                        .join(' · ')
                                 "
                             ></div>
+                            <div
+                                x-cloak
+                                x-show="
+                                    Math.abs(parseFloat(order.pivot.amount)) >=
+                                    50000
+                                "
+                                class="text-xs text-amber-600 dark:text-amber-400"
+                            >
+                                {{ __('Check AWV reporting obligation: single payment from 50,000') }}
+                            </div>
                         </x-slot:sub-value>
                         <x-slot:actions>
                             <x-button
