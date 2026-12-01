@@ -14,6 +14,7 @@ use FluxErp\Models\Employee;
 use FluxErp\Models\Order;
 use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
+use FluxErp\Models\Permission;
 use FluxErp\Models\PriceList;
 use FluxErp\Notifications\Order\DocumentSignedNotification;
 use FluxErp\View\Printing\DocumentTemplate\SignableDocumentTemplateView;
@@ -280,4 +281,32 @@ test('templates create no print permissions', function (): void {
     $template = documentTemplate(['model_type' => morph_alias(Order::class)]);
 
     expect(app(Order::class)->getAvailableViews())->not->toContain($template->printViewName());
+});
+
+test('the employee signature links cannot be moved to another employee', function (): void {
+    $other = app(Employee::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'firstname' => 'Max',
+        'lastname' => 'Mustermann',
+        'is_active' => true,
+    ]);
+
+    $component = Livewire::test(SignatureLinkGenerator::class, ['modelId' => $this->employee->getKey()]);
+
+    expect(fn () => $component->set('modelId', $other->getKey()))
+        ->toThrow(CannotUpdateLockedPropertyException::class);
+});
+
+test('signature links need access to the employee', function (): void {
+    $template = documentTemplate(['is_signable' => true]);
+    Permission::findOrCreate(route_to_permission('human-resources.employees.id', false), 'web');
+
+    Livewire::test(SignatureLinkGenerator::class, ['modelId' => $this->employee->getKey()])
+        ->assertForbidden();
+
+    $this->user->givePermissionTo(route_to_permission('human-resources.employees.id', false));
+
+    Livewire::test(SignatureLinkGenerator::class, ['modelId' => $this->employee->getKey()])
+        ->call('setPublicLink', $template->printViewName())
+        ->assertSet('generatedUrls', fn (array $urls) => array_key_exists($template->printViewName(), $urls));
 });

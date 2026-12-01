@@ -3,6 +3,7 @@
 use FluxErp\Livewire\Employee\Attachments;
 use FluxErp\Models\DocumentTemplate;
 use FluxErp\Models\Employee;
+use FluxErp\Models\Permission;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
@@ -50,4 +51,16 @@ test('creating a document from a template files it with the employee', function 
     expect(
         collect($component->get('mediaTree'))->firstWhere('slug', 'documents')['children']
     )->toHaveCount(1);
+});
+
+test('creating documents needs access to the employee', function (): void {
+    Storage::fake('local');
+    Permission::findOrCreate(route_to_permission('human-resources.employees.id', false), 'web');
+
+    Livewire::test(Attachments::class, ['modelId' => $this->employee->getKey()])
+        ->set('selectedPrintLayouts.force', [$this->template->printViewName()])
+        ->call('createDocuments')
+        ->assertForbidden();
+
+    expect($this->employee->media()->where('collection_name', 'documents')->exists())->toBeFalse();
 });

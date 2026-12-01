@@ -5,6 +5,7 @@ namespace FluxErp\Livewire\Employee;
 use FluxErp\Contracts\OffersPrinting;
 use FluxErp\Livewire\Support\FolderTree;
 use FluxErp\Models\Employee;
+use FluxErp\Support\Auth\PermissionSet;
 use FluxErp\Traits\Livewire\CreatesDocuments;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\View\Factory;
@@ -29,6 +30,11 @@ class Attachments extends FolderTree
 
     public function createDocuments(): void
     {
+        abort_unless(
+            PermissionSet::make()->allows(route_to_permission('human-resources.employees.id', false)),
+            403
+        );
+
         $this->createDocumentFromItems(
             resolve_static(Employee::class, 'query')->whereKey($this->modelId)->firstOrFail()
         );
