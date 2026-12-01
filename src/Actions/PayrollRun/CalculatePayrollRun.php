@@ -73,9 +73,9 @@ class CalculatePayrollRun extends FluxAction
                     $payrollRun->lines()->create([
                         'employee_id' => $employee->getKey(),
                         'label' => __('Base salary'),
-                        'is_base_salary' => true,
                         'quantity' => $quantity,
                         'amount' => bcround($baseSalary, 2),
+                        'is_base_salary' => true,
                     ]);
                 }
 

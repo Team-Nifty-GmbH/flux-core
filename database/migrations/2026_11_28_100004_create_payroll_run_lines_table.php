@@ -10,12 +10,12 @@ return new class() extends Migration
     {
         Schema::create('payroll_run_lines', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('payroll_run_id')
-                ->constrained('payroll_runs')
-                ->cascadeOnDelete();
             $table->foreignId('employee_id')
                 ->constrained('employees')
                 ->restrictOnDelete();
+            $table->foreignId('payroll_run_id')
+                ->constrained('payroll_runs')
+                ->cascadeOnDelete();
             $table->foreignId('salary_component_id')
                 ->nullable()
                 ->constrained('salary_components')
@@ -26,9 +26,9 @@ return new class() extends Migration
                 ->nullOnDelete();
             $table->string('wage_type_code')->nullable();
             $table->string('label');
-            $table->boolean('is_base_salary')->default(false);
             $table->decimal('quantity', 10, 2)->nullable();
             $table->decimal('amount', 10, 2);
+            $table->boolean('is_base_salary')->default(false);
         });
     }
 

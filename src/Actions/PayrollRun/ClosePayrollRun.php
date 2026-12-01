@@ -42,8 +42,8 @@ class ClosePayrollRun extends FluxAction
         $end = $payrollRun->period->copy()->endOfMonth();
 
         resolve_static(AbsenceRequest::class, 'query')
-            ->where('state', AbsenceRequestStateEnum::Approved)
             ->whereIn('employee_id', $payrollRun->employeeQuery()->select('id'))
+            ->where('state', AbsenceRequestStateEnum::Approved)
             ->where('start_date', '<=', $end->toDateString())
             ->where('end_date', '>=', $start->toDateString())
             ->with(['employee', 'absenceType'])
@@ -80,9 +80,9 @@ class ClosePayrollRun extends FluxAction
                 }
 
                 $payrollRun->absences()->create([
-                    'employee_id' => $absenceRequest->employee_id,
                     'absence_request_id' => $absenceRequest->getKey(),
                     'absence_type_id' => $absenceRequest->absence_type_id,
+                    'employee_id' => $absenceRequest->employee_id,
                     'date_from' => $dateFrom->toDateString(),
                     'date_to' => $dateTo->toDateString(),
                     'days' => bcround($days, 2),

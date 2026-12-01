@@ -10,12 +10,6 @@ return new class() extends Migration
     {
         Schema::create('payroll_run_absences', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('payroll_run_id')
-                ->constrained('payroll_runs')
-                ->cascadeOnDelete();
-            $table->foreignId('employee_id')
-                ->constrained('employees')
-                ->restrictOnDelete();
             $table->foreignId('absence_request_id')
                 ->nullable()
                 ->constrained('absence_requests')
@@ -23,6 +17,12 @@ return new class() extends Migration
             $table->foreignId('absence_type_id')
                 ->constrained('absence_types')
                 ->restrictOnDelete();
+            $table->foreignId('employee_id')
+                ->constrained('employees')
+                ->restrictOnDelete();
+            $table->foreignId('payroll_run_id')
+                ->constrained('payroll_runs')
+                ->cascadeOnDelete();
             $table->date('date_from');
             $table->date('date_to');
             $table->decimal('days', 10, 2);
