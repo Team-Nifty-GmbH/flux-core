@@ -73,7 +73,10 @@ class ChangeRequests extends EmployeeChangeRequestList
             'changes' => collect($changeRequest->data)
                 ->map(fn (mixed $value, string $attribute): array => [
                     'label' => $this->attributeLabel($attribute),
-                    'current' => $this->displayValue($attribute, data_get($changeRequest->previous_data, $attribute)),
+                    'current' => $this->displayValue(
+                        $attribute,
+                        data_get($changeRequest->previous_data, $attribute)
+                    ),
                     'proposed' => $this->displayValue($attribute, $value),
                 ])
                 ->values()
@@ -109,7 +112,7 @@ class ChangeRequests extends EmployeeChangeRequestList
 
     protected function displayValue(string $attribute, mixed $value): ?string
     {
-        if (is_null($value) || $value === '') {
+        if (blank($value)) {
             return null;
         }
 

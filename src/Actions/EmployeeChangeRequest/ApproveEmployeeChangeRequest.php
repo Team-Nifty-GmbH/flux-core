@@ -57,7 +57,12 @@ class ApproveEmployeeChangeRequest extends FluxAction
             'currentValues',
             ['employee' => $employee, 'attributes' => array_keys($changeRequest->data)]
         ))
-            ->contains(fn (?string $value, string $attribute): bool => $value !== data_get($changeRequest->previous_data, $attribute));
+            ->contains(
+                fn (?string $value, string $attribute): bool => $value !== data_get(
+                    $changeRequest->previous_data,
+                    $attribute
+                )
+            );
 
         if ($changed) {
             throw ValidationException::withMessages([

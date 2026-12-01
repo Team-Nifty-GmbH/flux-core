@@ -66,8 +66,7 @@ class SendEmployeeDeadlineRemindersJob implements Repeatable, ShouldQueue
         foreach (static::FIELDS as $field) {
             resolve_static(Employee::class, 'query')
                 ->where('is_active', true)
-                ->where($field, '>=', $today)
-                ->where($field, '<=', $until)
+                ->whereBetween($field, [$today, $until])
                 ->where(fn (Builder $query) => $query->whereNull('termination_date')
                     ->orWhereColumn('termination_date', '>=', $field)
                 )
