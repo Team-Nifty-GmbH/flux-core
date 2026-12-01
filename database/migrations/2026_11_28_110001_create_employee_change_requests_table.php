@@ -11,6 +11,10 @@ return new class() extends Migration
         Schema::create('employee_change_requests', function (Blueprint $table): void {
             $table->id();
             $table->char('uuid', 36);
+            $table->foreignId('decided_by_id')
+                ->nullable()
+                ->constrained('users')
+                ->nullOnDelete();
             $table->foreignId('employee_id')
                 ->constrained('employees')
                 ->cascadeOnDelete();
@@ -18,10 +22,6 @@ return new class() extends Migration
             $table->text('previous_data');
             $table->string('state');
             $table->text('comment')->nullable();
-            $table->foreignId('decided_by_id')
-                ->nullable()
-                ->constrained('users')
-                ->nullOnDelete();
             $table->timestamp('decided_at')->nullable();
 
             $table->timestamp('created_at')->nullable();
