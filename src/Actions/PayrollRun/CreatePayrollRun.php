@@ -6,6 +6,7 @@ use FluxErp\Actions\FluxAction;
 use FluxErp\Enums\PayrollRunStateEnum;
 use FluxErp\Models\PayrollRun;
 use FluxErp\Rulesets\PayrollRun\CreatePayrollRunRuleset;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
@@ -29,7 +30,15 @@ class CreatePayrollRun extends FluxAction
                 ['state' => PayrollRunStateEnum::Open]
             ),
         ]);
-        $payrollRun->save();
+
+        try {
+            $payrollRun->save();
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages([
+                'period' => [__('A payroll run for this period already exists.')],
+            ])
+                ->errorBag('createPayrollRun');
+        }
 
         return CalculatePayrollRun::make(['id' => $payrollRun->getKey()])
             ->validate()

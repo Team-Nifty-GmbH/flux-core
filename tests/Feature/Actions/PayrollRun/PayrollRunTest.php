@@ -668,3 +668,10 @@ test('joining, leaving and components starting within the month are not prorated
 
     expect(createPayrollRun()->lines()->orderBy('id')->pluck('amount')->all())->toBe(['3000.00', '100.00']);
 });
+
+test('a run created for the same period in parallel is a validation error', function (): void {
+    $action = CreatePayrollRun::make(['tenant_id' => $this->dbTenant->getKey(), 'period' => '2026-03-01'])->validate();
+    createPayrollRun();
+
+    expect(fn () => $action->execute())->toThrow(ValidationException::class);
+});
