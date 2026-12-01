@@ -8,11 +8,13 @@ use FluxErp\Models\BlockedFile;
 use FluxErp\Models\Communication;
 use FluxErp\Models\MailAccount;
 use FluxErp\Models\Tag;
+use FluxErp\Rules\MediaSource;
 use FluxErp\Rulesets\Communication\CreateCommunicationRuleset;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Spatie\MediaLibrary\MediaCollections\Exceptions\FileNameNotAllowed;
+use SplFileInfo;
 
 class CreateMailMessage extends FluxAction
 {
@@ -68,7 +70,8 @@ class CreateMailMessage extends FluxAction
                 $attachment['model_id'] = $mailMessage->id;
                 $attachment['model_type'] = app(Communication::class)->getMorphClass();
                 $attachment['collection_name'] = 'attachments';
-                $attachment['media_type'] ??= is_file(data_get($attachment, 'media', ''))
+                $attachment['media_type'] ??= data_get($attachment, 'media') instanceof SplFileInfo
+                    || MediaSource::isStagedPath(data_get($attachment, 'media'))
                     ? null
                     : 'string';
 

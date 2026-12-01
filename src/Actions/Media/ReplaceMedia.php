@@ -20,6 +20,8 @@ class ReplaceMedia extends FluxAction
 {
     protected const string REPLACED_COLLECTION_NAME = '.replaced';
 
+    protected bool $allowUrl = false;
+
     protected bool $force = false;
 
     public static function models(): array
@@ -35,6 +37,13 @@ class ReplaceMedia extends FluxAction
     protected function getRulesets(): string|array
     {
         return ReplaceMediaRuleset::class;
+    }
+
+    public function allowUrl(bool $allowUrl = true): static
+    {
+        $this->allowUrl = $allowUrl;
+
+        return $this;
     }
 
     public function force($force = true): static
@@ -182,6 +191,13 @@ class ReplaceMedia extends FluxAction
     protected function validateData(): void
     {
         parent::validateData();
+
+        // fetching a url makes the server send a request, so only code that asks for it may do so
+        if (strtolower($this->getData('media_type') ?? '') === 'url' && ! $this->allowUrl) {
+            throw ValidationException::withMessages([
+                'media_type' => ['Media can not be loaded from a url here.'],
+            ]);
+        }
 
         $mediaItem = resolve_static(Media::class, 'query')
             ->whereKey($this->getData('id'))

@@ -160,8 +160,8 @@ test('send mail with all validated keys', function (): void {
         'text_body' => 'Override Text Body',
         'html_body' => '<p>Override HTML Body</p>',
         'attachments' => [
-            ['path' => '/tmp/test1.pdf', 'name' => 'test1.pdf'],
-            ['path' => '/tmp/test2.pdf', 'name' => 'test2.pdf'],
+            ['path' => tempnam(sys_get_temp_dir(), 'flux_mail_'), 'name' => 'test1.pdf'],
+            ['path' => tempnam(sys_get_temp_dir(), 'flux_mail_'), 'name' => 'test2.pdf'],
         ],
         'blade_parameters' => ['name' => 'John Doe', 'company' => 'Test Company'],
         'blade_parameters_serialized' => false,
@@ -197,7 +197,7 @@ test('send mail with attachments', function (): void {
         'text_body' => 'See attached files',
         'html_body' => '<p>See attached files</p>',
         'attachments' => [
-            ['path' => '/tmp/test.pdf', 'name' => 'test.pdf'],
+            ['path' => tempnam(sys_get_temp_dir(), 'flux_mail_'), 'name' => 'test.pdf'],
             ['id' => 123],
         ],
         'blade_parameters_serialized' => false,
