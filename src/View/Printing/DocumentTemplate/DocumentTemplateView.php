@@ -8,6 +8,7 @@ use Illuminate\Contracts\View\Factory;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
+use LogicException;
 
 class DocumentTemplateView extends PrintableView
 {
@@ -66,8 +67,12 @@ class DocumentTemplateView extends PrintableView
 
     public function getTemplate(): DocumentTemplate
     {
+        if (is_null($this->printViewName)) {
+            throw new LogicException('A document template view needs its print view name.');
+        }
+
         return $this->template ??= resolve_static(DocumentTemplate::class, 'query')
-            ->whereKey(Str::after($this->getPrintViewName() ?? '', 'document-template-'))
+            ->whereKey(Str::after($this->printViewName, 'document-template-'))
             ->where('model_type', $this->model->getMorphClass())
             ->firstOrFail();
     }

@@ -19,6 +19,7 @@ use FluxErp\Models\Permission;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\Role;
 use FluxErp\Notifications\Order\DocumentSignedNotification;
+use FluxErp\View\Printing\DocumentTemplate\DocumentTemplateView;
 use FluxErp\View\Printing\DocumentTemplate\SignableDocumentTemplateView;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\UploadedFile;
@@ -398,4 +399,12 @@ test('templates are loaded once per request for print views and labels', functio
 
 test('the former order event class still works for one release', function (): void {
     expect(is_subclass_of('FluxErp\Events\Order\DocumentSignedEvent', DocumentSignedEvent::class))->toBeTrue();
+});
+
+test('a template view without print view name refuses to guess the template', function (): void {
+    documentTemplate(['html_body' => '<p>Arbeitsvertrag</p>']);
+    documentTemplate(['html_body' => '<p>Gehaltsabrechnung</p>']);
+
+    expect(fn () => DocumentTemplateView::make($this->employee)->getTemplate())
+        ->toThrow(LogicException::class);
 });
