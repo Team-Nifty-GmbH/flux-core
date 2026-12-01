@@ -19,9 +19,16 @@ class MediaSource implements DataAwareRule, ValidationRule
 {
     protected array $data = [];
 
+    public function __construct(
+        protected string $mediaTypeKey = 'media_type',
+        protected bool $allowMediaId = false
+    ) {}
+
     public static function isStagedPath(mixed $path): bool
     {
-        $realPath = is_string($path) && $path !== '' && ! str_contains($path, "\0") ? realpath($path) : false;
+        $realPath = is_string($path) && $path !== '' && ! str_contains($path, "\0")
+            ? realpath($path)
+            : false;
 
         if ($realPath === false || ! is_file($realPath)) {
             return false;
@@ -61,22 +68,32 @@ class MediaSource implements DataAwareRule, ValidationRule
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        $mediaType = strtolower(
-            (string) data_get(
-                $this->data,
-                Str::contains($attribute, '.') ? Str::beforeLast($attribute, '.') . '.media_type' : 'media_type'
-            )
-        );
+        $mediaType = data_get($this->data, $this->mediaTypeKey);
 
-        $valid = match ($mediaType) {
-            '' => $value instanceof SplFileInfo || is_array($value) || static::isStagedPath($value),
-            'base64' => is_string($value)
-                && strlen($value) <= (int) ceil(config('media-library.max_file_size') / 3) * 4,
+        // MediaUploadType refuses a media type that is no string
+        if (! is_null($mediaType) && ! is_string($mediaType)) {
+            return;
+        }
+
+        $valid = match (strtolower($mediaType ?? '')) {
+            '' => $value instanceof SplFileInfo
+                || ($this->allowMediaId && is_array($value) && data_get($value, 'id'))
+                || resolve_static(static::class, 'isStagedPath', ['path' => $value]),
+            'base64' => is_string($value) && $this->base64FitsMaxFileSize($value),
             default => true,
         };
 
         if (! $valid) {
             $fail('The :attribute is not a valid file.')->translate();
         }
+    }
+
+    protected function base64FitsMaxFileSize(string $value): bool
+    {
+        $maxFileSize = config('media-library.max_file_size');
+
+        // the length check spares decoding a payload that is too large anyway
+        return strlen($value) <= (int) ceil($maxFileSize / 3) * 4 + 4096
+            && strlen(base64_decode(Str::after($value, ','))) <= $maxFileSize;
     }
 }

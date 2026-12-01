@@ -126,7 +126,7 @@ class CreatePurchaseInvoice extends FluxAction implements HandlesSharedFiles
         $errors = [];
         $media = data_get($this->data, 'media');
         $filePath = match (true) {
-            MediaSource::isStagedPath($media) => $media,
+            resolve_static(MediaSource::class, 'isStagedPath', ['path' => $media]) => $media,
             is_a($media, SplFileInfo::class) => $media->getRealPath(),
             (bool) data_get($media, 'id') => resolve_static(Media::class, 'query')
                 ->whereKey(data_get($media, 'id'))

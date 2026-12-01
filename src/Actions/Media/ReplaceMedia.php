@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Spatie\MediaLibrary\MediaCollections\Exceptions\FileUnacceptableForCollection;
+use SplFileInfo;
 
 class ReplaceMedia extends FluxAction
 {
@@ -84,7 +85,7 @@ class ReplaceMedia extends FluxAction
         if ($this->getData('media_type') ?? false) {
             $fileAdder = $mediaItem->model->{'addMediaFrom' . $this->getData('media_type')}($file);
         } else {
-            $fileAdder = $mediaItem->model->addMedia($file instanceof UploadedFile ? $file->path() : $file);
+            $fileAdder = $mediaItem->model->addMedia($file instanceof SplFileInfo ? $file->getRealPath() : $file);
         }
 
         try {

@@ -174,7 +174,8 @@ test('send mail with all validated keys', function (): void {
     expect($result['message'])->toEqual(__('Email(s) sent successfully!'));
 
     Mail::assertQueued(GenericMail::class, function ($mail) {
-        return $mail->hasTo('test@example.com')
+        return collect($mail->attachments())->map->as->all() === ['test1.pdf', 'test2.pdf']
+            && $mail->hasTo('test@example.com')
             && $mail->hasTo('test2@example.com')
             && $mail->hasCc('cc1@example.com')
             && $mail->hasCc('cc2@example.com')
@@ -208,7 +209,10 @@ test('send mail with attachments', function (): void {
 
     expect($result['success'])->toBeTrue();
 
-    Mail::assertSent(GenericMail::class);
+    Mail::assertSent(
+        GenericMail::class,
+        fn (GenericMail $mail) => collect($mail->attachments())->map->as->all() === ['test.pdf']
+    );
 });
 
 test('send mail with blade parameters', function (): void {

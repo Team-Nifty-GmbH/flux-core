@@ -244,7 +244,7 @@ class SendMail extends DispatchableFluxAction
             $path = is_array($attachment) ? data_get($attachment, 'path') : $attachment;
 
             if ((is_string($path) || (is_array($attachment) && array_key_exists('path', $attachment)))
-                && ! MediaSource::isStagedPath($path)
+                && ! resolve_static(MediaSource::class, 'isStagedPath', ['path' => $path])
             ) {
                 throw ValidationException::withMessages([
                     'attachments.' . $key . '.path' => ['The attachment is not a valid file.'],

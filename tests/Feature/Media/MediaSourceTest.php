@@ -85,6 +85,24 @@ test('a file object handed over by server code is uploaded from anywhere', funct
     expect(file_get_contents($media->getPath()))->toBe('outside');
 });
 
+test('an array is only accepted as a reference to existing media of a purchase invoice', function (): void {
+    expect(validationErrors(fn () => uploadToTask($this->task, ['media' => ['id' => 1]])->validate()))
+        ->toHaveKey('media');
+});
+
+test('a media type that is no string is refused', function (): void {
+    expect(validationErrors(fn () => uploadToTask($this->task, [
+        'media' => 'content',
+        'media_type' => ['string'],
+    ])->validate()))->toHaveKey('media_type');
+});
+
+test('a media type in capitals still reaches its source', function (): void {
+    $media = uploadToTask($this->task, ['media' => 'content', 'media_type' => 'STRING'])->validate()->execute();
+
+    expect(file_get_contents($media->getPath()))->toBe('content');
+});
+
 test('sources other than base64, url, string and stream are refused', function (): void {
     expect(validationErrors(fn () => uploadToTask($this->task, [
         'media' => stagedTempFile(),
@@ -108,19 +126,20 @@ test('replacing media from a url is only accepted when the caller allows it', fu
 });
 
 test('base64 content larger than the media size limit is refused', function (): void {
-    config(['media-library.max_file_size' => 30]);
+    // not divisible by three, so the encoded length alone can not tell 31 from 32 bytes
+    config(['media-library.max_file_size' => 31]);
 
     expect(validationErrors(fn () => uploadToTask($this->task, [
-        'media' => base64_encode(str_repeat('a', 31)),
+        'media' => base64_encode(str_repeat('a', 32)),
         'media_type' => 'base64',
     ])->validate()))->toHaveKey('media');
 
     $media = uploadToTask($this->task, [
-        'media' => base64_encode(str_repeat('a', 30)),
+        'media' => base64_encode(str_repeat('a', 31)),
         'media_type' => 'base64',
     ])->validate()->execute();
 
-    expect(file_get_contents($media->getPath()))->toBe(str_repeat('a', 30));
+    expect(file_get_contents($media->getPath()))->toBe(str_repeat('a', 31));
 });
 
 test('replacing media refuses a server path outside the staging area', function (): void {
@@ -132,7 +151,7 @@ test('replacing media refuses a server path outside the staging area', function 
     ])->validate()->execute()))->toHaveKey('media')
         ->and(file_get_contents($media->fresh()->getPath()))->toBe('old');
 
-    $replaced = ReplaceMedia::make(['id' => $media->getKey(), 'media' => stagedTempFile('new')])
+    $replaced = ReplaceMedia::make(['id' => $media->getKey(), 'media' => new File(stagedTempFile('new'))])
         ->validate()
         ->execute();
 

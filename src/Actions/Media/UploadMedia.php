@@ -61,7 +61,7 @@ class UploadMedia extends FluxAction
         if ($this->getData('media_type') ?? false) {
             $fileAdder = $modelInstance->{'addMediaFrom' . $this->getData('media_type')}($file);
         } else {
-            $fileAdder = $modelInstance->addMedia($file instanceof UploadedFile ? $file->path() : $file);
+            $fileAdder = $modelInstance->addMedia($file instanceof SplFileInfo ? $file->getRealPath() : $file);
         }
 
         try {
@@ -113,7 +113,7 @@ class UploadMedia extends FluxAction
         $this->data['file_name'] ??= match (true) {
             data_get($this->data, 'media') instanceof UploadedFile => $this->data['media']->getClientOriginalName(),
             data_get($this->data, 'media') instanceof SplFileInfo,
-            MediaSource::isStagedPath(data_get($this->data, 'media')) => basename((string) $this->data['media']),
+            resolve_static(MediaSource::class, 'isStagedPath', ['path' => data_get($this->data, 'media')]) => basename((string) $this->data['media']),
             default => hash('sha512', microtime() . Str::uuid()),
         };
         $this->data['name'] ??= $this->data['file_name'];

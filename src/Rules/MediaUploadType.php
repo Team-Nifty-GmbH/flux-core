@@ -21,7 +21,9 @@ class MediaUploadType implements DataAwareRule, ValidationRule
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        if (! in_array(strtolower($value ?? ''), ['', 'base64', 'url', 'string', 'stream'], true)) {
+        if (! is_null($value) && ! is_string($value)
+            || ! in_array(strtolower($value ?? ''), ['', 'base64', 'url', 'string', 'stream'], true)
+        ) {
             $fail(':input is not a valid :attribute.')->translate();
 
             return;
@@ -53,7 +55,7 @@ class MediaUploadType implements DataAwareRule, ValidationRule
             'string' => is_string($this->data['media']),
             'stream' => is_resource($this->data['media']),
             default => ($this->data['media'] ?? null) instanceof SplFileInfo
-                || MediaSource::isStagedPath($this->data['media'] ?? null),
+                || resolve_static(MediaSource::class, 'isStagedPath', ['path' => $this->data['media'] ?? null]),
         };
 
         if (! $valid) {

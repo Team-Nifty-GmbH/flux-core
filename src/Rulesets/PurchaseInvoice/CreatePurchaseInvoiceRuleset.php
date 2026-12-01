@@ -92,7 +92,7 @@ class CreatePurchaseInvoiceRuleset extends FluxRuleset
 
             'media' => [
                 'required',
-                app(MediaSource::class),
+                app(MediaSource::class, ['allowMediaId' => true]),
             ],
             'media.id' => [
                 'integer',
