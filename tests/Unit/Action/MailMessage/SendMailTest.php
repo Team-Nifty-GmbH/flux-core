@@ -5,7 +5,10 @@ use FluxErp\Mail\GenericMail;
 use FluxErp\Models\EmailTemplate;
 use FluxErp\Models\MailAccount;
 use FluxErp\Models\Tenant;
+use FluxErp\Tests\Fixtures\WakeupProbe;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
+use Laravel\SerializableClosure\SerializableClosure;
 
 test('handle mail failure', function (): void {
     Mail::shouldReceive('mailer')->andReturnSelf();
@@ -597,4 +600,69 @@ test('batch emails with different languages use correct translations', function 
     Mail::assertSent(GenericMail::class, fn ($mail) => $mail->hasTo('german@example.com'));
     Mail::assertSent(GenericMail::class, fn ($mail) => $mail->hasTo('spanish@example.com'));
     Mail::assertSent(GenericMail::class, fn ($mail) => $mail->hasTo('english@example.com'));
+});
+
+test('restores a serialized closure as mail parameters', function (): void {
+    Mail::fake();
+
+    $template = EmailTemplate::factory()->create([
+        'subject' => 'Hello {{ $name }}',
+        'html_body' => '<p>Hello {{ $name }}</p>',
+    ]);
+
+    SendMail::make([
+        'tenant_id' => Tenant::factory()->create()->getKey(),
+        'to' => ['test@example.com'],
+        'template_id' => $template->getKey(),
+        'blade_parameters' => serialize(new SerializableClosure(fn (): array => ['name' => 'Closure'])),
+        'blade_parameters_serialized' => true,
+        'queue' => false,
+    ])
+        ->validate()
+        ->execute();
+
+    Mail::assertSent(GenericMail::class, fn (GenericMail $mail): bool => str_contains(
+        (string) data_get($mail->mailMessageForm, 'subject'),
+        'Hello Closure'
+    ));
+});
+
+test('refuses serialized mail parameters that are no closure', function (): void {
+    Mail::fake();
+    WakeupProbe::$wokeUp = false;
+
+    expect(fn () => SendMail::make([
+        'tenant_id' => Tenant::factory()->create()->getKey(),
+        'to' => ['test@example.com'],
+        'subject' => 'Subject',
+        'html_body' => '<p>Body</p>',
+        'blade_parameters' => serialize(new WakeupProbe()),
+        'blade_parameters_serialized' => true,
+        'queue' => false,
+    ])
+        ->validate()
+        ->execute()
+    )->toThrow(ValidationException::class);
+
+    expect(WakeupProbe::$wokeUp)->toBeFalse();
+    Mail::assertNothingSent();
+});
+
+test('refuses mail parameters that can not be restored', function (): void {
+    Mail::fake();
+
+    expect(fn () => SendMail::make([
+        'tenant_id' => Tenant::factory()->create()->getKey(),
+        'to' => ['test@example.com'],
+        'subject' => 'Subject',
+        'html_body' => '<p>Body</p>',
+        'blade_parameters' => 'not serialized',
+        'blade_parameters_serialized' => true,
+        'queue' => false,
+    ])
+        ->validate()
+        ->execute()
+    )->toThrow(ValidationException::class, 'The blade parameters must be null, an array or a serialized closure.');
+
+    Mail::assertNothingSent();
 });

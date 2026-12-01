@@ -334,6 +334,7 @@ use FluxErp\Http\Controllers\PrintController;
 use FluxErp\Http\Controllers\RoleController;
 use FluxErp\Http\Controllers\SearchController;
 use FluxErp\Http\Controllers\SettingController;
+use FluxErp\Http\Middleware\SearchModelPermission;
 use FluxErp\Http\Middleware\SetAcceptHeaders;
 use FluxErp\Livewire\Widgets\Employee\CurrentWorkTimeModel;
 use FluxErp\Livewire\Widgets\Employee\OvertimeBalanceBox;
@@ -1140,7 +1141,8 @@ Route::prefix('api')
 
                 // Search
                 Route::get('/search/{model}', SearchController::class)
-                    ->where('model', '[A-Za-z0-9._-]+');
+                    ->where('model', '[A-Za-z0-9._-]+')
+                    ->middleware(SearchModelPermission::class);
 
                 // SepaMandates
                 Route::get('/sepa-mandates/{id}', [BaseController::class, 'show'])

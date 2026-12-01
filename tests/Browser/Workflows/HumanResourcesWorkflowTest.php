@@ -78,7 +78,10 @@ test('salary tab saves the salary and a component and updates the costs', functi
         'employer_contribution_rate' => 10,
     ]);
 
-    $page = visit(route('human-resources.employees.id', ['id' => $employee->getKey(), 'tab' => 'employee.salary']))
+    $page = visit(route('human-resources.employees.id', [
+        'id' => $employee->getKey(),
+        'tab' => 'employee.salary',
+    ]))
         ->assertNoSmoke();
 
     $total = json_encode(Number::currency(2200));

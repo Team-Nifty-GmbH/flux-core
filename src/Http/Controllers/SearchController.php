@@ -452,7 +452,14 @@ class SearchController extends Controller
 
         foreach (explode('.', $path) as $name) {
             abort_unless($model && $this->isRelation($model, $name), 422);
-            abort_if(in_array(strtolower($name), array_map(strtolower(...), $model->getHidden()), true), 403);
+            abort_if(
+                in_array(
+                    strtolower($name),
+                    array_map(strtolower(...), $model->getHidden()),
+                    true
+                ),
+                403
+            );
 
             $relation = $model->{$name}();
             $model = $relation instanceof MorphTo ? null : $relation->getRelated();

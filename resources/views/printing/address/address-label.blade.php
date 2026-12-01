@@ -10,7 +10,7 @@
         <td>
             @section('address')
                 <div style="line-height: 0.6rem">
-                    {!! implode('<br />', $model->postal_address) !!}
+                    {!! implode('<br />', array_map('e', $model->postal_address)) !!}
                 </div>
             @show
         </td>
