@@ -255,7 +255,9 @@ class CreateMailExecutedSubscriber
                     'model_type' => $matches[1],
                     'model_id' => $matches[2],
                     'comment' => nl2br(e(html_entity_decode($textBody ?? '')))
-                        ?: trim(resolve_static(RichTextSanitizer::class, 'sanitize', ['html' => $htmlBody]) ?? '')
+                        ?: trim(
+                            resolve_static(RichTextSanitizer::class, 'sanitize', ['html' => $htmlBody]) ?? ''
+                        )
                         ?: e($message->subject),
                     'is_internal' => $commenter instanceof User,
                 ])
