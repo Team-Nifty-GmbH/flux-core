@@ -646,3 +646,12 @@ test('base salary lines carry the wage type marked for their salary type', funct
             'Hourly' => [$hourlyWage->getKey(), '2100'],
         ]);
 });
+
+test('closing a run recalculates its lines first', function (): void {
+    $employee = payrollEmployee();
+    $run = createPayrollRun();
+
+    $employee->update(['base_salary' => 3500]);
+
+    expect((float) closePayrollRun($run)->lines()->sole()->amount)->toBe(3500.0);
+});

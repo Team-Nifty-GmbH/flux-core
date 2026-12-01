@@ -38,6 +38,10 @@ class ClosePayrollRun extends FluxAction
                 ->errorBag('closePayrollRun');
         }
 
+        CalculatePayrollRun::make(['id' => $payrollRun->getKey()])
+            ->validate()
+            ->execute();
+
         $start = $payrollRun->period->copy()->startOfMonth();
         $end = $payrollRun->period->copy()->endOfMonth();
 
