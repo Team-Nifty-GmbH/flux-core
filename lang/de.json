@@ -29,6 +29,7 @@
     ":failed failed": ":failed fehlgeschlagen",
     ":fields fields overridden, :prices prices differing": ":fields Felder überschrieben, :prices Preise abweichend",
     ":from to :to": ":from bis :to",
+    ":from until :to, :days days, :hours hours": ":from bis :to, :days Tage, :hours Stunden",
     ":gross gross + :contributions employer contributions per month": ":gross brutto + :contributions Arbeitgeberanteile pro Monat",
     ":hires / :departures this month": ":hires / :departures diesen Monat",
     ":inheriting of :total variants inherit this field": ":inheriting von :total Varianten erben dieses Feld",

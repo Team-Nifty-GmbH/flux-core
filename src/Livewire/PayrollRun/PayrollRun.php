@@ -8,6 +8,7 @@ use FluxErp\Actions\PayrollRun\ExportPayrollRun;
 use FluxErp\Livewire\Forms\PayrollRunForm;
 use FluxErp\Models\Media;
 use FluxErp\Models\PayrollRun as PayrollRunModel;
+use FluxErp\Models\PayrollRunAbsence;
 use FluxErp\Models\Tenant;
 use FluxErp\Support\Payroll\PayrollTargetManager;
 use FluxErp\Traits\Livewire\Actions;
@@ -22,6 +23,9 @@ use Spatie\Permission\Exceptions\UnauthorizedException;
 class PayrollRun extends Component
 {
     use Actions, SupportsFileDownloads;
+
+    #[Locked]
+    public array $absences = [];
 
     #[Locked]
     public array $exports = [];
@@ -143,6 +147,20 @@ class PayrollRun extends Component
     protected function fillFromModel(PayrollRunModel $payrollRun): void
     {
         $this->payrollRunForm->fill($payrollRun);
+        $this->absences = $payrollRun->absences()
+            ->with(['absenceType:id,name', 'employee:id,user_id,name'])
+            ->orderBy('date_from')
+            ->get()
+            ->map(fn (PayrollRunAbsence $absence): array => [
+                'id' => $absence->getKey(),
+                'employee' => $absence->employee?->getLabel(),
+                'absence_type' => $absence->absenceType?->name,
+                'date_from' => $absence->date_from->toDateString(),
+                'date_to' => $absence->date_to->toDateString(),
+                'days' => $absence->days,
+                'hours' => $absence->hours,
+            ])
+            ->toArray();
         $this->exports = $payrollRun->getMedia('exports')
             ->sortByDesc('id')
             ->map(fn (Media $media): array => [

@@ -6,12 +6,15 @@ use FluxErp\Actions\PayrollRun\CreatePayrollRun;
 use FluxErp\Actions\PayrollRun\DeletePayrollRun;
 use FluxErp\Actions\PayrollRun\ExportPayrollRun;
 use FluxErp\Contracts\PayrollTarget;
+use FluxErp\Enums\EmployeeCanCreateEnum;
 use FluxErp\Enums\PayrollRunStateEnum;
 use FluxErp\Enums\SalaryTypeEnum;
 use FluxErp\Livewire\PayrollRun\PayrollRun as PayrollRunView;
 use FluxErp\Livewire\PayrollRun\PayrollRunLines;
+use FluxErp\Models\AbsenceType;
 use FluxErp\Models\Employee;
 use FluxErp\Models\PayrollRun;
+use FluxErp\Models\PayrollRunAbsence;
 use FluxErp\Models\Permission;
 use FluxErp\Models\Tenant;
 use FluxErp\Support\Payroll\PayrollTargetManager;
@@ -213,4 +216,38 @@ test('export is refused without its permission', function (): void {
 
     expect($this->payrollRun->getMedia('exports'))->toBeEmpty()
         ->and($this->payrollRun->exported_at)->toBeNull();
+});
+
+test('a closed run lists its frozen absences', function (): void {
+    $absenceType = app(AbsenceType::class)->create([
+        'name' => 'Vacation',
+        'code' => 'V',
+        'color' => '#0891b2',
+        'employee_can_create' => EmployeeCanCreateEnum::Yes,
+        'affects_overtime' => false,
+        'affects_sick_leave' => false,
+        'affects_vacation' => true,
+        'percentage_deduction' => 1,
+        'is_active' => true,
+    ]);
+    app(PayrollRunAbsence::class)->create([
+        'payroll_run_id' => $this->payrollRun->getKey(),
+        'employee_id' => $this->employee->getKey(),
+        'absence_type_id' => $absenceType->getKey(),
+        'date_from' => '2026-03-02',
+        'date_to' => '2026-03-03',
+        'days' => 2,
+        'hours' => 16,
+    ]);
+
+    Livewire::test(PayrollRunView::class, ['id' => $this->payrollRun->getKey()])
+        ->assertSet('absences.0.employee', 'Test Employee')
+        ->assertSet('absences.0.absence_type', 'Vacation')
+        ->assertSee('Vacation')
+        ->assertSee(__(':from until :to, :days days, :hours hours', [
+            'from' => Illuminate\Support\Carbon::parse('2026-03-02')->locale(app()->getLocale())->isoFormat('L'),
+            'to' => Illuminate\Support\Carbon::parse('2026-03-03')->locale(app()->getLocale())->isoFormat('L'),
+            'days' => '2.00',
+            'hours' => '16.00',
+        ]));
 });

@@ -132,6 +132,37 @@
         </x-card>
     @endunless
 
+    @if ($absences)
+        <x-card :header="__('Absences')">
+            <ul
+                class="dark:divide-secondary-700 divide-y divide-gray-100 text-sm"
+            >
+                @foreach ($absences as $absence)
+                    <li
+                        class="flex flex-wrap items-center justify-between gap-4 py-2"
+                        wire:key="payroll-run-absence-{{ $absence['id'] }}"
+                    >
+                        <span>
+                            {{ $absence['employee'] }} · {{ $absence['absence_type'] }}
+                        </span>
+                        <span
+                            class="text-gray-500 tabular-nums dark:text-gray-400"
+                        >
+                            {{
+                                __(':from until :to, :days days, :hours hours', [
+                                    'from' => \Illuminate\Support\Carbon::parse($absence['date_from'])->locale(app()->getLocale())->isoFormat('L'),
+                                    'to' => \Illuminate\Support\Carbon::parse($absence['date_to'])->locale(app()->getLocale())->isoFormat('L'),
+                                    'days' => $absence['days'],
+                                    'hours' => $absence['hours'],
+                                ])
+                            }}
+                        </span>
+                    </li>
+                @endforeach
+            </ul>
+        </x-card>
+    @endif
+
     <livewire:payroll-run.payroll-run-lines
         :payroll-run-id="$payrollRunForm->id"
         wire:key="payroll-run-lines-{{ $payrollRunForm->id }}"
