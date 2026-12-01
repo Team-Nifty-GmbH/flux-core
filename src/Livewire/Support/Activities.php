@@ -48,6 +48,16 @@ abstract class Activities extends Component
         $this->loadPage(page: $this->page, perPage: $this->perPage);
     }
 
+    protected function encryptedAttributes(): array
+    {
+        return array_keys(
+            array_filter(
+                app($this->modelType)->getCasts(),
+                fn (mixed $cast): bool => is_string($cast) && str_starts_with($cast, 'encrypted')
+            )
+        );
+    }
+
     protected function loadPage(int $page, int $perPage): void
     {
         if (! $this->modelType || ! $this->modelId) {
@@ -87,6 +97,7 @@ abstract class Activities extends Component
             }
 
             $changes[$changeKey] = collect($changes[$changeKey])
+                ->except($this->encryptedAttributes())
                 ->mapWithKeys(fn (mixed $value, string $key) => [__(Str::headline($key)) => $value])
                 ->toArray();
         }
