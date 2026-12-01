@@ -2,6 +2,7 @@
 
 use FluxErp\Actions\DocumentTemplate\CreateDocumentTemplate;
 use FluxErp\Actions\DocumentTemplate\DeleteDocumentTemplate;
+use FluxErp\Actions\DocumentTemplate\UpdateDocumentTemplate;
 use FluxErp\Actions\EventSubscription\CreateEventSubscription;
 use FluxErp\Actions\Printing;
 use FluxErp\Console\Commands\Init\InitPermissions;
@@ -525,4 +526,24 @@ test('template views stay hidden until their print permission exists', function 
     app(PermissionRegistrar::class)->forgetCachedPermissions();
 
     expect($this->employee->refresh()->resolvePrintViews())->not->toHaveKey($template->printViewName());
+});
+
+test('a template chosen as print layout of an order type cannot be deactivated', function (): void {
+    $template = documentTemplate(['model_type' => morph_alias(Order::class)]);
+    OrderType::factory()
+        ->hasAttached(factory: $this->dbTenant, relationship: 'tenants')
+        ->create([
+            'order_type_enum' => OrderTypeEnum::Order->value,
+            'print_layouts' => ['offer', $template->printViewName()],
+        ]);
+
+    expect(fn () => UpdateDocumentTemplate::make(['id' => $template->getKey(), 'is_active' => false])->validate())
+        ->toThrow(ValidationException::class);
+
+    UpdateDocumentTemplate::make(['id' => $template->getKey(), 'name' => 'Rahmenvertrag'])
+        ->validate()
+        ->execute();
+
+    expect($template->refresh()->is_active)->toBeTrue()
+        ->and($template->name)->toBe('Rahmenvertrag');
 });
