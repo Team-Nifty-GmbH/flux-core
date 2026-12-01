@@ -725,3 +725,19 @@ if (! function_exists('split_html_for_print')) {
         return app(FluxErp\Printing\HtmlPrintChunker::class)->chunk($html);
     }
 }
+
+if (! function_exists('encrypted_attributes')) {
+    function encrypted_attributes(Illuminate\Database\Eloquent\Model $model): array
+    {
+        return array_keys(
+            array_filter(
+                $model->getCasts(),
+                fn (mixed $cast): bool => is_string($cast)
+                    && (
+                        str_starts_with($cast, 'encrypted')
+                        || str_starts_with(class_basename(Illuminate\Support\Str::before($cast, ':')), 'AsEncrypted')
+                    )
+            )
+        );
+    }
+}

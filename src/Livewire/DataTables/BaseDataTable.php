@@ -48,7 +48,7 @@ abstract class BaseDataTable extends DataTable
     protected function isHiddenOn(string $model, string $attribute): bool
     {
         return parent::isHiddenOn($model, $attribute)
-            || str_starts_with((string) data_get(app($model)->getCasts(), $attribute), 'encrypted');
+            || in_array($attribute, encrypted_attributes(app($model)), true);
     }
 
     protected function canSaveDefaultColumns(): bool
