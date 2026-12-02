@@ -10,6 +10,8 @@ class CoreSettings extends FluxSettings
 
     public array $customer_comment_models;
 
+    public string $dashboard_time_frame;
+
     public ?string $license_key;
 
     public static function group(): string

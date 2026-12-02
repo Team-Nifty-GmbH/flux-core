@@ -2,6 +2,7 @@
 
 namespace FluxErp\Livewire\Forms\Settings;
 
+use FluxErp\Enums\TimeFrameEnum;
 use FluxErp\Settings\CoreSettings;
 use FluxErp\Support\Livewire\Attributes\RenderAs;
 use FluxErp\Traits\Model\Commentable;
@@ -24,6 +25,15 @@ class CoreSettingsForm extends SettingsForm
     )]
     public array $customer_comment_models = [];
 
+    #[RenderAs(
+        type: RenderAs::SELECT,
+        options: [
+            ':options' => '\\FluxErp\\Livewire\\Forms\\Settings\\CoreSettingsForm::timeFrameOptions()',
+        ],
+        label: 'Dashboard time frame',
+    )]
+    public string $dashboard_time_frame = TimeFrameEnum::ThisMonth;
+
     public ?string $license_key = null;
 
     public static function commentModelOptions(): array
@@ -36,6 +46,15 @@ class CoreSettingsForm extends SettingsForm
             ->keys()
             ->map(fn (string $alias): array => ['label' => __(Str::headline($alias)), 'value' => $alias])
             ->sortBy('label')
+            ->values()
+            ->all();
+    }
+
+    // Custom needs a date range of its own, which a default cannot carry.
+    public static function timeFrameOptions(): array
+    {
+        return collect(resolve_static(TimeFrameEnum::class, 'valuesLocalized'))
+            ->reject(fn (array $option): bool => data_get($option, 'value') === TimeFrameEnum::Custom)
             ->values()
             ->all();
     }

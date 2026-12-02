@@ -30,6 +30,8 @@ class TimeFrameEnum extends FluxEnum
 
     final public const string LastYear = 'Last Year';
 
+    final public const string Last90Days = 'Last 90 Days';
+
     final public const string Custom = 'Custom';
 
     public static function getPreviousRange(string $case): ?array
@@ -76,6 +78,10 @@ class TimeFrameEnum extends FluxEnum
             TimeFrameEnum::LastYear => [
                 $now->subYears(2)->startOfYear(),
                 $now->subYears(2)->endOfYear(),
+            ],
+            TimeFrameEnum::Last90Days => [
+                $now->subDays(180)->startOfDay(),
+                $now->subDays(90),
             ],
             default => null,
         };
@@ -126,6 +132,10 @@ class TimeFrameEnum extends FluxEnum
                 $now->subYear()->startOfYear(),
                 $now->subYear()->endOfYear(),
             ],
+            TimeFrameEnum::Last90Days => [
+                $now->subDays(90)->startOfDay(),
+                $now,
+            ],
             default => null,
         };
     }
@@ -139,7 +149,7 @@ class TimeFrameEnum extends FluxEnum
             TimeFrameEnum::LastMonth,
             TimeFrameEnum::LastWeek,
             TimeFrameEnum::ThisWeek => 'day',
-            TimeFrameEnum::ThisQuarter, TimeFrameEnum::LastQuarter => 'week',
+            TimeFrameEnum::ThisQuarter, TimeFrameEnum::LastQuarter, TimeFrameEnum::Last90Days => 'week',
             TimeFrameEnum::ThisYear, TimeFrameEnum::LastYear => 'month',
             default => null,
         };
