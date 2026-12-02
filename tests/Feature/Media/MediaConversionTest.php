@@ -20,6 +20,12 @@ beforeEach(function (): void {
     $this->png = fn (int $width, int $height): Closure => function (string $path) use ($width, $height): void {
         imagepng(imagecreatetruecolor($width, $height), $path);
     };
+
+    $this->tiff = function (string $path): void {
+        $image = new Imagick();
+        $image->newImage(20, 20, 'white');
+        $image->writeImage('tiff:' . $path);
+    };
 });
 
 test('thumbnails of an image with an extreme aspect ratio stay within their bounds', function (): void {
@@ -51,6 +57,67 @@ test('an image above the pixel limit is stored without thumbnails', function ():
     config(['flux.media.max_image_pixels' => 100]);
 
     $media = ($this->addFile)('huge.png', ($this->png)(20, 20));
+
+    expect($media->exists)->toBeTrue()
+        ->and(file_exists($media->getPath()))->toBeTrue()
+        ->and($media->hasGeneratedConversion('thumb'))->toBeFalse();
+});
+
+test('a tiff named png is stored without thumbnails when gd cannot read it', function (): void {
+    config(['media-library.image_driver' => 'gd']);
+
+    $media = ($this->addFile)('image001.png', $this->tiff);
+
+    expect($media->exists)->toBeTrue()
+        ->and(file_exists($media->getPath()))->toBeTrue()
+        ->and($media->hasGeneratedConversion('thumb'))->toBeFalse();
+});
+
+test('a tiff named png gets thumbnails when imagick reads it', function (): void {
+    config(['media-library.image_driver' => 'imagick']);
+
+    $media = ($this->addFile)('image001.png', $this->tiff);
+
+    expect($media->hasGeneratedConversion('thumb'))->toBeTrue();
+});
+
+test('a bmp named png gets thumbnails when gd reads it', function (): void {
+    config(['media-library.image_driver' => 'gd']);
+
+    $media = ($this->addFile)('screenshot.png', function (string $path): void {
+        imagebmp(imagecreatetruecolor(20, 20), $path);
+    });
+
+    expect($media->hasGeneratedConversion('thumb'))->toBeTrue();
+});
+
+test('a file that is no image is stored without thumbnails', function (string $driver): void {
+    config(['media-library.image_driver' => $driver]);
+
+    $media = ($this->addFile)('fake.png', function (string $path): void {
+        file_put_contents($path, 'not an image');
+    });
+
+    expect($media->exists)->toBeTrue()
+        ->and($media->hasGeneratedConversion('thumb'))->toBeFalse();
+})->with(['gd', 'imagick']);
+
+test('an image above the pixel limit is stored without thumbnails under imagick', function (): void {
+    config([
+        'media-library.image_driver' => 'imagick',
+        'flux.media.max_image_pixels' => 100,
+    ]);
+
+    $media = ($this->addFile)('huge.png', $this->tiff);
+
+    expect($media->exists)->toBeTrue()
+        ->and($media->hasGeneratedConversion('thumb'))->toBeFalse();
+});
+
+test('an svg imagick cannot read is stored without thumbnails', function (): void {
+    $media = ($this->addFile)('broken.svg', function (string $path): void {
+        file_put_contents($path, '<svg xmlns="http://www.w3.org/2000/svg"><g>');
+    });
 
     expect($media->exists)->toBeTrue()
         ->and(file_exists($media->getPath()))->toBeTrue()

@@ -50,6 +50,7 @@ use FluxErp\Support\Flare\CensoringSender;
 use FluxErp\Support\Flare\CensorPersonalData;
 use FluxErp\Support\MediaLibrary\ImageGenerators\Image as ImageGenerator;
 use FluxErp\Support\MediaLibrary\ImageGenerators\Pdf as PdfGenerator;
+use FluxErp\Support\MediaLibrary\ImageGenerators\Svg as SvgGenerator;
 use GuzzleHttp\Client;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Bus\Dispatcher;
@@ -74,6 +75,7 @@ use Spatie\LaravelIgnition\FlareMiddleware\AddQueries;
 use Spatie\LaravelPasskeys\Http\Controllers\AuthenticateUsingPasskeyController as BaseAuthenticateUsingPasskeyController;
 use Spatie\MediaLibrary\Conversions\ImageGenerators\Image as BaseImageGenerator;
 use Spatie\MediaLibrary\Conversions\ImageGenerators\Pdf as BasePdfGenerator;
+use Spatie\MediaLibrary\Conversions\ImageGenerators\Svg as BaseSvgGenerator;
 use Spatie\MediaLibrary\MediaCollections\Models\Observers\MediaObserver;
 use Spatie\Permission\Middleware\RoleMiddleware;
 use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
@@ -376,6 +378,7 @@ class FluxServiceProvider extends ServiceProvider
                     fn (mixed $generator): mixed => match ($generator) {
                         BaseImageGenerator::class => ImageGenerator::class,
                         BasePdfGenerator::class => PdfGenerator::class,
+                        BaseSvgGenerator::class => SvgGenerator::class,
                         default => $generator,
                     },
                     config('media-library.image_generators', [])
