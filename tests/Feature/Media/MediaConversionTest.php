@@ -114,12 +114,16 @@ test('an image above the pixel limit is stored without thumbnails under imagick'
         ->and($media->hasGeneratedConversion('thumb'))->toBeFalse();
 });
 
-test('an svg imagick cannot read is stored without thumbnails', function (): void {
-    $media = ($this->addFile)('broken.svg', function (string $path): void {
-        file_put_contents($path, '<svg xmlns="http://www.w3.org/2000/svg"><g>');
+test('an svg is stored without thumbnails and never reaches imagick', function (): void {
+    $media = ($this->addFile)('logo.svg', function (string $path): void {
+        file_put_contents(
+            $path,
+            '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20"/></svg>'
+        );
     });
 
-    expect($media->exists)->toBeTrue()
+    expect($media->mime_type)->toBe('image/svg+xml')
+        ->and($media->exists)->toBeTrue()
         ->and(file_exists($media->getPath()))->toBeTrue()
         ->and($media->hasGeneratedConversion('thumb'))->toBeFalse();
 });

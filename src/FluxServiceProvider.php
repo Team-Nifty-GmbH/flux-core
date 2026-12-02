@@ -50,7 +50,6 @@ use FluxErp\Support\Flare\CensoringSender;
 use FluxErp\Support\Flare\CensorPersonalData;
 use FluxErp\Support\MediaLibrary\ImageGenerators\Image as ImageGenerator;
 use FluxErp\Support\MediaLibrary\ImageGenerators\Pdf as PdfGenerator;
-use FluxErp\Support\MediaLibrary\ImageGenerators\Svg as SvgGenerator;
 use GuzzleHttp\Client;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Bus\Dispatcher;
@@ -374,15 +373,15 @@ class FluxServiceProvider extends ServiceProvider
             config(['activitylog.activitymodel' => resolve_static(Activity::class, 'class')]);
             config(['media-library.media_downloader' => MediaLibraryDownloader::class]);
             config([
-                'media-library.image_generators' => array_map(
+                // SVGs are untrusted markup, never hand them to ImageMagick
+                'media-library.image_generators' => array_values(array_map(
                     fn (mixed $generator): mixed => match ($generator) {
                         BaseImageGenerator::class => ImageGenerator::class,
                         BasePdfGenerator::class => PdfGenerator::class,
-                        BaseSvgGenerator::class => SvgGenerator::class,
                         default => $generator,
                     },
-                    config('media-library.image_generators', [])
-                ),
+                    array_diff(config('media-library.image_generators', []), [BaseSvgGenerator::class])
+                )),
             ]);
             config(['two-factor.recovery.enabled' => false]);
             config(['passkeys.models.authenticatable' => resolve_static(User::class, 'class')]);
