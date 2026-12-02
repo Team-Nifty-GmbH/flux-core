@@ -5,12 +5,15 @@ namespace FluxErp\Mail;
 use Closure;
 use FluxErp\Actions\MailFolder\UpdateMailFolder;
 use FluxErp\Contracts\MailSyncDriver;
+use FluxErp\Contracts\MovesMailMessages;
 use FluxErp\Contracts\ReportsSyncProgress;
 use FluxErp\Models\Communication;
 use FluxErp\Models\MailAccount;
 use FluxErp\Models\MailFolder;
+use RuntimeException;
+use Webklex\PHPIMAP\IMAP;
 
-class ImapMailSyncDriver implements MailSyncDriver, ReportsSyncProgress
+class ImapMailSyncDriver implements MailSyncDriver, MovesMailMessages, ReportsSyncProgress
 {
     protected ?Closure $progressCallback = null;
 
@@ -58,6 +61,21 @@ class ImapMailSyncDriver implements MailSyncDriver, ReportsSyncProgress
                 ->validate()
                 ->execute();
         }
+    }
+
+    public function moveMessage(Communication $message, MailFolder $target): ?string
+    {
+        $client = $message->mailAccount->getImapClient()
+            ?? throw new RuntimeException('Mail account ' . $message->mail_account_id . ' is not connected.');
+
+        $client->openFolder($message->mailFolder->slug);
+        $client->getConnection()
+            ->moveMessage($target->slug, (int) $message->message_uid, null, IMAP::ST_UID)
+            ->validatedData();
+
+        // ponytail: the new uid sits in the COPYUID response code which webklex does not expose,
+        // the next sync of the target folder finds the mail by its message id instead.
+        return null;
     }
 
     public function testConnection(MailAccount $account): bool

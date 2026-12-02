@@ -1,0 +1,74 @@
+<?php
+
+use FluxErp\Actions\MailMessage\CreatePurchaseInvoiceFromMail;
+use FluxErp\Models\Address;
+use FluxErp\Models\Communication;
+use FluxErp\Models\Contact;
+use FluxErp\Models\MailAccount;
+use FluxErp\Models\MailFolder;
+use FluxErp\Models\PurchaseInvoice;
+use Illuminate\Validation\ValidationException;
+
+beforeEach(function (): void {
+    $this->contact = Contact::factory()->create();
+    $address = Address::factory()->create([
+        'contact_id' => $this->contact->getKey(),
+        'email_primary' => 'rechnung@supplier.test',
+    ]);
+    $mailAccount = MailAccount::factory()->create();
+
+    // A folder that does not create purchase invoices on its own, the mail is picked by hand.
+    $mailFolder = MailFolder::factory()->for($mailAccount)->create(['can_create_purchase_invoice' => false]);
+
+    $this->mail = Communication::factory()->create([
+        'mail_account_id' => $mailAccount->getKey(),
+        'mail_folder_id' => $mailFolder->getKey(),
+        'communication_type_enum' => 'mail',
+        'from' => 'Supplier <' . $address->email_primary . '>',
+        'date' => '2026-12-01 09:30:00',
+    ]);
+});
+
+function attachInvoiceToMail(Communication $mail): void
+{
+    $mail->addMediaFromString("%PDF-1.4\n" . random_bytes(2048))
+        ->usingFileName('invoice.pdf')
+        ->toMediaCollection('attachments');
+}
+
+test('creates a purchase invoice from each invoice file of a mail', function (): void {
+    attachInvoiceToMail($this->mail);
+
+    $purchaseInvoices = CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey()])
+        ->validate()
+        ->execute();
+
+    expect($purchaseInvoices)->toHaveCount(1)
+        ->and($purchaseInvoices->first())
+        ->contact_id->toBe($this->contact->getKey())
+        ->invoice_date->toDateString()->toBe('2026-12-01')
+        ->and($purchaseInvoices->first()->getFirstMedia('purchase_invoice')?->file_name)->toBe('invoice.pdf')
+        ->and($purchaseInvoices->first()->communications()->pluck('communications.id')->all())
+        ->toBe([$this->mail->getKey()]);
+});
+
+test('refuses a mail that already has a purchase invoice', function (): void {
+    attachInvoiceToMail($this->mail);
+    CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey()])->validate()->execute();
+
+    expect(fn () => CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey()])
+        ->validate()
+        ->execute()
+    )->toThrow(ValidationException::class, 'already has a purchase invoice');
+
+    expect(PurchaseInvoice::query()->count())->toBe(1);
+});
+
+test('refuses a mail without attachments', function (): void {
+    expect(fn () => CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey()])
+        ->validate()
+        ->execute()
+    )->toThrow(ValidationException::class, 'has no attachment');
+
+    expect(PurchaseInvoice::query()->exists())->toBeFalse();
+});
