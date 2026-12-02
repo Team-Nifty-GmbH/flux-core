@@ -7,6 +7,7 @@ use FluxErp\Actions\FluxAction;
 use FluxErp\Actions\Media\UploadMedia;
 use FluxErp\Actions\PurchaseInvoicePosition\CreatePurchaseInvoicePosition;
 use FluxErp\Contracts\HandlesSharedFiles;
+use FluxErp\Models\Currency;
 use FluxErp\Models\Media;
 use FluxErp\Models\Order;
 use FluxErp\Models\PurchaseInvoice;
@@ -116,6 +117,7 @@ class CreatePurchaseInvoice extends FluxAction implements HandlesSharedFiles
     protected function prepareForValidation(): void
     {
         $this->data['tenant_id'] ??= resolve_static(Tenant::class, 'default')?->getKey();
+        $this->data['currency_id'] ??= resolve_static(Currency::class, 'default')?->getKey();
     }
 
     protected function validateData(): void
