@@ -668,6 +668,14 @@ test('refuses mail parameters that can not be restored', function (): void {
 });
 
 test('a reply threads with the mail it answers', function (): void {
+    $sent = null;
+    Illuminate\Support\Facades\Event::listen(
+        Illuminate\Mail\Events\MessageSent::class,
+        function (Illuminate\Mail\Events\MessageSent $event) use (&$sent): void {
+            $sent = $event->message;
+        }
+    );
+
     $answered = FluxErp\Models\Communication::factory()->create([
         'communication_type_enum' => 'mail',
         'message_id' => '<anfrage-4711@finanzamt.example>',
@@ -682,15 +690,22 @@ test('a reply threads with the mail it answers', function (): void {
         ->validate()
         ->execute();
 
-    $headers = app('mail.manager')->mailer('array')->getSymfonyTransport()->messages()->last()
-        ->getOriginalMessage()
-        ->getHeaders();
+    $headers = $sent->getHeaders();
 
-    expect($headers->get('In-Reply-To')?->getBodyAsString())->toBe('<anfrage-4711@finanzamt.example>')
+    expect($sent)->not->toBeNull()
+        ->and($headers->get('In-Reply-To')?->getBodyAsString())->toBe('<anfrage-4711@finanzamt.example>')
         ->and($headers->get('References')?->getBodyAsString())->toBe('<anfrage-4711@finanzamt.example>');
 });
 
 test('a mail that answers nothing carries no reply headers', function (): void {
+    $sent = null;
+    Illuminate\Support\Facades\Event::listen(
+        Illuminate\Mail\Events\MessageSent::class,
+        function (Illuminate\Mail\Events\MessageSent $event) use (&$sent): void {
+            $sent = $event->message;
+        }
+    );
+
     SendMail::make([
         'to' => ['steuer@finanzamt.example'],
         'subject' => 'Neue Frage',
@@ -699,11 +714,10 @@ test('a mail that answers nothing carries no reply headers', function (): void {
         ->validate()
         ->execute();
 
-    $headers = app('mail.manager')->mailer('array')->getSymfonyTransport()->messages()->last()
-        ->getOriginalMessage()
-        ->getHeaders();
+    $headers = $sent->getHeaders();
 
-    expect($headers->has('In-Reply-To'))->toBeFalse()
+    expect($sent)->not->toBeNull()
+        ->and($headers->has('In-Reply-To'))->toBeFalse()
         ->and($headers->has('References'))->toBeFalse();
 });
 
