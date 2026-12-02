@@ -4,17 +4,26 @@ namespace FluxErp\Mail;
 
 use Closure;
 use FluxErp\Actions\MailFolder\UpdateMailFolder;
+use FluxErp\Contracts\DeletesMailMessages;
+use FluxErp\Contracts\FlagsMailMessages;
 use FluxErp\Contracts\MailSyncDriver;
+use FluxErp\Contracts\ManagesMailFolders;
+use FluxErp\Contracts\MarksMailMessagesAnswered;
 use FluxErp\Contracts\MovesMailMessages;
 use FluxErp\Contracts\ReportsSyncProgress;
 use FluxErp\Models\Communication;
 use FluxErp\Models\MailAccount;
 use FluxErp\Models\MailFolder;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
 use RuntimeException;
+use Throwable;
+use Webklex\PHPIMAP\Connection\Protocols\ProtocolInterface;
+use Webklex\PHPIMAP\EncodingAliases;
 use Webklex\PHPIMAP\IMAP;
 
-class ImapMailSyncDriver implements MailSyncDriver, MovesMailMessages, ReportsSyncProgress
+class ImapMailSyncDriver implements DeletesMailMessages, FlagsMailMessages, MailSyncDriver, ManagesMailFolders, MarksMailMessagesAnswered, MovesMailMessages, ReportsSyncProgress
 {
     protected ?Closure $progressCallback = null;
 
@@ -54,6 +63,8 @@ class ImapMailSyncDriver implements MailSyncDriver, MovesMailMessages, ReportsSy
 
         $builder->syncReadStatus();
 
+        $builder->syncFlaggedStatus();
+
         if (! is_null($uidValidity) && $folder->uid_validity !== (int) $uidValidity) {
             UpdateMailFolder::make([
                 'id' => $folder->getKey(),
@@ -66,18 +77,7 @@ class ImapMailSyncDriver implements MailSyncDriver, MovesMailMessages, ReportsSy
 
     public function moveMessage(Communication $message, MailFolder $target): ?string
     {
-        $client = $message->mailAccount->getImapClient()
-            ?? throw new RuntimeException('Mail account ' . $message->mail_account_id . ' is not connected.');
-
-        $source = $message->mailFolder;
-        $status = $client->openFolder($source->slug, true);
-
-        // After a UIDVALIDITY change the stored uid may name another mail.
-        if ($source->uid_validity && (int) data_get($status, 'uidvalidity') !== $source->uid_validity) {
-            throw new RuntimeException('The uids of mail folder ' . $source->getKey() . ' changed, sync it first.');
-        }
-
-        $response = $client->getConnection()
+        $response = $this->openMessageFolder($message)
             ->moveMessage($target->slug, (int) $message->message_uid, null, IMAP::ST_UID)
             ->validatedData();
 
@@ -93,6 +93,107 @@ class ImapMailSyncDriver implements MailSyncDriver, MovesMailMessages, ReportsSy
         return $matches[1];
     }
 
+    public function setMessageFlags(Communication $message, array $flags): void
+    {
+        $connection = $this->openMessageFolder($message);
+
+        foreach (['is_seen' => '\\Seen', 'is_flagged' => '\\Flagged'] as $key => $flag) {
+            if (array_key_exists($key, $flags)) {
+                $this->storeFlag($connection, $message, $flag, (bool) $flags[$key]);
+            }
+        }
+    }
+
+    public function markMessageAnswered(Communication $message): void
+    {
+        $this->storeFlag($this->openMessageFolder($message), $message, '\\Answered', true);
+    }
+
+    public function deleteMessage(Communication $message): void
+    {
+        $connection = $this->openMessageFolder($message);
+
+        if (! in_array('UIDPLUS', array_map(strtoupper(...), Arr::flatten(Arr::wrap(
+            $connection->getCapabilities()->validatedData()
+        ))), true)) {
+            throw new RuntimeException(
+                'The mail server of mail account ' . $message->mail_account_id . ' does not support UIDPLUS.'
+            );
+        }
+
+        $this->storeFlag($connection, $message, '\\Deleted', true);
+        $connection->requestAndResponse('UID EXPUNGE', [(string) (int) $message->message_uid])->validatedData();
+    }
+
+    public function createFolder(MailAccount $account, string $name, ?MailFolder $parent = null): array
+    {
+        $connection = $this->connection($account);
+        $slug = $this->folderPath($parent?->slug, $name, $this->delimiter($connection));
+
+        $connection->createFolder($slug)->validatedData();
+        $this->subscribe($connection, $slug, true);
+
+        return ['slug' => $slug];
+    }
+
+    public function renameFolder(MailFolder $folder, string $name): array
+    {
+        if (strcasecmp($folder->slug, 'INBOX') === 0) {
+            throw new InvalidArgumentException('The inbox cannot be renamed.');
+        }
+
+        $connection = $this->connection($folder->mailAccount);
+        $delimiter = $this->delimiter($connection);
+        $slug = $this->folderPath(
+            ! is_null($delimiter) && str_contains($folder->slug, $delimiter)
+                ? Str::beforeLast($folder->slug, $delimiter)
+                : null,
+            $name,
+            $delimiter
+        );
+
+        $oldSlugs = collect([$folder->getKey() => $folder->slug])
+            ->union(
+                is_null($delimiter)
+                    ? []
+                    : resolve_static(MailFolder::class, 'query')
+                        ->whereKey($folder->descendantKeys())
+                        ->pluck('slug', 'id')
+                        ->filter(fn (string $childSlug): bool => str_starts_with($childSlug, $folder->slug . $delimiter))
+            );
+        $slugs = $oldSlugs->map(fn (string $oldSlug): string => $slug . Str::after($oldSlug, $folder->slug));
+
+        if ($slugs->contains(fn (string $newSlug): bool => strlen($newSlug) > 255)) {
+            throw new InvalidArgumentException('The new folder paths would be longer than 255 characters.');
+        }
+
+        $connection->renameFolder($folder->slug, $slug)->validatedData();
+
+        foreach ($oldSlugs as $id => $oldSlug) {
+            $this->subscribe($connection, $oldSlug, false);
+            $this->subscribe($connection, $slugs->get($id), true);
+        }
+
+        return $slugs->all();
+    }
+
+    public function deleteFolder(MailFolder $folder): void
+    {
+        $connection = $this->connection($folder->mailAccount);
+        $delimiter = $this->delimiter($connection);
+
+        if ((int) data_get($connection->folderStatus($folder->slug, ['MESSAGES'])->validatedData(), 'messages') > 0
+            || (! is_null($delimiter) && $connection->folders('', $folder->slug . $delimiter . '%')->validatedData())
+        ) {
+            throw new RuntimeException(
+                'Mail folder ' . $folder->getKey() . ' still holds mails or subfolders on the mail server.'
+            );
+        }
+
+        $connection->deleteFolder($folder->slug)->validatedData();
+        $this->subscribe($connection, $folder->slug, false);
+    }
+
     public function testConnection(MailAccount $account): bool
     {
         return ! is_null($account->connect());
@@ -103,6 +204,75 @@ class ImapMailSyncDriver implements MailSyncDriver, MovesMailMessages, ReportsSy
         $this->progressCallback = $callback;
 
         return $this;
+    }
+
+    protected function connection(MailAccount $account): ProtocolInterface
+    {
+        return ($account->getImapClient()
+            ?? throw new RuntimeException('Mail account ' . $account->getKey() . ' is not connected.')
+        )
+            ->getConnection();
+    }
+
+    protected function delimiter(ProtocolInterface $connection): ?string
+    {
+        $delimiter = data_get(Arr::first(Arr::wrap($connection->folders('', '')->validatedData())), 'delimiter');
+
+        return blank($delimiter) || strcasecmp($delimiter, 'NIL') === 0 ? null : $delimiter;
+    }
+
+    protected function folderPath(?string $parentPath, string $name, ?string $delimiter): string
+    {
+        if (! is_null($parentPath) && is_null($delimiter)) {
+            throw new InvalidArgumentException('This mail server has no folder hierarchy.');
+        }
+
+        if (! is_null($delimiter) && str_contains($name, $delimiter)) {
+            throw new InvalidArgumentException(
+                'A folder name on this mail server must not contain "' . $delimiter . '".'
+            );
+        }
+
+        $path = (is_null($parentPath) ? '' : $parentPath . $delimiter)
+            . EncodingAliases::convert($name, 'utf-8', 'UTF7-IMAP');
+
+        if (strlen($path) > 255) {
+            throw new InvalidArgumentException('The folder path would be longer than 255 characters.');
+        }
+
+        return $path;
+    }
+
+    protected function openMessageFolder(Communication $message): ProtocolInterface
+    {
+        $client = $message->mailAccount->getImapClient()
+            ?? throw new RuntimeException('Mail account ' . $message->mail_account_id . ' is not connected.');
+
+        $source = $message->mailFolder;
+        $status = $client->openFolder($source->slug, true);
+
+        // After a UIDVALIDITY change the stored uid may name another mail.
+        if ($source->uid_validity && (int) data_get($status, 'uidvalidity') !== $source->uid_validity) {
+            throw new RuntimeException('The uids of mail folder ' . $source->getKey() . ' changed, sync it first.');
+        }
+
+        return $client->getConnection();
+    }
+
+    protected function storeFlag(ProtocolInterface $connection, Communication $message, string $flag, bool $set): void
+    {
+        $connection->store([$flag], (int) $message->message_uid, null, $set ? '+' : '-', true, IMAP::ST_UID)
+            ->validatedData();
+    }
+
+    protected function subscribe(ProtocolInterface $connection, string $path, bool $subscribe): void
+    {
+        try {
+            ($subscribe ? $connection->subscribeFolder($path) : $connection->unsubscribeFolder($path))
+                ->validatedData();
+        } catch (Throwable $exception) {
+            report($exception);
+        }
     }
 
     protected function resolveStartUid(MailFolder $folder, array $status, bool $uidsAreStale): ?int

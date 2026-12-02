@@ -11,6 +11,7 @@ use FluxErp\Actions\Tag\CreateTag;
 use FluxErp\Models\Communication;
 use FluxErp\Models\MailFolder;
 use FluxErp\Models\Tag;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
 use Illuminate\Validation\ValidationException;
@@ -187,41 +188,24 @@ class ImapMessageBuilder
         return $this;
     }
 
+    public function syncFlaggedStatus(): static
+    {
+        $flaggedUids = $this->overConnection(fn (): ?array => $this->resolveFlaggedUids());
+
+        if (! is_null($flaggedUids)) {
+            $this->reconcileFlag('is_flagged', $flaggedUids, true);
+        }
+
+        return $this;
+    }
+
     public function syncReadStatus(): static
     {
         $unreadUids = $this->overConnection(fn (): ?array => $this->resolveUnseenUids());
 
-        if (is_null($unreadUids)) {
-            return $this;
+        if (! is_null($unreadUids)) {
+            $this->reconcileFlag('is_seen', $unreadUids, false);
         }
-
-        resolve_static(Communication::class, 'query')
-            ->where('mail_account_id', $this->folder->mailAccount->getKey())
-            ->where('mail_folder_id', $this->folder->getKey())
-            ->whereIntegerNotInRaw('message_uid', $unreadUids)
-            ->where('is_seen', false)
-            ->each(
-                fn (Communication $message) => UpdateCommunication::make([
-                    'id' => $message->getKey(),
-                    'is_seen' => true,
-                ])
-                    ->validate()
-                    ->execute()
-            );
-
-        resolve_static(Communication::class, 'query')
-            ->where('mail_account_id', $this->folder->mailAccount->getKey())
-            ->where('mail_folder_id', $this->folder->getKey())
-            ->whereIntegerInRaw('message_uid', $unreadUids)
-            ->where('is_seen', true)
-            ->each(
-                fn (Communication $message) => UpdateCommunication::make([
-                    'id' => $message->getKey(),
-                    'is_seen' => false,
-                ])
-                    ->validate()
-                    ->execute()
-            );
 
         return $this;
     }
@@ -267,6 +251,7 @@ class ImapMessageBuilder
             'text_body' => $imapMessage->textBody,
             'html_body' => $imapMessage->htmlBody,
             'is_seen' => $imapMessage->isSeen,
+            'is_flagged' => $imapMessage->isFlagged,
             'tags' => $tagIds,
             'attachments' => $imapMessage->attachments,
         ])
@@ -491,7 +476,54 @@ class ImapMessageBuilder
      *
      * @return array<int, int>|null
      */
+    /**
+     * Give every stored mail of the folder the value of the column the server reports:
+     * $valueOfUids for the given uids, the opposite for all others.
+     *
+     * @param  array<int, int>  $uids
+     */
+    protected function reconcileFlag(string $column, array $uids, bool $valueOfUids): void
+    {
+        foreach ([true, false] as $isListed) {
+            $value = $isListed === $valueOfUids;
+
+            resolve_static(Communication::class, 'query')
+                ->where('mail_account_id', $this->folder->mailAccount->getKey())
+                ->where('mail_folder_id', $this->folder->getKey())
+                ->when(
+                    $isListed,
+                    fn (Builder $query) => $query->whereIntegerInRaw('message_uid', $uids),
+                    fn (Builder $query) => $query->whereIntegerNotInRaw('message_uid', $uids),
+                )
+                ->where($column, ! $value)
+                ->eachById(
+                    fn (Communication $message) => UpdateCommunication::make([
+                        'id' => $message->getKey(),
+                        $column => $value,
+                    ])
+                        ->validate()
+                        ->execute()
+                );
+        }
+    }
+
+    /**
+     * @return array<int, int>|null
+     */
+    protected function resolveFlaggedUids(): ?array
+    {
+        return $this->searchUids('FLAGGED');
+    }
+
     protected function resolveUnseenUids(): ?array
+    {
+        return $this->searchUids('UNSEEN');
+    }
+
+    /**
+     * @return array<int, int>|null
+     */
+    protected function searchUids(string $criterion): ?array
     {
         $imapFolder = $this->resolveImapFolder();
 
@@ -503,8 +535,7 @@ class ImapMessageBuilder
             return $imapFolder->messages()
                 ->setFetchBody(false)
                 ->leaveUnread()
-                ->unseen()
-                ->since($this->folder->mailAccount->created_at)
+                ->where($criterion)
                 ->search()
                 ->map(fn (mixed $uid): int => (int) $uid)
                 ->values()
@@ -551,6 +582,7 @@ class ImapMessageBuilder
                         'message_uid' => (string) $imapMessage->uid,
                         'communication_type_enum' => 'mail',
                         'is_seen' => $imapMessage->isSeen,
+                        'is_flagged' => $imapMessage->isFlagged,
                     ])
                         ->validate()
                         ->execute();
