@@ -4,6 +4,8 @@ namespace FluxErp\Rulesets\MailAccount;
 
 use FluxErp\Mail\MailDriverManager;
 use FluxErp\Models\MailAccount;
+use FluxErp\Models\Tenant;
+use FluxErp\Rules\ModelExists;
 use FluxErp\Rulesets\FluxRuleset;
 use Illuminate\Validation\Rule;
 
@@ -16,6 +18,11 @@ class CreateMailAccountRuleset extends FluxRuleset
         return [
             'uuid' => 'nullable|string|uuid|unique:mail_accounts,uuid',
             'name' => 'required|string|max:255',
+            'tenant_id' => [
+                'nullable',
+                'integer',
+                app(ModelExists::class, ['model' => Tenant::class]),
+            ],
             'protocol' => [
                 'nullable',
                 'string',

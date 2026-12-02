@@ -451,3 +451,60 @@ test('rejects a message id longer than 998 characters', function (): void {
         'tags' => [],
     ])->validate())->toThrow(ValidationException::class);
 });
+
+test('purchase invoice from mail message lands on the tenant of the mail account', function (
+    bool $mailAccountHasTenant,
+    bool $fromOwnDomain,
+    string $expectedTenant
+): void {
+    Event::fake('action.executed: ' . CreateMailMessage::class);
+
+    $defaultTenant = Tenant::default();
+    $mailAccountTenant = Tenant::factory()->create(['email' => 'buchhaltung@mailbox-tenant.test']);
+    $domainTenant = Tenant::factory()->create(['email' => 'office@own-domain.test']);
+
+    $contact = Contact::factory()->create();
+    $contact->tenants()->sync([$defaultTenant->getKey()]);
+    $address = Address::factory()->create([
+        'contact_id' => $contact->getKey(),
+        'email_primary' => $fromOwnDomain ? 'office@own-domain.test' : 'rechnung@supplier.test',
+    ]);
+
+    $this->mailAccount->update(['tenant_id' => $mailAccountHasTenant ? $mailAccountTenant->getKey() : null]);
+
+    $mailFolder = MailFolder::factory()->create([
+        'mail_account_id' => $this->mailAccount->getKey(),
+        'can_create_purchase_invoice' => true,
+    ]);
+
+    $action = CreateMailMessage::make([
+        'mail_account_id' => $this->mailAccount->getKey(),
+        'mail_folder_id' => $mailFolder->getKey(),
+        'from' => 'Sender <' . $address->email_primary . '>',
+        'to' => [$this->mailAccount->email],
+        'subject' => Str::uuid()->toString(),
+        'text_body' => faker()->text(),
+        'communication_type_enum' => 'mail',
+        'date' => now()->format('Y-m-d H:i:s'),
+        'tags' => [],
+    ]);
+    $message = $action->validate()->execute();
+
+    $message->addMedia(UploadedFile::fake()->create('invoice.pdf', 10, 'application/pdf'))
+        ->toMediaCollection('attachments');
+    $message->refresh();
+
+    (new CreateMailExecutedSubscriber())->handle($action);
+
+    $expected = [
+        'mail account' => $mailAccountTenant,
+        'contact' => $defaultTenant,
+        'domain' => $domainTenant,
+    ][$expectedTenant];
+
+    expect(PurchaseInvoice::query()->latest('id')->first()?->tenant_id)->toBe($expected->getKey());
+})->with([
+    'mail account tenant wins over the supplier contact' => [true, false, 'mail account'],
+    'without mail account tenant the supplier contact decides' => [false, false, 'contact'],
+    'own domain wins over the mail account tenant' => [true, true, 'domain'],
+]);

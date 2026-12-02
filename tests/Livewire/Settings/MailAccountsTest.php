@@ -2,6 +2,8 @@
 
 use FluxErp\Actions\MailAccount\DiscoverMailAccountSettings;
 use FluxErp\Livewire\Settings\MailAccounts;
+use FluxErp\Models\MailAccount;
+use FluxErp\Models\Tenant;
 use Livewire\Livewire;
 
 function fakeMailServerDiscovery(?array $result): void
@@ -121,4 +123,17 @@ test('discover settings resets the fields of a block the source left out', funct
         ->call('discoverSettings')
         ->assertSet('mailAccount.smtp_host', 'smtp.example.com')
         ->assertSet('mailAccount.smtp_user', null);
+});
+
+test('saves the tenant of a mail account', function (): void {
+    $tenant = Tenant::factory()->create();
+
+    Livewire::test(MailAccounts::class)
+        ->set('mailAccount.name', 'Invoices')
+        ->set('mailAccount.tenant_id', $tenant->getKey())
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertReturned(true);
+
+    expect(MailAccount::query()->where('name', 'Invoices')->value('tenant_id'))->toBe($tenant->getKey());
 });
