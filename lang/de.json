@@ -3037,6 +3037,7 @@
     "The order is locked.": "Der Auftrag ist gesperrt.",
     "The order must belong to the loan tenant.": "Der Auftrag muss zum Mandanten des Darlehens gehören.",
     "The order must belong to the supplier of the purchase invoice.": "Der Auftrag muss zum Lieferanten der Eingangsrechnung gehören.",
+    "The order must be a purchase order.": "Der Auftrag muss ein Einkaufsauftrag sein.",
     "The order total will be changed to the payment amount. Continue?": "Der Auftragsgesamtbetrag wird auf den Zahlbetrag geändert. Fortfahren?",
     "The order type must be an active refund order type.": "Die Auftragsart muss eine aktive Gutschrift-Auftragsart sein.",
     "The orders within the period use different currencies.": "Die Aufträge im Zeitraum haben unterschiedliche Währungen.",

@@ -153,12 +153,17 @@ class CreateOrderFromPurchaseInvoice extends FluxAction
     {
         $order = resolve_static(Order::class, 'query')
             ->whereKey($orderId)
-            ->first(['id', 'tenant_id', 'contact_id', 'invoice_number', 'is_locked']);
+            ->with('orderType:id,order_type_enum')
+            ->first(['id', 'order_type_id', 'tenant_id', 'contact_id', 'invoice_number', 'is_locked']);
 
         if ($order->tenant_id !== $this->getData('tenant_id')
             || $order->contact_id !== $this->getData('contact_id')
         ) {
             return ['order_id' => ['The order must belong to the supplier of the purchase invoice.']];
+        }
+
+        if (! $order->orderType?->order_type_enum?->isPurchase()) {
+            return ['order_id' => [__('The order must be a purchase order.')]];
         }
 
         if (! blank($order->invoice_number)) {
