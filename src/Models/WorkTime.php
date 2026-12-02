@@ -72,7 +72,9 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
         static::saved(function (WorkTime $workTime): void {
             if (($workTime->is_locked || $workTime->wasChanged('is_locked'))
                 && ($workTime->wasRecentlyCreated
-                    || $workTime->wasChanged(['total_cost', 'is_locked', 'trackable_type', 'trackable_id'])
+                    || $workTime->wasChanged(
+                        ['deleted_at', 'total_cost', 'is_locked', 'trackable_type', 'trackable_id']
+                    )
                 )
             ) {
                 if ($workTime->wasChanged(['trackable_type', 'trackable_id'])) {
