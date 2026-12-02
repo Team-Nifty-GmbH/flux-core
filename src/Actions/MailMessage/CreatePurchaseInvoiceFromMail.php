@@ -10,6 +10,7 @@ use FluxErp\Rulesets\MailMessage\CreatePurchaseInvoiceFromMailRuleset;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
+use Spatie\Activitylog\Support\CauserResolver;
 
 class CreatePurchaseInvoiceFromMail extends FluxAction
 {
@@ -31,9 +32,14 @@ class CreatePurchaseInvoiceFromMail extends FluxAction
 
         // The subscriber skips files that are no invoice (inline or small images) and
         // files it cannot store, so nothing created is a refusal, not an empty result.
-        return app(CreateMailExecutedSubscriber::class)
-            ->findAddress($message)
-            ->createPurchaseInvoice($message)
+        // findAddress() makes the sender the activity causer, which is meant for the sync
+        // job only; whoever runs this action stays the causer afterwards.
+        return app(CauserResolver::class)->withCauser(
+            null,
+            fn () => app(CreateMailExecutedSubscriber::class)
+                ->findAddress($message)
+                ->createPurchaseInvoice($message)
+        )
             ?? throw ValidationException::withMessages([
                 'id' => [__('No attachment of the mail could be stored as a purchase invoice.')],
             ])->errorBag('createPurchaseInvoiceFromMail');
