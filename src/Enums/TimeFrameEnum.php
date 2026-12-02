@@ -80,7 +80,7 @@ class TimeFrameEnum extends FluxEnum
                 $now->subYears(2)->endOfYear(),
             ],
             TimeFrameEnum::Last90Days => [
-                $now->subDays(180)->startOfDay(),
+                $now->subDays(179)->startOfDay(),
                 $now->subDays(90),
             ],
             default => null,
@@ -133,7 +133,7 @@ class TimeFrameEnum extends FluxEnum
                 $now->subYear()->endOfYear(),
             ],
             TimeFrameEnum::Last90Days => [
-                $now->subDays(90)->startOfDay(),
+                $now->subDays(89)->startOfDay(),
                 $now,
             ],
             default => null,

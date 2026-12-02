@@ -13,10 +13,8 @@ class Dashboard extends BaseDashboard
 
     public function mount(): void
     {
-        // An instance that has not run the settings migration yet throws on the
-        // missing property, so the dashboard falls back to the old default.
         $this->params['timeFrame'] = rescue(
-            fn () => app(CoreSettings::class)->dashboard_time_frame,
+            fn (): string => app(CoreSettings::class)->dashboard_time_frame,
             TimeFrameEnum::ThisMonth,
             false
         );

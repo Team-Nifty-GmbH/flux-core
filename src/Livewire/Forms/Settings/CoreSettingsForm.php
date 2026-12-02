@@ -50,7 +50,6 @@ class CoreSettingsForm extends SettingsForm
             ->all();
     }
 
-    // Custom needs a date range of its own, which a default cannot carry.
     public static function timeFrameOptions(): array
     {
         return collect(resolve_static(TimeFrameEnum::class, 'valuesLocalized'))
