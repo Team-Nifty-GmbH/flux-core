@@ -202,3 +202,26 @@ test('delete daily work time deletes its pauses and detaches its bookings', func
         ->and(WorkTime::query()->withTrashed()->whereKey($pause->getKey())->value('parent_id'))
         ->toBe($day->getKey());
 });
+
+test('restoring a locked work time books its cost on the task again', function (): void {
+    $this->user->update(['cost_per_hour' => 60]);
+    $task = Task::factory()->create(['total_cost' => 0]);
+
+    $wt = CreateWorkTime::make([
+        'user_id' => $this->user->getKey(),
+        'trackable_type' => $task->getMorphClass(),
+        'trackable_id' => $task->getKey(),
+        'name' => 'Development',
+        'started_at' => '2026-04-05 08:00:00',
+        'ended_at' => '2026-04-05 09:00:00',
+        'is_locked' => true,
+    ])->validate()->execute();
+
+    DeleteWorkTime::make(['id' => $wt->getKey()])->validate()->execute();
+
+    expect($task->refresh()->total_cost)->toEqual(0);
+
+    WorkTime::query()->withTrashed()->whereKey($wt->getKey())->first()->restore();
+
+    expect($task->refresh()->total_cost)->toEqual(60);
+});
