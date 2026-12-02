@@ -69,6 +69,11 @@ function recordImapSync(): object
             {
                 return $this;
             }
+
+            public function syncFlaggedStatus(): static
+            {
+                return $this;
+            }
         }
     );
 

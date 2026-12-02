@@ -25,6 +25,7 @@ readonly class ImapMessage
         public bool $isSeen,
         public array $flags,
         public array $attachments,
+        public bool $isFlagged = false,
     ) {}
 
     public static function fromImapMessage(Message $message, bool $withBody = true): ImapMessage
@@ -74,6 +75,7 @@ readonly class ImapMessage
             isSeen: $message->hasFlag('seen'),
             flags: $message->getFlags()->toArray(),
             attachments: $attachments,
+            isFlagged: $message->hasFlag('flagged'),
         );
     }
 
