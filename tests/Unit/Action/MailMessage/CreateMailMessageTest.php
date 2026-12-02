@@ -453,24 +453,32 @@ test('rejects a message id longer than 998 characters', function (): void {
 });
 
 test('purchase invoice from mail message lands on the tenant of the mail account', function (
-    bool $mailAccountHasTenant,
+    string $mailAccountState,
     bool $fromOwnDomain,
     string $expectedTenant
 ): void {
     Event::fake('action.executed: ' . CreateMailMessage::class);
 
-    $defaultTenant = Tenant::default();
     $mailAccountTenant = Tenant::factory()->create(['email' => 'buchhaltung@mailbox-tenant.test']);
+    $contactTenant = Tenant::factory()->create(['email' => 'office@contact-tenant.test']);
     $domainTenant = Tenant::factory()->create(['email' => 'office@own-domain.test']);
 
     $contact = Contact::factory()->create();
-    $contact->tenants()->sync([$defaultTenant->getKey()]);
+    $contact->tenants()->sync([$contactTenant->getKey()]);
     $address = Address::factory()->create([
         'contact_id' => $contact->getKey(),
         'email_primary' => $fromOwnDomain ? 'office@own-domain.test' : 'rechnung@supplier.test',
     ]);
 
-    $this->mailAccount->update(['tenant_id' => $mailAccountHasTenant ? $mailAccountTenant->getKey() : null]);
+    $this->mailAccount->update([
+        'tenant_id' => in_array($mailAccountState, ['tenant', 'trashed tenant'])
+            ? $mailAccountTenant->getKey()
+            : null,
+    ]);
+
+    if ($mailAccountState === 'trashed tenant') {
+        $mailAccountTenant->delete();
+    }
 
     $mailFolder = MailFolder::factory()->create([
         'mail_account_id' => $this->mailAccount->getKey(),
@@ -490,6 +498,10 @@ test('purchase invoice from mail message lands on the tenant of the mail account
     ]);
     $message = $action->validate()->execute();
 
+    if ($mailAccountState === 'no mail account') {
+        $message->update(['mail_account_id' => null]);
+    }
+
     $message->addMedia(UploadedFile::fake()->create('invoice.pdf', 10, 'application/pdf'))
         ->toMediaCollection('attachments');
     $message->refresh();
@@ -498,13 +510,15 @@ test('purchase invoice from mail message lands on the tenant of the mail account
 
     $expected = [
         'mail account' => $mailAccountTenant,
-        'contact' => $defaultTenant,
+        'contact' => $contactTenant,
         'domain' => $domainTenant,
     ][$expectedTenant];
 
     expect(PurchaseInvoice::query()->latest('id')->first()?->tenant_id)->toBe($expected->getKey());
 })->with([
-    'mail account tenant wins over the supplier contact' => [true, false, 'mail account'],
-    'without mail account tenant the supplier contact decides' => [false, false, 'contact'],
-    'own domain wins over the mail account tenant' => [true, true, 'domain'],
+    'mail account tenant wins over the supplier contact' => ['tenant', false, 'mail account'],
+    'without mail account tenant the supplier contact decides' => ['no tenant', false, 'contact'],
+    'without mail account the supplier contact decides' => ['no mail account', false, 'contact'],
+    'soft deleted mail account tenant falls through to the supplier contact' => ['trashed tenant', false, 'contact'],
+    'own domain wins over the mail account tenant' => ['tenant', true, 'domain'],
 ]);

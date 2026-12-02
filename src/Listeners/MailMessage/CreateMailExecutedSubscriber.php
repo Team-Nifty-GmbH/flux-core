@@ -67,9 +67,10 @@ class CreateMailExecutedSubscriber
         $tenant = $this->findTenantByDomain($message->from);
         $contact = $tenant ? null : $this->address?->contact;
         // A mailbox assigned to a tenant receives that tenant's invoices, whatever
-        // tenants the supplier is shared with.
+        // tenants the supplier is shared with. Resolved through the relation so a
+        // soft deleted tenant falls through instead of failing validation.
         $tenantId = $tenant?->getKey()
-            ?? $message->mailAccount?->tenant_id
+            ?? $message->mailAccount?->tenant?->getKey()
             ?? $contact?->getTenantId()
             ?? resolve_static(Tenant::class, 'default')->getKey();
 
