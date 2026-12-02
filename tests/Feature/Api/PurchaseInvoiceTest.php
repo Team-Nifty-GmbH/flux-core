@@ -201,7 +201,7 @@ test('can create purchase invoice with minimum fields', function (): void {
     expect($dbPurchaseInvoice)
         ->tenant_id->toEqual(Tenant::default()?->id)
         ->contact_id->toBeNull()
-        ->currency_id->toBeNull()
+        ->currency_id->toEqual(Currency::default()?->getKey())
         ->media_id->not->toBeNull()
         ->order_id->toBeNull()
         ->order_type_id->toBeNull()
