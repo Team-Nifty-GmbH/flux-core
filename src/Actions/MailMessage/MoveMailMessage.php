@@ -16,6 +16,10 @@ class MoveMailMessage extends FluxAction
 {
     protected ?Communication $message = null;
 
+    protected ?string $remoteId = null;
+
+    protected bool $moved = false;
+
     protected ?MailFolder $target = null;
 
     public static function models(): array
@@ -31,14 +35,18 @@ class MoveMailMessage extends FluxAction
     public function performAction(): Communication
     {
         // The mail server is the source of truth: only once it moved the mail, flux follows.
-        $remoteId = $this->driver()->moveMessage($this->message, $this->target);
+        // A retried transaction must not move it a second time.
+        if (! $this->moved) {
+            $this->remoteId = $this->driver()->moveMessage($this->message, $this->target);
+            $this->moved = true;
+        }
 
         // Without a reported id the next sync of the target folder finds the mail by its
         // message id and stores the new id.
         return UpdateCommunication::make([
             'id' => $this->message->getKey(),
             'mail_folder_id' => $this->target->getKey(),
-            'message_uid' => $remoteId,
+            'message_uid' => $this->remoteId,
             'communication_type_enum' => CommunicationTypeEnum::Mail,
         ])
             ->validate()
@@ -71,6 +79,8 @@ class MoveMailMessage extends FluxAction
             || in_array($this->message->mailAccount->protocol, ['pop3', 'nntp'], true)
         ) {
             $errors['id'][] = __('This mail account cannot move mails.');
+        } elseif ($this->message->mailAccount->isSyncPaused()) {
+            $errors['id'][] = __('The mail account is paused after failed logins.');
         }
 
         if ($errors) {

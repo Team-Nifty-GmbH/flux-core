@@ -10,6 +10,7 @@ use FluxErp\Contracts\ReportsSyncProgress;
 use FluxErp\Models\Communication;
 use FluxErp\Models\MailAccount;
 use FluxErp\Models\MailFolder;
+use Illuminate\Support\Arr;
 use RuntimeException;
 use Webklex\PHPIMAP\IMAP;
 
@@ -68,14 +69,28 @@ class ImapMailSyncDriver implements MailSyncDriver, MovesMailMessages, ReportsSy
         $client = $message->mailAccount->getImapClient()
             ?? throw new RuntimeException('Mail account ' . $message->mail_account_id . ' is not connected.');
 
-        $client->openFolder($message->mailFolder->slug);
-        $client->getConnection()
+        $source = $message->mailFolder;
+        $status = $client->openFolder($source->slug, true);
+
+        // After a UIDVALIDITY change the stored uid may name another mail.
+        if ($source->uid_validity && (int) data_get($status, 'uidvalidity') !== $source->uid_validity) {
+            throw new RuntimeException('The uids of mail folder ' . $source->getKey() . ' changed, sync it first.');
+        }
+
+        $response = $client->getConnection()
             ->moveMessage($target->slug, (int) $message->message_uid, null, IMAP::ST_UID)
             ->validatedData();
 
-        // ponytail: the new uid sits in the COPYUID response code which webklex does not expose,
-        // the next sync of the target folder finds the mail by its message id instead.
-        return null;
+        // A UID MOVE of a uid that is gone answers OK as well, only COPYUID proves a mail was moved.
+        if (! preg_match(
+            '/\[COPYUID \d+ \d+ (\d+)]/i',
+            implode("\n", Arr::flatten(Arr::wrap($response))),
+            $matches
+        )) {
+            throw new RuntimeException('The mail server did not confirm moving mail ' . $message->getKey() . '.');
+        }
+
+        return $matches[1];
     }
 
     public function testConnection(MailAccount $account): bool

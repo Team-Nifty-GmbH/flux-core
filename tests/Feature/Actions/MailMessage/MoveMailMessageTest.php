@@ -11,12 +11,16 @@ use Webklex\IMAP\Facades\Client as ImapClient;
 use Webklex\PHPIMAP\Client;
 use Webklex\PHPIMAP\Connection\Protocols\ImapProtocol;
 use Webklex\PHPIMAP\Connection\Protocols\Response;
-use Webklex\PHPIMAP\Exceptions\ResponseException;
+use Webklex\PHPIMAP\Exceptions\ImapServerErrorException;
 use Webklex\PHPIMAP\IMAP;
 
 beforeEach(function (): void {
     $this->mailAccount = MailAccount::factory()->create(['protocol' => 'imap']);
-    $this->inbox = MailFolder::factory()->for($this->mailAccount)->create(['name' => 'INBOX', 'slug' => 'INBOX']);
+    $this->inbox = MailFolder::factory()->for($this->mailAccount)->create([
+        'name' => 'INBOX',
+        'slug' => 'INBOX',
+        'uid_validity' => 7,
+    ]);
     $this->junk = MailFolder::factory()->for($this->mailAccount)->create(['name' => 'Junk', 'slug' => 'Junk']);
     $this->mail = Communication::factory()->create([
         'mail_account_id' => $this->mailAccount->getKey(),
@@ -26,32 +30,36 @@ beforeEach(function (): void {
     ]);
 });
 
-function fakeImapMove(?Throwable $failure = null): object
-{
+/**
+ * @param  array<int, string>  $answer  the raw lines the server answers the UID MOVE with
+ */
+function fakeImapMove(
+    ?Throwable $failure = null,
+    array $answer = ["* OK [COPYUID 7 4711 233] Moved UIDs.\r\n", "TAG1 OK Move completed.\r\n"],
+    int $uidValidity = 7,
+): object {
     $recorder = new class()
     {
         public array $calls = [];
     };
 
     $response = Mockery::mock(Response::class);
-    $failure
-        ? $response->shouldReceive('validatedData')->andThrow($failure)
-        : $response->shouldReceive('validatedData')->andReturn(true);
+    $response->shouldReceive('validatedData')->andReturn($answer);
 
     $connection = Mockery::mock(ImapProtocol::class);
     $connection->shouldReceive('moveMessage')
-        ->andReturnUsing(function (...$arguments) use ($recorder, $response): Response {
+        ->andReturnUsing(function (...$arguments) use ($recorder, $response, $failure): Response {
             $recorder->calls[] = ['move', ...$arguments];
 
-            return $response;
+            return $failure ? throw $failure : $response;
         });
 
     $client = Mockery::mock(Client::class);
     $client->shouldReceive('openFolder')
-        ->andReturnUsing(function (string $path) use ($recorder): array {
-            $recorder->calls[] = ['open', $path];
+        ->andReturnUsing(function (string $path, bool $forceSelect = false) use ($recorder, $uidValidity): array {
+            $recorder->calls[] = ['open', $path, $forceSelect];
 
-            return [];
+            return ['uidvalidity' => $uidValidity];
         });
     $client->shouldReceive('getConnection')->andReturn($connection);
     $client->shouldReceive('connect')->andReturnSelf();
@@ -73,16 +81,16 @@ test('moves the mail on the imap server first and then into the target folder in
         ->execute();
 
     expect($imap->calls)->toBe([
-        ['open', 'INBOX'],
+        ['open', 'INBOX', true],
         ['move', 'Junk', 4711, null, IMAP::ST_UID],
     ])
         ->and($moved->mail_folder_id)->toBe($this->junk->getKey())
-        ->and($moved->message_uid)->toBeNull()
+        ->and($moved->message_uid)->toBe('233')
         ->and($this->mail->fresh()->mail_folder_id)->toBe($this->junk->getKey());
 });
 
 test('leaves the mail untouched in flux when the imap server refuses the move', function (): void {
-    $imap = fakeImapMove(new ResponseException('NO [TRYCREATE] Mailbox does not exist'));
+    $imap = fakeImapMove(new ImapServerErrorException('TAG1 NO [TRYCREATE] Mailbox does not exist'));
 
     expect(fn () => MoveMailMessage::make([
         'id' => $this->mail->getKey(),
@@ -90,7 +98,7 @@ test('leaves the mail untouched in flux when the imap server refuses the move', 
     ])
         ->validate()
         ->execute()
-    )->toThrow(ResponseException::class);
+    )->toThrow(ImapServerErrorException::class);
 
     expect($imap->calls)->toHaveCount(2)
         ->and($this->mail->fresh())
@@ -186,4 +194,53 @@ test('refuses a mail account whose driver cannot move mails', function (): void 
     )->toThrow(ValidationException::class, 'cannot move mails');
 
     expect($this->mail->fresh()->mail_folder_id)->toBe($this->inbox->getKey());
+});
+
+test('leaves the mail untouched in flux when the server does not confirm the move', function (): void {
+    // A UID MOVE of a uid that is gone on the server answers OK without COPYUID.
+    $imap = fakeImapMove(answer: ["TAG1 OK No messages found.\r\n"]);
+
+    expect(fn () => MoveMailMessage::make([
+        'id' => $this->mail->getKey(),
+        'mail_folder_id' => $this->junk->getKey(),
+    ])
+        ->validate()
+        ->execute()
+    )->toThrow(RuntimeException::class, 'did not confirm');
+
+    expect($imap->calls)->toHaveCount(2)
+        ->and($this->mail->fresh())
+        ->mail_folder_id->toBe($this->inbox->getKey())
+        ->message_uid->toBe('4711');
+});
+
+test('refuses to move by a uid that belongs to an older uidvalidity', function (): void {
+    $imap = fakeImapMove(uidValidity: 8);
+
+    expect(fn () => MoveMailMessage::make([
+        'id' => $this->mail->getKey(),
+        'mail_folder_id' => $this->junk->getKey(),
+    ])
+        ->validate()
+        ->execute()
+    )->toThrow(RuntimeException::class, 'sync it first');
+
+    expect($imap->calls)->toBe([['open', 'INBOX', true]])
+        ->and($this->mail->fresh()->mail_folder_id)->toBe($this->inbox->getKey());
+});
+
+test('refuses a mail account paused after failed logins', function (): void {
+    $imap = fakeImapMove();
+    $this->mailAccount->update(['failed_logins' => MailAccount::MAX_FAILED_LOGINS]);
+
+    expect(fn () => MoveMailMessage::make([
+        'id' => $this->mail->getKey(),
+        'mail_folder_id' => $this->junk->getKey(),
+    ])
+        ->validate()
+        ->execute()
+    )->toThrow(ValidationException::class, 'paused');
+
+    expect($imap->calls)->toBeEmpty()
+        ->and($this->mail->fresh()->mail_folder_id)->toBe($this->inbox->getKey());
 });

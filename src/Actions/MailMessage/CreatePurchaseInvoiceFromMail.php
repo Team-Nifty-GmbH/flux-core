@@ -29,10 +29,14 @@ class CreatePurchaseInvoiceFromMail extends FluxAction
             ->whereKey($this->getData('id'))
             ->first();
 
+        // The subscriber skips files that are no invoice (inline or small images) and
+        // files it cannot store, so nothing created is a refusal, not an empty result.
         return app(CreateMailExecutedSubscriber::class)
             ->findAddress($message)
             ->createPurchaseInvoice($message)
-            ?? new Collection();
+            ?? throw ValidationException::withMessages([
+                'id' => [__('No attachment of the mail could be stored as a purchase invoice.')],
+            ])->errorBag('createPurchaseInvoiceFromMail');
     }
 
     protected function validateData(): void
