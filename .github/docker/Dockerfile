@@ -34,3 +34,7 @@ RUN mkdir -p /etc/xdg && git config --global --add safe.directory '*'
 
 # Disable SSL for MySQL client tools (CI MySQL service uses self-signed certs)
 RUN printf "[client]\nssl-mode=DISABLED\nget-server-public-key=1\n[mysqldump]\nssl-mode=DISABLED\ncolumn-statistics=0\n" > /etc/my.cnf
+
+# The php base image ships no php.ini, so the CLI default of 128M applies.
+# Booting a Flux app takes about 111 MB, a full migrate about 127 MB.
+RUN echo "memory_limit=2G" > /usr/local/etc/php/conf.d/zz-memory-limit.ini
