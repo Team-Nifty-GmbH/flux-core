@@ -14,9 +14,9 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Spatie\Activitylog\Models\Activity;
 
-function createOrderWithContact(string $invoiceNumber, ?string $email): Order
+function createOrderWithContact(string $invoiceNumber, ?string $email, string $balance = '-100.00'): Order
 {
-    $order = createPaymentRunOrder(OrderTypeEnum::Purchase, '-100.00', ['invoice_number' => $invoiceNumber]);
+    $order = createPaymentRunOrder(OrderTypeEnum::Purchase, $balance, ['invoice_number' => $invoiceNumber]);
     $order->addressInvoice->update(['email_primary' => $email, 'is_invoice_address' => true]);
     $order->contact->update(['invoice_address_id' => $order->address_invoice_id]);
 
@@ -28,7 +28,7 @@ test('moving a run to pending sends no payment advice', function (bool $autoSend
 
     app(AccountingSettings::class)->auto_send_payment_advice = $autoSend;
 
-    $order = createOrderWithContact('RE-1', 'supplier@example.com');
+    $order = createOrderWithContact('RE-1', 'supplier@example.com', bcround((string) $amount, 2));
 
     $run = CreatePaymentRun::make([
         'payment_run_type_enum' => $paymentRunType,

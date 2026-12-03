@@ -203,10 +203,13 @@ test('a position left at zero or pointing against the run is dropped entirely', 
     array $droppedAmounts,
     string $untouchedAmount
 ): void {
+    $contactId = Contact::factory()->create()->getKey();
     $droppedOrders = collect($droppedAmounts)
-        ->keys()
-        ->map(fn (int $index) => createPaymentRunOrder(attributes: ['invoice_number' => 'RE-1' . $index]));
-    $untouched = createPaymentRunOrder(attributes: ['invoice_number' => 'RE-2']);
+        ->map(fn (int $amount, int $index) => createPaymentRunOrder(
+            balance: bcround((string) $amount, 2),
+            attributes: ['contact_id' => $contactId, 'invoice_number' => 'RE-1' . $index]
+        ));
+    $untouched = createPaymentRunOrder(balance: $untouchedAmount, attributes: ['invoice_number' => 'RE-2']);
 
     $run = CreatePaymentRun::make([
         'payment_run_type_enum' => $paymentRunType,
@@ -255,7 +258,10 @@ test('a position left at zero or pointing against the run is dropped entirely', 
 
 test('removing the credit note from a refund position of an overpaid sales invoice raises the transfer again', function (): void {
     $invoice = createPaymentRunOrder(OrderTypeEnum::Order, '-404.12', ['invoice_number' => 'RE-1']);
-    $creditNote = createPaymentRunOrder(OrderTypeEnum::PurchaseRefund, '200.00', ['invoice_number' => 'GS-1']);
+    $creditNote = createPaymentRunOrder(OrderTypeEnum::PurchaseRefund, '200.00', [
+        'contact_id' => $invoice->contact_id,
+        'invoice_number' => 'GS-1',
+    ]);
 
     $run = CreatePaymentRun::make([
         'payment_run_type_enum' => 'money_transfer',
@@ -284,8 +290,11 @@ test('removing the credit note from a refund position of an overpaid sales invoi
 });
 
 test('removing an order rebuilds the purpose but keeps the end to end id', function (): void {
-    $first = createPaymentRunOrder(attributes: ['invoice_number' => 'RE-1']);
-    $second = createPaymentRunOrder(attributes: ['invoice_number' => 'RE-2']);
+    $first = createPaymentRunOrder(balance: '-1000.00', attributes: ['invoice_number' => 'RE-1']);
+    $second = createPaymentRunOrder(balance: '-500.00', attributes: [
+        'contact_id' => $first->contact_id,
+        'invoice_number' => 'RE-2',
+    ]);
 
     $run = CreatePaymentRun::make([
         'payment_run_type_enum' => 'money_transfer',
@@ -316,8 +325,8 @@ test('removing an order rebuilds the purpose but keeps the end to end id', funct
 });
 
 test('the run total matches the sum of its positions after creation', function (): void {
-    $first = createPaymentRunOrder(attributes: ['invoice_number' => 'RE-1']);
-    $second = createPaymentRunOrder(attributes: ['invoice_number' => 'RE-2']);
+    $first = createPaymentRunOrder(balance: '-1000.00', attributes: ['invoice_number' => 'RE-1']);
+    $second = createPaymentRunOrder(balance: '-250.50', attributes: ['invoice_number' => 'RE-2']);
 
     $run = CreatePaymentRun::make([
         'payment_run_type_enum' => 'money_transfer',

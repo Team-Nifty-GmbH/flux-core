@@ -9,6 +9,9 @@ use FluxErp\Models\PaymentRun;
 use FluxErp\Models\PaymentRunPosition;
 use FluxErp\Rulesets\PaymentRun\CreatePaymentRunRuleset;
 use FluxErp\States\Order\PaymentState\InOpenPaymentRun;
+use FluxErp\States\PaymentRun\Open;
+use FluxErp\States\PaymentRun\Pending;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
@@ -106,8 +109,18 @@ class CreatePaymentRun extends FluxAction
             ? $paymentRunTypeEnum
             : PaymentRunTypeEnum::from($paymentRunTypeEnum);
 
+        $positions = $this->getData('positions') ?? [];
+        $models = resolve_static(Order::class, 'query')
+            ->whereKey(data_get($positions, '*.orders.*.order_id') ?? [])
+            ->withExists([
+                'paymentRuns as in_open_payment_run' => fn (Builder $query) => $query
+                    ->whereIn('state', [Open::$name, Pending::$name]),
+            ])
+            ->get(['id', 'contact_id', 'balance'])
+            ->keyBy(fn (Order $order) => $order->getKey());
+
         $errors = [];
-        foreach ($this->getData('positions') ?? [] as $index => $position) {
+        foreach ($positions as $index => $position) {
             $orders = data_get($position, 'orders') ?? [];
             $amount = bcsum(array_column($orders, 'amount'));
 
@@ -115,6 +128,27 @@ class CreatePaymentRun extends FluxAction
                 $errors['positions.' . $index . '.orders'] = [
                     'A payment run position must not point against the direction of the run.',
                 ];
+            }
+
+            $contactId = $models->get(data_get($orders, '0.order_id'))?->contact_id;
+            foreach ($orders as $orderIndex => $row) {
+                $key = 'positions.' . $index . '.orders.' . $orderIndex;
+                $model = $models->get(data_get($row, 'order_id'));
+
+                if ($model->in_open_payment_run) {
+                    $errors[$key . '.order_id'][] = 'The order is already part of an open payment run.';
+                }
+
+                if ($model->contact_id !== $contactId) {
+                    $errors[$key . '.order_id'][] = 'All orders of a payment run position must belong to the same contact.';
+                }
+
+                $balance = bcround((string) $model->balance, 2);
+                if (bccomp((string) data_get($row, 'amount'), '0', 2) !== bccomp($balance, '0', 2)
+                    || bccomp(bcabs((string) data_get($row, 'amount')), bcabs($balance), 2) === 1
+                ) {
+                    $errors[$key . '.amount'][] = 'The amount must not exceed the open balance of the order.';
+                }
             }
         }
 
