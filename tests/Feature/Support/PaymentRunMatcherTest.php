@@ -3,6 +3,7 @@
 use FluxErp\Actions\PaymentRun\CreatePaymentRun;
 use FluxErp\Actions\PaymentRun\UpdatePaymentRun;
 use FluxErp\Enums\OrderTypeEnum;
+use FluxErp\Models\BankConnection;
 use FluxErp\Models\PaymentRunPosition;
 use FluxErp\Models\Pivots\OrderTransaction;
 use FluxErp\Models\Transaction;
@@ -11,8 +12,10 @@ use FluxErp\Support\Matching\PaymentRunMatcher;
 
 function createNettedPosition(): array
 {
-    $invoice = createPaymentRunOrder(OrderTypeEnum::Order);
-    $creditNote = createPaymentRunOrder(OrderTypeEnum::Order);
+    $invoice = createPaymentRunOrder(OrderTypeEnum::Purchase, '-1000.00');
+    $creditNote = createPaymentRunOrder(OrderTypeEnum::PurchaseRefund, '200.00', [
+        'contact_id' => $invoice->contact_id,
+    ]);
 
     $run = CreatePaymentRun::make([
         'payment_run_type_enum' => 'money_transfer',
@@ -177,7 +180,7 @@ test('a collective booking leaves a netted position untouched', function (): voi
 });
 
 test('an outgoing payment is never booked onto a direct debit run', function (): void {
-    $order = createPaymentRunOrder(OrderTypeEnum::Order);
+    $order = createPaymentRunOrder(OrderTypeEnum::Order, '800.00');
 
     $run = CreatePaymentRun::make([
         'payment_run_type_enum' => 'direct_debit',
@@ -309,4 +312,39 @@ test('a later payment of the same amount to the same recipient is not booked ont
     expect(app(PaymentRunMatcher::class)->match($first))->toBeTrue()
         ->and(app(PaymentRunMatcher::class)->match($second))->toBeFalse()
         ->and(OrderTransaction::query()->where('transaction_id', $second->getKey())->exists())->toBeFalse();
+});
+
+test('a matched position marks every one of its documents as successful', function (): void {
+    [, $position] = createNettedPosition();
+
+    $transaction = Transaction::factory()->create([
+        'amount' => -800,
+        'end_to_end_reference' => $position->end_to_end_id,
+        'counterpart_iban' => $position->iban,
+        'booking_date' => now(),
+    ]);
+
+    app(PaymentRunMatcher::class)->match($transaction);
+
+    expect($position->orders()->count())->toBe(2)
+        ->and($position->orders()->wherePivot('success', true)->count())->toBe(2);
+});
+
+test('a collective booking from another bank account is not booked onto the run', function (): void {
+    [$paymentRun] = createNettedPosition();
+    $paymentRun->update([
+        'is_single_booking' => false,
+        'bank_connection_id' => BankConnection::factory()->create()->getKey(),
+    ]);
+
+    $transaction = Transaction::factory()->create([
+        'bank_connection_id' => BankConnection::factory()->create()->getKey(),
+        'amount' => -800,
+        'end_to_end_reference' => null,
+        'counterpart_iban' => null,
+        'booking_date' => now(),
+    ]);
+
+    expect(app(PaymentRunMatcher::class)->match($transaction))->toBeFalse()
+        ->and(OrderTransaction::query()->where('transaction_id', $transaction->getKey())->exists())->toBeFalse();
 });

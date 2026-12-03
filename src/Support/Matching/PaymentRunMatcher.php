@@ -92,6 +92,10 @@ class PaymentRunMatcher
                 'paymentRun',
                 fn (Builder $query) => $query
                     ->whereIn('state', [Pending::$name, Successful::$name])
+                    ->where(fn (Builder $query) => $query
+                        ->whereNull('bank_connection_id')
+                        ->orWhere('bank_connection_id', $transaction->bank_connection_id)
+                    )
                     ->where(
                         'payment_run_type_enum',
                         bccomp((string) $transaction->amount, '0', 2) === -1
@@ -144,6 +148,6 @@ class PaymentRunMatcher
                 ->execute();
         }
 
-        $position->orders()->updateExistingPivot($position->orders->modelKeys(), ['success' => true]);
+        $position->orders()->newPivotQuery()->update(['success' => true]);
     }
 }
