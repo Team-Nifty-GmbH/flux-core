@@ -185,6 +185,31 @@ test('a row carries total gross price and balance with their natural sign, survi
         ->and($rows[$creditNote->getKey()]['balance'])->toBe('150.00');
 });
 
+test('every open credit note of the supplier is deducted and only the rest is transferred', function (): void {
+    $invoice = createPaymentRunOrder($this->purchaseType, '-7000.00');
+    $creditNotes = collect(['300.00', '450.00', '200.00', '150.00', '100.00'])
+        ->map(fn (string $balance): Order => createPaymentRunOrder(
+            $this->refundType,
+            $balance,
+            ['contact_id' => $invoice->contact_id]
+        ));
+
+    session(['payment_run_preview_orders' => [$invoice->getKey()]]);
+    session(['payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer]);
+
+    Livewire::test(PaymentRunPreview::class)
+        ->assertCount('groups', 1)
+        ->assertCount('groups.0.orders', 6)
+        ->assertSet('groups.0.amount', '-5800.00')
+        ->call('createPaymentRun');
+
+    $position = PaymentRun::query()->latest('id')->first()->positions()->sole();
+
+    expect(bcround($position->amount, 2))->toBe('-5800.00')
+        ->and($position->orders()->pluck('order_id')->sort()->values()->all())
+        ->toBe($creditNotes->push($invoice)->pluck('id')->sort()->values()->all());
+});
+
 test('removing a suggested credit note raises the transfer again', function (): void {
     $invoice = createPaymentRunOrder($this->purchaseType, '-1000.00');
     $creditNote = createPaymentRunOrder($this->refundType, '200.00', ['contact_id' => $invoice->contact_id]);
