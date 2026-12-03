@@ -277,6 +277,7 @@ class PaymentRunPreview extends Component
         }
 
         $this->groups[$groupIndex]['orders'][$rowIndex]['amount'] = $value;
+        $this->groups[$groupIndex]['orders'][$rowIndex]['capped_from'] = null;
         $this->recapAndRecalculate($groupIndex);
     }
 }

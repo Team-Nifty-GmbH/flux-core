@@ -76,14 +76,15 @@ class PaymentRunPositionBuilder
                 continue;
             }
 
-            $amount = bcabs($row['amount']);
+            $requested = data_get($row, 'capped_from') ?? $row['amount'];
+            $amount = bcabs($requested);
             $applied = bccomp($amount, $remaining, 2) === 1 ? $remaining : $amount;
             $remaining = bcsub($remaining, $applied, 9);
 
             $rows[$index]['amount'] = bcround(bcmul($applied, (string) $row['multiplier'], 9), 2);
-            $rows[$index]['capped_from'] = bccomp($rows[$index]['amount'], $row['amount'], 2) === 0
+            $rows[$index]['capped_from'] = bccomp($rows[$index]['amount'], $requested, 2) === 0
                 ? null
-                : $row['amount'];
+                : $requested;
         }
 
         return $rows;

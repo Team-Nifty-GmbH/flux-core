@@ -210,6 +210,25 @@ test('every open credit note of the supplier is deducted and only the rest is tr
         ->toBe($creditNotes->push($invoice)->pluck('id')->sort()->values()->all());
 });
 
+test('a capped credit note grows back once the payable is raised again', function (): void {
+    $invoice = createPaymentRunOrder($this->purchaseType, '-1000.00');
+    $creditNote = createPaymentRunOrder($this->refundType, '200.00', ['contact_id' => $invoice->contact_id]);
+
+    session(['payment_run_preview_orders' => [$invoice->getKey()]]);
+    session(['payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer]);
+
+    $component = Livewire::test(PaymentRunPreview::class);
+    $groupKey = $component->get('groups')[0]['key'];
+
+    $component->call('applyAmount', $groupKey, $invoice->getKey(), '100')
+        ->assertSet('groups.0.amount', '0.00')
+        ->call('applyAmount', $groupKey, $invoice->getKey(), '1000')
+        ->assertSet('groups.0.amount', '-800.00');
+
+    expect(array_column($component->get('groups')[0]['orders'], 'amount', 'id')[$creditNote->getKey()])
+        ->toBe('200.00');
+});
+
 test('removing a suggested credit note raises the transfer again', function (): void {
     $invoice = createPaymentRunOrder($this->purchaseType, '-1000.00');
     $creditNote = createPaymentRunOrder($this->refundType, '200.00', ['contact_id' => $invoice->contact_id]);
