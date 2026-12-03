@@ -9,10 +9,7 @@ use FluxErp\Models\PaymentRun;
 use FluxErp\Models\PaymentRunPosition;
 use FluxErp\Rulesets\PaymentRun\CreatePaymentRunRuleset;
 use FluxErp\States\Order\PaymentState\InOpenPaymentRun;
-use FluxErp\States\PaymentRun\Open;
-use FluxErp\States\PaymentRun\Pending;
-use FluxErp\States\PaymentRun\Successful;
-use Illuminate\Database\Eloquent\Builder;
+use FluxErp\States\Order\PaymentState\InPayment;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
@@ -113,18 +110,7 @@ class CreatePaymentRun extends FluxAction
         $positions = $this->getData('positions') ?? [];
         $models = resolve_static(Order::class, 'query')
             ->whereKey(data_get($positions, '*.orders.*.order_id') ?? [])
-            ->select(['id', 'contact_id', 'balance'])
-            ->withExists([
-                'paymentRuns as in_open_payment_run' => fn (Builder $query) => $query
-                    ->where(fn (Builder $query) => $query
-                        ->whereIn('state', [Open::$name, Pending::$name])
-                        ->orWhere(fn (Builder $query) => $query
-                            ->where('state', Successful::$name)
-                            ->where('order_payment_run.success', false)
-                        )
-                    ),
-            ])
-            ->get()
+            ->get(['id', 'contact_id', 'balance', 'payment_state'])
             ->keyBy(fn (Order $order) => $order->getKey());
 
         $errors = [];
@@ -137,7 +123,7 @@ class CreatePaymentRun extends FluxAction
                 $key = 'positions.' . $index . '.orders.' . $orderIndex;
                 $model = $models->get(data_get($row, 'order_id'));
 
-                if ($model->in_open_payment_run) {
+                if ($model->payment_state->equals(InOpenPaymentRun::class, InPayment::class)) {
                     $errors[$key . '.order_id'][] = 'The order is already part of an open payment run.';
                 }
 

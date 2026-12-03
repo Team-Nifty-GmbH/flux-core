@@ -348,3 +348,18 @@ test('a collective booking from another bank account is not booked onto the run'
     expect(app(PaymentRunMatcher::class)->match($transaction))->toBeFalse()
         ->and(OrderTransaction::query()->where('transaction_id', $transaction->getKey())->exists())->toBeFalse();
 });
+
+test('a position the bank accepted on submit is still matched', function (): void {
+    [, $position, $invoice] = createNettedPosition();
+    $position->orders()->newPivotQuery()->update(['success' => true]);
+
+    $transaction = Transaction::factory()->create([
+        'amount' => -800,
+        'end_to_end_reference' => $position->end_to_end_id,
+        'counterpart_iban' => $position->iban,
+        'booking_date' => now(),
+    ]);
+
+    expect(app(PaymentRunMatcher::class)->match($transaction))->toBeTrue()
+        ->and($invoice->fresh()->orderTransactions()->count())->toBe(1);
+});

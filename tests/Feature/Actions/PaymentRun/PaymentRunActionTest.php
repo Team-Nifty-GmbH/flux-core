@@ -15,6 +15,7 @@ use FluxErp\Models\PriceList;
 use FluxErp\States\Order\PaymentState\InOpenPaymentRun;
 use FluxErp\States\Order\PaymentState\InPayment;
 use FluxErp\States\Order\PaymentState\Open;
+use FluxErp\States\Order\PaymentState\PartialPaid;
 
 function createOrderForPaymentRun(object $testContext): array
 {
@@ -493,7 +494,7 @@ test('an order already sitting in an open payment run is rejected', function ():
     expect($order->paymentRuns()->count())->toBe(1);
 });
 
-test('an order of a successful run without a matched payment is rejected', function (bool $success, bool $valid): void {
+test('an order of an executed run is rejected until its payment is matched', function (string $state, bool $valid): void {
     $order = createPaymentRunOrder(OrderTypeEnum::Purchase, '-500.00');
     $other = createPaymentRunOrder(OrderTypeEnum::Purchase, '-500.00');
     $payload = fn (Order $order): array => [
@@ -508,9 +509,13 @@ test('an order of a successful run without a matched payment is rejected', funct
     ];
 
     $run = CreatePaymentRun::make($payload($order))->validate()->execute();
-    $run->update(['state' => 'successful']);
-    $run->orders()->updateExistingPivot($order->getKey(), ['success' => $success]);
+    UpdatePaymentRun::make(['id' => $run->getKey(), 'state' => 'successful'])->validate()->execute();
+    $run->orders()->newPivotQuery()->update(['success' => true]);
     CreatePaymentRun::make($payload($other))->validate()->execute();
+
+    if ($state !== InPayment::class) {
+        Order::query()->whereKey($order->getKey())->update(['payment_state' => $state::$name]);
+    }
 
     if ($valid) {
         expect(CreatePaymentRun::make($payload($order))->validate()->execute()->positions()->count())->toBe(1);
@@ -522,6 +527,6 @@ test('an order of a successful run without a matched payment is rejected', funct
 
     expect($order->paymentRuns()->count())->toBe(1);
 })->with([
-    'not matched yet' => [false, false],
-    'matched' => [true, true],
+    'payment not matched yet' => [InPayment::class, false],
+    'partly paid with balance left' => [PartialPaid::class, true],
 ]);

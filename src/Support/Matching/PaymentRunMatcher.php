@@ -109,9 +109,7 @@ class PaymentRunMatcher
             )
             ->whereDoesntHave(
                 'orders',
-                fn (Builder $query) => $query
-                    ->where('order_payment_run.success', true)
-                    ->orWhereState('payment_state', Paid::class)
+                fn (Builder $query) => $query->whereState('payment_state', Paid::class)
             );
     }
 
