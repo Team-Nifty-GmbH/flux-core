@@ -10,6 +10,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Spatie\MediaLibrary\MediaCollections\Exceptions\FileIsTooBig;
 use Spatie\MediaLibrary\MediaCollections\Exceptions\FileUnacceptableForCollection;
 
 class UploadMedia extends FluxAction
@@ -84,6 +85,15 @@ class UploadMedia extends FluxAction
                 ->preservingOriginal()
                 ->storingConversionsOnDisk(config('flux.media.conversion'))
                 ->toMediaCollection(collectionName: $this->getData('collection_name'), diskName: $diskName);
+        } catch (FileIsTooBig) {
+            throw ValidationException::withMessages([
+                'media' => [
+                    __('validation.max.file', [
+                        'attribute' => $this->getData('file_name'),
+                        'max' => intdiv(config('media-library.max_file_size'), 1024),
+                    ]),
+                ],
+            ]);
         } catch (FileUnacceptableForCollection $e) {
             throw ValidationException::withMessages([
                 'media' => [$e->getMessage()],
