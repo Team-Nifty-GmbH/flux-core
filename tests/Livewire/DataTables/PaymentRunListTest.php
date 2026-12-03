@@ -402,7 +402,10 @@ test('an already offset position cannot be changed from the execute dialog', fun
     app(AccountingSettings::class)->clearing_ledger_account_id = $clearing->getKey();
 
     $invoice = createPaymentRunOrder(OrderTypeEnum::Purchase, '-500.00', ['invoice_number' => 'RE-1']);
-    $creditNote = createPaymentRunOrder(OrderTypeEnum::PurchaseRefund, '500.00', ['invoice_number' => 'GS-1']);
+    $creditNote = createPaymentRunOrder(OrderTypeEnum::PurchaseRefund, '500.00', [
+        'contact_id' => $invoice->contact_id,
+        'invoice_number' => 'GS-1',
+    ]);
 
     Contact::query()
         ->whereKey([$invoice->contact_id, $creditNote->contact_id])

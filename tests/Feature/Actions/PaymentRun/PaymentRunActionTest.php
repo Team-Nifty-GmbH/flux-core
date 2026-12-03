@@ -285,7 +285,7 @@ test('delete payment run transitions InPayment orders to Open', function (): voi
 function createNettedPaymentRun(object $testContext): array
 {
     $invoice = createPaymentRunOrder(OrderTypeEnum::Purchase, '-500.00');
-    $creditNote = createPaymentRunOrder(OrderTypeEnum::PurchaseRefund, '500.00');
+    $creditNote = createPaymentRunOrder(OrderTypeEnum::PurchaseRefund, '500.00', ['contact_id' => $invoice->contact_id]);
 
     $clearing = LedgerAccount::factory()->create(['tenant_id' => $testContext->dbTenant->getKey()]);
     $creditor = LedgerAccount::factory()->create(['tenant_id' => $testContext->dbTenant->getKey()]);
@@ -439,7 +439,7 @@ test('the offset booking text follows the language of the order and falls back t
     $german = Language::query()->where('language_code', 'de')->first()
         ?? Language::factory()->create(['language_code' => 'de']);
     $invoice = createPaymentRunOrder(OrderTypeEnum::Purchase, '-500.00', ['language_id' => $german->getKey()]);
-    $creditNote = createPaymentRunOrder(OrderTypeEnum::PurchaseRefund, '500.00');
+    $creditNote = createPaymentRunOrder(OrderTypeEnum::PurchaseRefund, '500.00', ['contact_id' => $invoice->contact_id]);
     $creditNote->update(['language_id' => null]);
 
     $clearing = LedgerAccount::factory()->create(['tenant_id' => $this->dbTenant->getKey()]);
