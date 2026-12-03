@@ -67,6 +67,9 @@ use FluxErp\Models\PaymentReminder;
 use FluxErp\Models\PaymentReminderText;
 use FluxErp\Models\PaymentRun;
 use FluxErp\Models\PaymentType;
+use FluxErp\Models\PayrollRun;
+use FluxErp\Models\PayrollRunAbsence;
+use FluxErp\Models\PayrollRunLine;
 use FluxErp\Models\Permission;
 use FluxErp\Models\Pivots\AbsencePolicyAbsenceType;
 use FluxErp\Models\Pivots\AbsenceRequestEmployeeDay;
@@ -159,6 +162,7 @@ use FluxErp\Models\User;
 use FluxErp\Models\VacationBlackout;
 use FluxErp\Models\VacationCarryoverRule;
 use FluxErp\Models\VatRate;
+use FluxErp\Models\WageType;
 use FluxErp\Models\Warehouse;
 use FluxErp\Models\Widget;
 use FluxErp\Models\WorkTime;
@@ -239,6 +243,9 @@ class MorphMapServiceProvider extends ServiceProvider
             'payment_reminder_text' => PaymentReminderText::class,
             'payment_run' => PaymentRun::class,
             'payment_type' => PaymentType::class,
+            'payroll_run' => PayrollRun::class,
+            'payroll_run_absence' => PayrollRunAbsence::class,
+            'payroll_run_line' => PayrollRunLine::class,
             'permission' => Permission::class,
             'price' => Price::class,
             'price_list' => PriceList::class,
@@ -281,6 +288,7 @@ class MorphMapServiceProvider extends ServiceProvider
             'vacation_blackout' => VacationBlackout::class,
             'vacation_carryover_rule' => VacationCarryoverRule::class,
             'vat_rate' => VatRate::class,
+            'wage_type' => WageType::class,
             'warehouse' => Warehouse::class,
             'widget' => Widget::class,
             'work_time' => WorkTime::class,
