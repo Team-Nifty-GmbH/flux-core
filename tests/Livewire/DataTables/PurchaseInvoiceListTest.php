@@ -142,9 +142,9 @@ test('a bulk upload reports a file that is too big and keeps uploading the other
             array_map(fn (TemporaryUploadedFile $file): string => $file->getFilename(), $component->get('files'))
         )
         ->assertReturned(true)
-        ->assertHasErrors('purchaseInvoiceForm.media');
+        ->assertHasErrors('media');
 
-    expect($component->errors()->first('purchaseInvoiceForm.media'))->toContain('huge.pdf')
+    expect($component->errors()->first('media'))->toBe('The file huge.pdf exceeds the maximum upload size of 50 KB.')
         ->and(Media::query()->where('collection_name', 'purchase_invoice')->pluck('file_name')->all())
         ->toBe(['small.pdf']);
 });

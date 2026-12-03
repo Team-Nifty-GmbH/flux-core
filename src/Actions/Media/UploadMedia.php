@@ -8,6 +8,7 @@ use FluxErp\Rulesets\Media\UploadMediaRuleset;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Number;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Spatie\MediaLibrary\MediaCollections\Exceptions\FileIsTooBig;
@@ -88,9 +89,9 @@ class UploadMedia extends FluxAction
         } catch (FileIsTooBig) {
             throw ValidationException::withMessages([
                 'media' => [
-                    __('validation.max.file', [
-                        'attribute' => $this->getData('file_name'),
-                        'max' => intdiv(config('media-library.max_file_size'), 1024),
+                    __('The file :name exceeds the maximum upload size of :max.', [
+                        'name' => $this->getData('file_name'),
+                        'max' => Number::fileSize((int) config('media-library.max_file_size')),
                     ]),
                 ],
             ]);
