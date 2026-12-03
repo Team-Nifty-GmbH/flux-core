@@ -9,6 +9,7 @@ use FluxErp\Http\Controllers\CalendarSearchController;
 use FluxErp\Http\Controllers\MentionableSearchController;
 use FluxErp\Http\Controllers\PrivateMediaController;
 use FluxErp\Http\Controllers\SearchController;
+use FluxErp\Http\Middleware\SearchModelPermission;
 use FluxErp\Http\Middleware\TrackVisits;
 use FluxErp\Livewire\AbsenceRequest\AbsenceRequest;
 use FluxErp\Livewire\Accounting\DirectDebit;
@@ -135,13 +136,13 @@ use FluxErp\Livewire\Task\Task;
 use FluxErp\Livewire\Task\TaskList;
 use FluxErp\Livewire\Ticket\Ticket;
 use FluxErp\Models\Address;
+use FluxErp\Models\Media;
 use FluxErp\Support\MediaLibrary\ContentDisposition;
 use FluxErp\Support\MediaLibrary\StreamedFile;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use TeamNiftyGmbH\DataTable\Controllers\IconController;
 
@@ -407,6 +408,8 @@ Route::middleware('web')
             Route::post('/push-subscription', UpsertPushSubscription::class);
 
             Route::get('/media/{media}/{filename}', function (Media $media) {
+                abort_unless($media->model()->exists(), 404);
+
                 return $media;
             })->name('media');
         });
@@ -416,6 +419,7 @@ Route::middleware('web')
                 ->name('search.mentionable');
             Route::any('/search/{model?}', SearchController::class)
                 ->where('model', '(.*)')
+                ->middleware(SearchModelPermission::class)
                 ->name('search');
             Route::any('/calendar-search', CalendarSearchController::class)
                 ->name('calendar-search');
