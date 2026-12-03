@@ -62,11 +62,9 @@
                     @canAction(\FluxErp\Actions\Media\UploadMedia::class)
                         <div class="flex flex-col items-end">
                             <div class="mb-4 w-full">
-                                <input
-                                    x-init="loadFilePond(countChildren)"
-                                    id="filepond-drop"
-                                    type="file"
-                                />
+                                <file-pond x-init="loadFilePond(countChildren)">
+                                    <input type="file" />
+                                </file-pond>
                             </div>
                         </div>
                     @endcanAction
@@ -97,9 +95,9 @@
                             loading="saveComment"
                             wire:loading.attr="disabled"
                             x-bind:disabled="isLoadingFiles.length > 0"
-                            :text="auth()->user()?->getMorphClass() === morph_alias(\FluxErp\Models\User::class) && $this->isPublic === true ? __('Save internal') : __('Save')"
+                            :text="auth()->user()?->getMorphClass() === morph_alias(\FluxErp\Models\User::class) && $this->isPublic === true && $this->canAnswerCustomer ? __('Save internal') : __('Save')"
                         />
-                        @if (auth()->user()?->getMorphClass() === morph_alias(\FluxErp\Models\User::class) && $this->isPublic === true)
+                        @if (auth()->user()?->getMorphClass() === morph_alias(\FluxErp\Models\User::class) && $this->isPublic === true && $this->canAnswerCustomer)
                             <x-button
                                 color="indigo"
                                 x-on:click="

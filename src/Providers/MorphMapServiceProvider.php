@@ -134,6 +134,7 @@ use FluxErp\Models\PurchaseInvoice;
 use FluxErp\Models\PurchaseInvoicePosition;
 use FluxErp\Models\PushSubscription;
 use FluxErp\Models\QueueMonitor;
+use FluxErp\Models\RebateAgreement;
 use FluxErp\Models\RecordOrigin;
 use FluxErp\Models\Resource;
 use FluxErp\Models\ResourceBooking;
@@ -255,6 +256,7 @@ class MorphMapServiceProvider extends ServiceProvider
             'purchase_invoice_position' => PurchaseInvoicePosition::class,
             'push_subscription' => PushSubscription::class,
             'queue_monitor' => QueueMonitor::class,
+            'rebate_agreement' => RebateAgreement::class,
             'record_origin' => RecordOrigin::class,
             'resource' => Resource::class,
             'resource_booking' => ResourceBooking::class,

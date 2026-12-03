@@ -186,6 +186,16 @@ class Contact extends FluxModel implements HasMedia, InteractsWithDataTables, Of
             ->using(ProductSupplier::class);
     }
 
+    public function purchaseInvoices(): HasMany
+    {
+        return $this->hasMany(PurchaseInvoice::class);
+    }
+
+    public function rebateAgreements(): HasMany
+    {
+        return $this->hasMany(RebateAgreement::class);
+    }
+
     public function sepaMandates(): HasMany
     {
         return $this->hasMany(SepaMandate::class);
@@ -301,6 +311,11 @@ class Contact extends FluxModel implements HasMedia, InteractsWithDataTables, Of
     public function getLabel(): ?string
     {
         return $this->mainAddress?->getLabel();
+    }
+
+    public function getPaymentTypeId(bool $isPurchase): ?int
+    {
+        return ($isPurchase ? $this->purchase_payment_type_id : null) ?? $this->payment_type_id;
     }
 
     public function getPrintViews(): array

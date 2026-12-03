@@ -431,7 +431,7 @@ class Order extends Component
             ?? resolve_static(Language::class, 'default')->getKey();
         $this->{$orderFormName}->price_list_id = $contact?->price_list_id
             ?? resolve_static(PriceList::class, 'default')?->getKey();
-        $this->{$orderFormName}->payment_type_id = $contact?->payment_type_id;
+        $this->{$orderFormName}->payment_type_id = $contact?->getPaymentTypeId((bool) $isPurchase);
 
         if (! $replicate) {
             $this->order->contact_bank_connection_id = $contact?->contactBankConnections()
@@ -1037,7 +1037,7 @@ class Order extends Component
             ->first();
         $this->order->address_invoice = $address->toArray();
 
-        $this->order->payment_type_id = data_get($this->order->address_invoice, 'contact.payment_type_id');
+        $this->order->payment_type_id = $address->contact?->getPaymentTypeId($this->order->isPurchase);
         $this->order->price_list_id = data_get($this->order->address_invoice, 'contact.price_list_id');
         $this->order->language_id = data_get($this->order->address_invoice, 'language_id')
             ?? $this->order->language_id

@@ -38,6 +38,7 @@ pest()
 
         CoreSettings::fake([
             'install_done' => false,
+            'customer_comment_models' => [],
             'license_key' => null,
             'formal_salutation' => false,
         ]);
@@ -82,6 +83,7 @@ pest()
             ]);
 
         Currency::default() ?? Currency::factory()->create([
+            'iso' => 'XXX',
             'is_default' => true,
         ]);
 
