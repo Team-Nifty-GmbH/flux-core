@@ -492,3 +492,36 @@ test('an order already sitting in an open payment run is rejected', function ():
 
     expect($order->paymentRuns()->count())->toBe(1);
 });
+
+test('an order of a successful run without a matched payment is rejected', function (bool $success, bool $valid): void {
+    $order = createPaymentRunOrder(OrderTypeEnum::Purchase, '-500.00');
+    $other = createPaymentRunOrder(OrderTypeEnum::Purchase, '-500.00');
+    $payload = fn (Order $order): array => [
+        'payment_run_type_enum' => 'money_transfer',
+        'positions' => [
+            [
+                'orders' => [
+                    ['order_id' => $order->getKey(), 'amount' => -500],
+                ],
+            ],
+        ],
+    ];
+
+    $run = CreatePaymentRun::make($payload($order))->validate()->execute();
+    $run->update(['state' => 'successful']);
+    $run->orders()->updateExistingPivot($order->getKey(), ['success' => $success]);
+    CreatePaymentRun::make($payload($other))->validate()->execute();
+
+    if ($valid) {
+        expect(CreatePaymentRun::make($payload($order))->validate()->execute()->positions()->count())->toBe(1);
+
+        return;
+    }
+
+    CreatePaymentRun::assertValidationErrors($payload($order), ['positions.0.orders.0.order_id']);
+
+    expect($order->paymentRuns()->count())->toBe(1);
+})->with([
+    'not matched yet' => [false, false],
+    'matched' => [true, true],
+]);

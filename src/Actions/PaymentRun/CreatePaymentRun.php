@@ -11,6 +11,7 @@ use FluxErp\Rulesets\PaymentRun\CreatePaymentRunRuleset;
 use FluxErp\States\Order\PaymentState\InOpenPaymentRun;
 use FluxErp\States\PaymentRun\Open;
 use FluxErp\States\PaymentRun\Pending;
+use FluxErp\States\PaymentRun\Successful;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
@@ -112,23 +113,24 @@ class CreatePaymentRun extends FluxAction
         $positions = $this->getData('positions') ?? [];
         $models = resolve_static(Order::class, 'query')
             ->whereKey(data_get($positions, '*.orders.*.order_id') ?? [])
+            ->select(['id', 'contact_id', 'balance'])
             ->withExists([
                 'paymentRuns as in_open_payment_run' => fn (Builder $query) => $query
-                    ->whereIn('state', [Open::$name, Pending::$name]),
+                    ->where(fn (Builder $query) => $query
+                        ->whereIn('state', [Open::$name, Pending::$name])
+                        ->orWhere(fn (Builder $query) => $query
+                            ->where('state', Successful::$name)
+                            ->where('order_payment_run.success', false)
+                        )
+                    ),
             ])
-            ->get(['id', 'contact_id', 'balance'])
+            ->get()
             ->keyBy(fn (Order $order) => $order->getKey());
 
         $errors = [];
         foreach ($positions as $index => $position) {
             $orders = data_get($position, 'orders') ?? [];
             $amount = bcsum(array_column($orders, 'amount'));
-
-            if (bccomp($amount, '0', 2) !== $paymentRunTypeEnum->expectedSign()) {
-                $errors['positions.' . $index . '.orders'] = [
-                    'A payment run position must not point against the direction of the run.',
-                ];
-            }
 
             $contactId = $models->get(data_get($orders, '0.order_id'))?->contact_id;
             foreach ($orders as $orderIndex => $row) {
@@ -149,6 +151,12 @@ class CreatePaymentRun extends FluxAction
                 ) {
                     $errors[$key . '.amount'][] = 'The amount must not exceed the open balance of the order.';
                 }
+            }
+
+            if (bccomp($amount, '0', 2) !== $paymentRunTypeEnum->expectedSign()) {
+                $errors['positions.' . $index . '.orders'] = [
+                    'A payment run position must not point against the direction of the run.',
+                ];
             }
         }
 
