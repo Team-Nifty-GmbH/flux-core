@@ -137,3 +137,18 @@ test('saves the tenant of a mail account', function (): void {
 
     expect(MailAccount::query()->where('name', 'Invoices')->value('tenant_id'))->toBe($tenant->getKey());
 });
+
+test('hides the tenant select with a single active tenant', function (): void {
+    Tenant::query()->whereKeyNot(Tenant::default()->getKey())->update(['is_active' => false]);
+    Tenant::factory()->create(['is_active' => false]);
+
+    Livewire::test(MailAccounts::class)
+        ->assertDontSeeHtml('FluxErp%5CModels%5CTenant');
+});
+
+test('shows the tenant select with more than one active tenant', function (): void {
+    Tenant::factory()->create(['is_active' => true]);
+
+    Livewire::test(MailAccounts::class)
+        ->assertSeeHtml('FluxErp%5CModels%5CTenant');
+});

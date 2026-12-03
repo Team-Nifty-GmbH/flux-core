@@ -12,6 +12,7 @@ use FluxErp\Models\Tenant;
 use FluxErp\Models\Ticket;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -522,3 +523,34 @@ test('purchase invoice from mail message lands on the tenant of the mail account
     'soft deleted mail account tenant falls through to the supplier contact' => ['trashed tenant', false, 'contact'],
     'own domain wins over the mail account tenant' => ['tenant', true, 'domain'],
 ]);
+
+test('purchase invoice from mail message survives a missing default tenant', function (): void {
+    Event::fake('action.executed: ' . CreateMailMessage::class);
+    Tenant::query()->update(['is_default' => false]);
+    Cache::memo()->forget('default_' . morph_alias(Tenant::class));
+
+    $mailFolder = MailFolder::factory()->create([
+        'mail_account_id' => $this->mailAccount->getKey(),
+        'can_create_purchase_invoice' => true,
+    ]);
+
+    $action = CreateMailMessage::make([
+        'mail_account_id' => $this->mailAccount->getKey(),
+        'mail_folder_id' => $mailFolder->getKey(),
+        'from' => 'Sender <rechnung@unknown-supplier.test>',
+        'to' => [$this->mailAccount->email],
+        'subject' => Str::uuid()->toString(),
+        'text_body' => faker()->text(),
+        'communication_type_enum' => 'mail',
+        'date' => now()->format('Y-m-d H:i:s'),
+        'tags' => [],
+    ]);
+    $message = $action->validate()->execute();
+    $message->addMedia(UploadedFile::fake()->create('invoice.pdf', 10, 'application/pdf'))
+        ->toMediaCollection('attachments');
+    $message->refresh();
+
+    (new CreateMailExecutedSubscriber())->handle($action);
+
+    expect(PurchaseInvoice::query()->count())->toBe(1);
+});
