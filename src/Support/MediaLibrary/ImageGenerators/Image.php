@@ -12,9 +12,9 @@ class Image extends BaseImage
 {
     public function convert(string $path, ?Conversion $conversion = null): string
     {
-        $size = $this->readableImageSize($path);
+        [$width, $height] = $this->readableImageSize($path);
 
-        if (is_null($size)) {
+        if (is_null($width)) {
             Log::warning('Skipped media conversion: the image driver cannot read the file', [
                 'file' => basename($path),
                 'driver' => config('media-library.image_driver'),
@@ -23,7 +23,6 @@ class Image extends BaseImage
             return '';
         }
 
-        [$width, $height] = $size;
         $maxPixels = config('flux.media.max_image_pixels');
 
         if ($maxPixels > 0 && $maxPixels < $width * $height) {
@@ -47,7 +46,10 @@ class Image extends BaseImage
                 $image = new Imagick();
                 $image->pingImage($path);
 
-                return [$image->getImageWidth(), $image->getImageHeight()];
+                return [
+                    $image->getImageWidth(),
+                    $image->getImageHeight(),
+                ];
             } catch (ImagickException) {
                 return null;
             }
