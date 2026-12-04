@@ -236,10 +236,10 @@ abstract class Comments extends Component
             return null;
         }
 
-        $this->commentForm->getActionResult()->load('media:id,name,model_type,model_id,disk');
-        $comment = $this->commentForm->getActionResult()->toArray();
+        $result = $this->commentForm->getActionResult()->load('media:id,name,model_type,model_id,disk');
+        $comment = $result->toArray();
         $comment['user']['avatar_url'] = Auth::user()?->getAvatarUrl();
-        $comment['is_current_user'] = $this->isCurrentUser($this->commentForm->getActionResult());
+        $comment['is_current_user'] = $this->isCurrentUser($result);
 
         return $comment;
     }
