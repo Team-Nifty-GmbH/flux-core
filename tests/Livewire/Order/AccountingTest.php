@@ -131,3 +131,15 @@ test('preview payment purpose pattern treats like wildcards as literals', functi
     expect($component->instance()->previewPaymentPurposePattern('%'))->toBeEmpty()
         ->and($component->instance()->previewPaymentPurposePattern(''))->toBeEmpty();
 });
+
+test('renders the foreign bank account fields', function (): void {
+    $form = new OrderForm(Livewire::new(Accounting::class), 'order');
+    $form->fill($this->order);
+
+    Livewire::test(Accounting::class, ['order' => $form])
+        ->assertSee('$wire.$parent.order.account_number', false)
+        ->assertSee('$wire.$parent.order.bank_code', false)
+        ->assertSee('$wire.$parent.order.bank_country_id', false)
+        ->assertSee(__('Account number'))
+        ->assertSee(__('Routing number'));
+});

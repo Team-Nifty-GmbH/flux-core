@@ -37,6 +37,7 @@ use FluxErp\States\Order\PaymentState\Paid;
 use FluxErp\States\Order\PaymentState\PartialPaid;
 use FluxErp\States\Order\PaymentState\PaymentState;
 use FluxErp\States\PaymentRun\NotSuccessful;
+use FluxErp\Support\Banking\Sepa;
 use FluxErp\Support\Calculation\Rounding;
 use FluxErp\Support\Collection\OrderCollection;
 use FluxErp\Traits\HasStates;
@@ -54,6 +55,7 @@ use FluxErp\Traits\Model\HasUuid;
 use FluxErp\Traits\Model\InteractsWithMedia;
 use FluxErp\Traits\Model\LogsActivity;
 use FluxErp\Traits\Model\Mentionable;
+use FluxErp\Traits\Model\NormalizesBankAccount;
 use FluxErp\Traits\Model\Printable;
 use FluxErp\Traits\Model\Trackable;
 use FluxErp\Traits\Scout\Searchable;
@@ -92,7 +94,7 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
 {
     use CascadeSoftDeletes, Commentable, Communicatable, Conditionable, Filterable, HasFrontendAttributes,
         HasPackageFactory, HasParentChildRelations, HasSerialNumberRange, HasStates, HasTenantAssignment,
-        HasUserModification, HasUuid, InteractsWithMedia, LogsActivity, Mentionable, Printable;
+        HasUserModification, HasUuid, InteractsWithMedia, LogsActivity, Mentionable, NormalizesBankAccount, Printable;
     use Searchable {
         Searchable::scoutIndexSettings as baseScoutIndexSettings;
     }
@@ -235,22 +237,37 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                 $order->calculateBalance();
             }
 
-            if ($order->isDirty('iban')
-                && $order->iban
-                && str_replace(' ', '', strtoupper($order->iban)) !== $order->contactBankConnection?->iban
+            if ($order->isDirty('contact_bank_connection_id')) {
+                $order->unsetRelation('contactBankConnection');
+            }
+
+            if (
+                (
+                    $order->isDirty('iban')
+                    && $order->iban
+                    && str_replace(' ', '', strtoupper($order->iban)) !== $order->contactBankConnection?->iban
+                )
+                || (
+                    $order->isDirty('account_number')
+                    && $order->account_number
+                    && $order->account_number !== $order->contactBankConnection?->account_number
+                )
             ) {
                 $order->contact_bank_connection_id = null;
             }
 
             if (
-                $order->contact_bank_connection_id
-                && $order->isDirty('contact_bank_connection_id')
-                && ! $order->isDirty('iban')
+                $order->isDirty('contact_bank_connection_id')
+                && ! $order->isDirty(['iban', 'account_number'])
+                && $connection = $order->contactBankConnection
             ) {
-                $order->iban = $order->contactBankConnection->iban;
-                $order->account_holder = $order->contactBankConnection->account_holder;
-                $order->bank_name = $order->contactBankConnection->bank_name;
-                $order->bic = $order->contactBankConnection->bic;
+                $order->iban = $connection->iban;
+                $order->account_number = $connection->account_number;
+                $order->bank_code = $connection->bank_code;
+                $order->bank_country_id = $connection->bank_country_id;
+                $order->account_holder = $connection->account_holder;
+                $order->bank_name = $connection->bank_name;
+                $order->bic = $connection->bic;
             }
 
             if ($order->isDirty('iban') && $order->iban) {
@@ -573,6 +590,11 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
     public function approvalUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approval_user_id');
+    }
+
+    public function bankCountry(): BelongsTo
+    {
+        return $this->belongsTo(Country::class, 'bank_country_id');
     }
 
     public function commissions(): HasMany
@@ -1348,6 +1370,21 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
         return app(OrderCollection::class, ['items' => $models]);
     }
 
+    public function payeeBankDetails(): array
+    {
+        $source = $this->iban || $this->account_number ? $this : $this->contactBankConnection;
+
+        return [
+            'iban' => $source?->iban,
+            'bic' => $source?->bic,
+            'account_number' => $source?->account_number,
+            'bank_code' => $source?->bank_code,
+            'bank_country_iso' => $source?->bankCountry?->iso_alpha2,
+            'account_holder' => $source?->account_holder,
+            'bank_name' => $source?->bank_name,
+        ];
+    }
+
     public function recalculateOrderPositionSlugPositions(): static
     {
         DB::table('order_positions')
@@ -1428,6 +1465,16 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
             ->acceptsMimeTypes(['image/jpeg', 'image/png'])
             ->useDisk('local')
             ->readOnly();
+    }
+
+    public function requiresForeignTransfer(): bool
+    {
+        $currencyIso = $this->currency?->iso
+            ?? resolve_static(Currency::class, 'default')?->iso
+            ?? 'EUR';
+
+        return strtoupper($currencyIso) !== 'EUR'
+            || ! Sepa::isSepaIban(data_get($this->payeeBankDetails(), 'iban'));
     }
 
     public function resolvePrintViews(): array

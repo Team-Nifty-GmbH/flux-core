@@ -18,6 +18,7 @@ use FluxErp\Rules\UniqueInFieldDependence;
 use FluxErp\Rules\ValidStateRule;
 use FluxErp\Rulesets\Address\PostalAddressRuleset;
 use FluxErp\Rulesets\ContactBankConnection\BankConnectionRuleset;
+use FluxErp\Rulesets\ContactBankConnection\ForeignBankAccountRuleset;
 use FluxErp\Rulesets\FluxRuleset;
 use FluxErp\States\Order\DeliveryState\DeliveryState;
 use FluxErp\States\Order\OrderState;
@@ -33,6 +34,7 @@ class UpdateOrderRuleset extends FluxRuleset
         return array_merge(
             parent::getRules(),
             resolve_static(BankConnectionRuleset::class, 'getRules'),
+            resolve_static(ForeignBankAccountRuleset::class, 'getRules'),
             Arr::prependKeysWith(
                 resolve_static(PostalAddressRuleset::class, 'getRules'),
                 'address_invoice.'

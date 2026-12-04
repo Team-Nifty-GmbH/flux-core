@@ -801,7 +801,7 @@
                                         <x-select.styled
                                             wire:model="order.contact_bank_connection_id"
                                             :label="__('Bank connection')"
-                                            select="label:iban|value:id"
+                                            select="label:label|value:id"
                                             :options="$contactBankConnections"
                                         />
                                     @endif
@@ -888,7 +888,13 @@
                                             <span
                                                 class="text-sky-700 dark:text-sky-300"
                                             >
-                                                {{ __($activePaymentRun['payment_run_type_enum'] === \FluxErp\Enums\PaymentRunTypeEnum::MoneyTransfer->value ? 'Money Transfer' : 'Direct Debit') }}
+                                                {{
+                                                    __(match ($activePaymentRun['payment_run_type_enum']) {
+                                                        \FluxErp\Enums\PaymentRunTypeEnum::MoneyTransfer->value => 'Money Transfer',
+                                                        \FluxErp\Enums\PaymentRunTypeEnum::ForeignTransfer->value => 'Foreign transfer',
+                                                        default => 'Direct Debit',
+                                                    })
+                                                }}
                                             </span>
                                             <x-badge
                                                 :text="__(Str::headline($activePaymentRun['state']))"

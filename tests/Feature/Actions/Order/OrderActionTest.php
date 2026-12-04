@@ -6,6 +6,7 @@ use FluxErp\Actions\Order\UpdateOrder;
 use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Models\Address;
 use FluxErp\Models\Contact;
+use FluxErp\Models\ContactBankConnection;
 use FluxErp\Models\Country;
 use FluxErp\Models\Currency;
 use FluxErp\Models\Order;
@@ -31,6 +32,12 @@ beforeEach(function (): void {
         ->create();
     $this->priceList = PriceList::factory()->create();
     $this->currency = Currency::factory()->create();
+    $this->us = Country::query()->where('iso_alpha2', 'US')->first()
+        ?? Country::factory()->create([
+            'iso_alpha2' => 'US',
+            'language_id' => $this->defaultLanguage->getKey(),
+            'currency_id' => $this->currency->getKey(),
+        ]);
 });
 
 test('create order', function (): void {
@@ -345,4 +352,99 @@ test('changing the invoice address of a purchase order takes the purchase paymen
     ]);
 
     expect($order->refresh()->payment_type_id)->toBe($purchasePaymentType->getKey());
+});
+
+test('update order stores a us bank account without iban', function (): void {
+    $order = Order::factory()->create([
+        'order_type_id' => $this->orderType->getKey(),
+        'address_invoice_id' => $this->address->getKey(),
+        'contact_id' => $this->contact->getKey(),
+        'payment_type_id' => $this->paymentType->getKey(),
+        'price_list_id' => $this->priceList->getKey(),
+        'tenant_id' => $this->dbTenant->getKey(),
+        'currency_id' => $this->currency->getKey(),
+        'language_id' => $this->defaultLanguage->getKey(),
+        'is_locked' => false,
+    ]);
+
+    $updated = UpdateOrder::make([
+        'id' => $order->getKey(),
+        'account_number' => '1234-5678 9',
+        'bank_code' => '026-009 593',
+        'bank_country_id' => $this->us->getKey(),
+        'bic' => 'CHASUS33',
+    ])->validate()->execute();
+
+    expect($updated)
+        ->account_number->toBe('123456789')
+        ->bank_code->toBe('026009593')
+        ->bank_country_id->toBe($this->us->getKey())
+        ->iban->toBeNull();
+});
+
+test('update order rejects an invalid us routing number', function (): void {
+    $order = Order::factory()->create([
+        'order_type_id' => $this->orderType->getKey(),
+        'address_invoice_id' => $this->address->getKey(),
+        'contact_id' => $this->contact->getKey(),
+        'payment_type_id' => $this->paymentType->getKey(),
+        'price_list_id' => $this->priceList->getKey(),
+        'tenant_id' => $this->dbTenant->getKey(),
+        'currency_id' => $this->currency->getKey(),
+        'language_id' => $this->defaultLanguage->getKey(),
+        'is_locked' => false,
+    ]);
+
+    UpdateOrder::assertValidationErrors([
+        'id' => $order->getKey(),
+        'account_number' => '123456789',
+        'bank_code' => '026009594',
+        'bank_country_id' => $this->us->getKey(),
+        'bic' => 'CHASUS33',
+    ], 'bank_code');
+});
+
+test('create order with an account number does not take the iban of the first contact connection', function (): void {
+    ContactBankConnection::factory()->create([
+        'contact_id' => $this->contact->getKey(),
+        'iban' => 'AT611904300234573201',
+        'account_number' => null,
+        'bic' => 'BKAUATWWXXX',
+    ]);
+
+    $order = CreateOrder::make([
+        'contact_id' => $this->contact->getKey(),
+        'address_invoice_id' => $this->address->getKey(),
+        'order_type_id' => $this->orderType->getKey(),
+        'payment_type_id' => $this->paymentType->getKey(),
+        'price_list_id' => $this->priceList->getKey(),
+        'currency_id' => $this->currency->getKey(),
+        'tenant_id' => $this->dbTenant->getKey(),
+        'language_id' => $this->defaultLanguage->getKey(),
+        'account_number' => '123456789',
+        'bank_code' => '021000021',
+        'bank_country_id' => $this->us->getKey(),
+        'bic' => 'CHASUS33',
+    ])->validate()->execute()->refresh();
+
+    expect($order)
+        ->iban->toBeNull()
+        ->account_number->toBe('123456789')
+        ->bank_code->toBe('021000021')
+        ->bic->toBe('CHASUS33')
+        ->contact_bank_connection_id->toBeNull();
+});
+
+test('order account number requires bank code, country and bic', function (): void {
+    CreateOrder::assertValidationErrors([
+        'contact_id' => $this->contact->getKey(),
+        'address_invoice_id' => $this->address->getKey(),
+        'order_type_id' => $this->orderType->getKey(),
+        'payment_type_id' => $this->paymentType->getKey(),
+        'price_list_id' => $this->priceList->getKey(),
+        'currency_id' => $this->currency->getKey(),
+        'tenant_id' => $this->dbTenant->getKey(),
+        'language_id' => $this->defaultLanguage->getKey(),
+        'account_number' => '123456789',
+    ], ['bank_code', 'bank_country_id', 'bic']);
 });

@@ -14,6 +14,7 @@ use FluxErp\Rules\MediaUploadType;
 use FluxErp\Rules\ModelExists;
 use FluxErp\Rules\Numeric;
 use FluxErp\Rulesets\ContactBankConnection\BankConnectionRuleset;
+use FluxErp\Rulesets\ContactBankConnection\ForeignBankAccountRuleset;
 use FluxErp\Rulesets\FluxRuleset;
 
 class CreatePurchaseInvoiceRuleset extends FluxRuleset
@@ -25,6 +26,7 @@ class CreatePurchaseInvoiceRuleset extends FluxRuleset
         return array_merge(
             parent::getRules(),
             resolve_static(BankConnectionRuleset::class, 'getRules'),
+            resolve_static(ForeignBankAccountRuleset::class, 'getRules'),
             resolve_static(PurchaseInvoicePositionRuleset::class, 'getRules'),
             resolve_static(TagRuleset::class, 'getRules'),
         );

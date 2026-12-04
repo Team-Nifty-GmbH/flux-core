@@ -158,8 +158,12 @@ class Order extends Component
                 ),
                 'contactBankConnections' => resolve_static(ContactBankConnection::class, 'query')
                     ->where('contact_id', $this->order->contact_id)
-                    ->get(['id', 'contact_id', 'iban'])
-                    ?->toArray() ?? [],
+                    ->get(['id', 'iban', 'account_number'])
+                    ->map(fn (ContactBankConnection $connection): array => [
+                        'id' => $connection->getKey(),
+                        'label' => $connection->iban ?: $connection->account_number,
+                    ])
+                    ->toArray(),
                 'vatRates' => resolve_static(VatRate::class, 'query')
                     ->where($this->order->isPurchase ? 'is_purchase' : 'is_sales', true)
                     ->where('is_tax_exemption', true)
@@ -1101,7 +1105,7 @@ class Order extends Component
                 'addresses',
                 'tenant:id,name',
                 'contact.media' => fn (MorphMany $query) => $query->where('collection_name', 'avatar'),
-                'contact.contactBankConnections:id,contact_id,iban',
+                'contact.contactBankConnections:id,contact_id,iban,account_number',
                 'currency:id,iso,name,symbol',
                 'discounts' => fn (MorphMany $query) => $query->ordered()
                     ->select([

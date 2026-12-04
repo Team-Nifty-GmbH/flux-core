@@ -4,6 +4,8 @@ use FluxErp\Actions\PurchaseInvoice\CreateOrderFromPurchaseInvoice;
 use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Models\Address;
 use FluxErp\Models\Contact;
+use FluxErp\Models\ContactBankConnection;
+use FluxErp\Models\Country;
 use FluxErp\Models\Currency;
 use FluxErp\Models\Order;
 use FluxErp\Models\OrderPosition;
@@ -314,4 +316,87 @@ test('the order takes the position total of the invoice when the unit price does
     expect(bcround(bcmul($order->total_gross_price, -1), 2))->toBe('42.91')
         ->and(bcround(bcmul($order->orderPositions()->where('name', 'MultiSIM')->value('total_gross_price'), -1), 2))
         ->toBe('19.99');
+});
+
+test('a manual transfer invoice with a foreign bank account creates the order and the bank connection', function (): void {
+    $this->paymentType->update(['requires_manual_transfer' => true]);
+    $us = Country::query()->where('iso_alpha2', 'US')->first()
+        ?? Country::factory()->create([
+            'iso_alpha2' => 'US',
+            'language_id' => $this->defaultLanguage->getKey(),
+            'currency_id' => $this->currency->getKey(),
+        ]);
+    $purchaseInvoice = ($this->createPurchaseInvoice)();
+    $purchaseInvoice->update([
+        'iban' => null,
+        'account_number' => '123456789',
+        'bank_code' => '026009593',
+        'bank_country_id' => $us->getKey(),
+        'bic' => 'CHASUS33',
+    ]);
+
+    $order = CreateOrderFromPurchaseInvoice::make(['id' => $purchaseInvoice->getKey()])
+        ->validate()
+        ->execute();
+
+    expect($order)
+        ->account_number->toBe('123456789')
+        ->bank_code->toBe('026009593')
+        ->bank_country_id->toBe($us->getKey())
+        ->and(ContactBankConnection::query()->where('contact_id', $this->contact->getKey())->sole())
+        ->account_number->toBe('123456789')
+        ->bank_code->toBe('026009593')
+        ->bank_country_id->toBe($us->getKey())
+        ->bic->toBe('CHASUS33')
+        ->iban->toBeNull();
+
+    // the second invoice of the same account must not create another connection
+    $second = ($this->createPurchaseInvoice)();
+    $second->update([
+        'iban' => null,
+        'account_number' => '123456789',
+        'bank_code' => '026009593',
+        'bank_country_id' => $us->getKey(),
+        'bic' => 'CHASUS33',
+    ]);
+
+    CreateOrderFromPurchaseInvoice::make(['id' => $second->getKey()])
+        ->validate()
+        ->execute();
+
+    expect(ContactBankConnection::query()->where('contact_id', $this->contact->getKey())->count())->toBe(1);
+});
+
+test('a manual transfer invoice without any bank account is rejected', function (): void {
+    $this->paymentType->update(['requires_manual_transfer' => true]);
+    $purchaseInvoice = ($this->createPurchaseInvoice)();
+    $purchaseInvoice->update(['iban' => null, 'account_number' => null]);
+
+    expect(fn () => CreateOrderFromPurchaseInvoice::make(['id' => $purchaseInvoice->getKey()])->validate())
+        ->toThrow(ValidationException::class, 'IBAN');
+});
+
+test('an iban invoice with a bank country but no bank code creates the order', function (): void {
+    $this->paymentType->update(['requires_manual_transfer' => true]);
+    $de = Country::query()->where('iso_alpha2', 'DE')->first()
+        ?? Country::factory()->create([
+            'iso_alpha2' => 'DE',
+            'language_id' => $this->defaultLanguage->getKey(),
+            'currency_id' => $this->currency->getKey(),
+        ]);
+    $purchaseInvoice = ($this->createPurchaseInvoice)();
+    $purchaseInvoice->update([
+        'iban' => 'DE89370400440532013000',
+        'account_number' => null,
+        'bank_code' => null,
+        'bank_country_id' => $de->getKey(),
+    ]);
+
+    $order = CreateOrderFromPurchaseInvoice::make(['id' => $purchaseInvoice->getKey()])
+        ->validate()
+        ->execute();
+
+    expect($order->iban)->toBe('DE89370400440532013000')
+        ->and(ContactBankConnection::query()->where('contact_id', $this->contact->getKey())->sole()->iban)
+        ->toBe('DE89370400440532013000');
 });

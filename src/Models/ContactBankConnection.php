@@ -8,6 +8,7 @@ use FluxErp\Traits\Model\HasPackageFactory;
 use FluxErp\Traits\Model\HasUserModification;
 use FluxErp\Traits\Model\HasUuid;
 use FluxErp\Traits\Model\LogsActivity;
+use FluxErp\Traits\Model\NormalizesBankAccount;
 use FluxErp\Traits\Model\SoftDeletes;
 use FluxErp\Traits\Scout\Searchable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,12 +18,13 @@ use TeamNiftyGmbH\DataTable\Contracts\InteractsWithDataTables;
 
 class ContactBankConnection extends FluxModel implements InteractsWithDataTables
 {
-    use Filterable, HasPackageFactory, HasUserModification, HasUuid, LogsActivity, Searchable, SoftDeletes;
+    use Filterable, HasPackageFactory, HasUserModification, HasUuid, LogsActivity, NormalizesBankAccount, Searchable,
+        SoftDeletes;
 
     protected static function booted(): void
     {
         static::saving(function (ContactBankConnection $model): void {
-            if ($model->isDirty('iban')) {
+            if ($model->isDirty('iban') && is_string($model->iban)) {
                 $model->iban = str_replace(' ', '', strtoupper($model->iban));
             }
         });
@@ -37,6 +39,11 @@ class ContactBankConnection extends FluxModel implements InteractsWithDataTables
     }
 
     // Relations
+    public function bankCountry(): BelongsTo
+    {
+        return $this->belongsTo(Country::class, 'bank_country_id');
+    }
+
     public function contact(): BelongsTo
     {
         return $this->belongsTo(Contact::class);
