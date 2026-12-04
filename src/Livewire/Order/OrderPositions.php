@@ -441,10 +441,6 @@ class OrderPositions extends OrderPositionList
     {
         $newPosition++;
 
-        if ($position->parent_id === $parentId && $position->sort_number === $newPosition) {
-            return;
-        }
-
         try {
             UpdateOrderPosition::make([
                 'id' => $position->id,
@@ -601,10 +597,9 @@ class OrderPositions extends OrderPositionList
         $this->orderPositionsView = $view;
 
         if ($view === 'table') {
+            // The list layout has no islands, so they have to mount again or they render empty
+            $this->islandsHaveMounted = false;
             $this->loadData(forceRender: true);
-            $this->renderIsland('body');
-            $this->renderIsland('footer');
-            $this->renderIsland('badges');
         } else {
             $this->initialized = true;
         }

@@ -4,6 +4,7 @@ namespace FluxErp\Traits\Model;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 use Spatie\EloquentSortable\SortableTrait as BaseSortableTrait;
 
 trait SortableTrait
@@ -68,23 +69,52 @@ trait SortableTrait
         return $this->isSorted;
     }
 
+    /**
+     * Renumbers the sort scope to 1..n without gaps, keeping the current order.
+     * A drop index only points at the right neighbour when positions have no gaps.
+     */
+    public function closeSortGaps(): Collection
+    {
+        $orderColumnName = $this->determineOrderColumnName();
+
+        $sortNumbers = static::buildSortQuery()
+            ->orderBy($orderColumnName)
+            ->orderBy($this->getKeyName())
+            ->pluck($orderColumnName, $this->getKeyName());
+
+        foreach ($sortNumbers->keys() as $index => $key) {
+            if ((int) $sortNumbers[$key] !== $index + 1) {
+                static::buildSortQuery()->whereKey($key)->update([$orderColumnName => $index + 1]);
+            }
+        }
+
+        // Keep this instance in step with its row, otherwise a later save compares against a stale value
+        if ($this->exists && $sortNumbers->has($this->getKey())) {
+            $this->setAttribute($orderColumnName, $sortNumbers->keys()->search($this->getKey()) + 1);
+            $this->syncOriginalAttribute($orderColumnName);
+        }
+
+        return $sortNumbers;
+    }
+
     public function moveToPosition(int $newPosition): static
     {
         $this->setIsSorted();
 
         $orderColumnName = $this->determineOrderColumnName();
-        $maxOrder = $this->getHighestOrderNumber();
 
-        // Check if this is a new record
-        $exists = static::buildSortQuery()
-            ->whereKey($this->getKey())
-            ->exists();
+        $sortNumbers = $this->closeSortGaps();
+
+        $exists = $sortNumbers->has($this->getKey());
+        $maxOrder = $sortNumbers->count();
 
         // Get current position (for existing records) or max+1 (for new records)
-        $currentOrder = $exists ? $this->$orderColumnName : $maxOrder + 1;
+        $currentOrder = $exists
+            ? $sortNumbers->keys()->search($this->getKey()) + 1
+            : $maxOrder + 1;
 
-        // Ensure the new position is valid (between 1 and max+1)
-        $newPosition = max(1, min($newPosition, $maxOrder + 1));
+        // Existing records can move up to the last position, new ones may append behind it
+        $newPosition = max(1, min($newPosition, $exists ? $maxOrder : $maxOrder + 1));
 
         if (! $exists) {
             // For new records: make space at the target position

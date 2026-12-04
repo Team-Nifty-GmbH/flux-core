@@ -48,6 +48,11 @@ class UpdateOrderPosition extends FluxAction
         $this->data['tenant_id'] ??= $order->tenant_id;
         $this->data['price_list_id'] ??= $order->price_list_id;
 
+        // A requested sort_number is a slot in a gapless list, so the stored numbers must be gapless too
+        if ($orderPosition->exists && array_key_exists('sort_number', $this->data)) {
+            $orderPosition->closeSortGaps();
+        }
+
         $orderPosition->fill($this->data);
 
         $product = null;
