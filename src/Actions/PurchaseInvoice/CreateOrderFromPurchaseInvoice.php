@@ -117,9 +117,7 @@ class CreateOrderFromPurchaseInvoice extends FluxAction
         $this->data = array_merge($this->purchaseInvoice?->toArray() ?? [], $this->data);
         $this->data['invoice_date'] ??= now()->toDateString();
 
-        // invoices uploaded as a bare document get their contact only later, so the
-        // currency is settled here, where every way to an order passes through
-        if (! data_get($this->data, 'currency_id') && $contactId = data_get($this->data, 'contact_id')) {
+        if (! $this->getData('currency_id') && $contactId = $this->getData('contact_id')) {
             $this->data['currency_id'] = resolve_static(Contact::class, 'query')
                 ->whereKey($contactId)
                 ->value('currency_id');
