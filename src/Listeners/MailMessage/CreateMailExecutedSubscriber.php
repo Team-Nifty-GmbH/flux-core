@@ -18,6 +18,7 @@ use FluxErp\Models\Tenant;
 use FluxErp\Models\Ticket;
 use FluxErp\Settings\TicketSettings;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -74,7 +75,9 @@ class CreateMailExecutedSubscriber
             }
 
             try {
-                $purchaseInvoice = CreatePurchaseInvoice::make([
+                // Own transaction, so inside an outer one a failure rolls back to a savepoint
+                // instead of leaving a purchase invoice without its file.
+                $purchaseInvoice = DB::transaction(fn () => CreatePurchaseInvoice::make([
                     'tenant_id' => $tenant?->getKey()
                         ?? $contact?->getTenantId()
                         ?? resolve_static(Tenant::class, 'default')->getKey(),
@@ -92,7 +95,7 @@ class CreateMailExecutedSubscriber
                         fn (CreatePurchaseInvoice $action) => $action->actingAs($this->address)
                     )
                     ->validate()
-                    ->execute();
+                    ->execute());
             } catch (Throwable) {
                 continue;
             }

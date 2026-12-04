@@ -35,6 +35,8 @@ class CreateMailFolderRuleset extends FluxRuleset
             'can_create_lead' => 'boolean',
             'is_active' => 'boolean',
             'is_sent' => 'boolean',
+            'is_trash' => 'boolean',
+            'is_junk' => 'boolean',
         ];
     }
 }
