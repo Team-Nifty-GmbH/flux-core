@@ -4,6 +4,7 @@ namespace FluxErp\Traits\Model;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 use Spatie\EloquentSortable\SortableTrait as BaseSortableTrait;
 
 trait SortableTrait
@@ -68,13 +69,14 @@ trait SortableTrait
         return $this->isSorted;
     }
 
-    public function moveToPosition(int $newPosition): static
+    /**
+     * Renumbers the sort scope to 1..n without gaps, keeping the current order.
+     * A drop index only points at the right neighbour when positions have no gaps.
+     */
+    public function closeSortGaps(): Collection
     {
-        $this->setIsSorted();
-
         $orderColumnName = $this->determineOrderColumnName();
 
-        // Positions are 1..n without gaps, otherwise a drop index points at the wrong neighbour
         $sortNumbers = static::buildSortQuery()
             ->orderBy($orderColumnName)
             ->orderBy($this->getKeyName())
@@ -85,6 +87,23 @@ trait SortableTrait
                 static::buildSortQuery()->whereKey($key)->update([$orderColumnName => $index + 1]);
             }
         }
+
+        // Keep this instance in step with its row, otherwise a later save compares against a stale value
+        if ($this->exists && $sortNumbers->has($this->getKey())) {
+            $this->setAttribute($orderColumnName, $sortNumbers->keys()->search($this->getKey()) + 1);
+            $this->syncOriginalAttribute($orderColumnName);
+        }
+
+        return $sortNumbers;
+    }
+
+    public function moveToPosition(int $newPosition): static
+    {
+        $this->setIsSorted();
+
+        $orderColumnName = $this->determineOrderColumnName();
+
+        $sortNumbers = $this->closeSortGaps();
 
         $exists = $sortNumbers->has($this->getKey());
         $maxOrder = $sortNumbers->count();

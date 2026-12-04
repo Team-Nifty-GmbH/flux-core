@@ -441,10 +441,6 @@ class OrderPositions extends OrderPositionList
     {
         $newPosition++;
 
-        if ($position->parent_id === $parentId && $position->sort_number === $newPosition) {
-            return;
-        }
-
         try {
             UpdateOrderPosition::make([
                 'id' => $position->id,
