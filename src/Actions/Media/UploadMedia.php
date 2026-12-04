@@ -4,6 +4,7 @@ namespace FluxErp\Actions\Media;
 
 use FluxErp\Actions\FluxAction;
 use FluxErp\Models\Media;
+use FluxErp\Rules\MediaSource;
 use FluxErp\Rulesets\Media\UploadMediaRuleset;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
@@ -11,9 +12,12 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Spatie\MediaLibrary\MediaCollections\Exceptions\FileUnacceptableForCollection;
+use SplFileInfo;
 
 class UploadMedia extends FluxAction
 {
+    protected bool $allowUrl = false;
+
     protected bool $force = false;
 
     public static function models(): array
@@ -24,6 +28,13 @@ class UploadMedia extends FluxAction
     protected function getRulesets(): string|array
     {
         return UploadMediaRuleset::class;
+    }
+
+    public function allowUrl(bool $allowUrl = true): static
+    {
+        $this->allowUrl = $allowUrl;
+
+        return $this;
     }
 
     public function force($force = true): static
@@ -50,7 +61,7 @@ class UploadMedia extends FluxAction
         if ($this->getData('media_type') ?? false) {
             $fileAdder = $modelInstance->{'addMediaFrom' . $this->getData('media_type')}($file);
         } else {
-            $fileAdder = $modelInstance->addMedia($file instanceof UploadedFile ? $file->path() : $file);
+            $fileAdder = $modelInstance->addMedia($file instanceof SplFileInfo ? $file->getRealPath() : $file);
         }
 
         try {
@@ -101,7 +112,12 @@ class UploadMedia extends FluxAction
     {
         $this->data['file_name'] ??= match (true) {
             data_get($this->data, 'media') instanceof UploadedFile => $this->data['media']->getClientOriginalName(),
-            file_exists(data_get($this->data, 'media', '')) => basename($this->data['media']),
+            data_get($this->data, 'media') instanceof SplFileInfo,
+            resolve_static(
+                MediaSource::class,
+                'isStagedPath',
+                ['path' => data_get($this->data, 'media')]
+            ) => basename((string) $this->data['media']),
             default => hash('sha512', microtime() . Str::uuid()),
         };
         $this->data['name'] ??= $this->data['file_name'];
@@ -111,6 +127,13 @@ class UploadMedia extends FluxAction
     protected function validateData(): void
     {
         parent::validateData();
+
+        // fetching a url makes the server send a request, so only code that asks for it may do so
+        if (strtolower($this->getData('media_type') ?? '') === 'url' && ! $this->allowUrl) {
+            throw ValidationException::withMessages([
+                'media_type' => ['Media can not be loaded from a url here.'],
+            ]);
+        }
 
         // check if the media collection is read-only
         if (
