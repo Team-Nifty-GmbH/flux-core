@@ -26,11 +26,11 @@ class TimeFrameEnum extends FluxEnum
 
     final public const string LastMonth = 'Last Month';
 
+    final public const string Last90Days = 'Last 90 Days';
+
     final public const string LastQuarter = 'Last Quarter';
 
     final public const string LastYear = 'Last Year';
-
-    final public const string Last90Days = 'Last 90 Days';
 
     final public const string Custom = 'Custom';
 
@@ -71,6 +71,10 @@ class TimeFrameEnum extends FluxEnum
                 $now->subMonthsNoOverflow(2)->startOfMonth(),
                 $now->subMonthsNoOverflow(2)->endOfMonth(),
             ],
+            TimeFrameEnum::Last90Days => [
+                $now->subDays(179)->startOfDay(),
+                $now->subDays(90),
+            ],
             TimeFrameEnum::LastQuarter => [
                 $now->subQuarters(2)->startOfQuarter(),
                 $now->subQuarters(2)->endOfQuarter(),
@@ -78,10 +82,6 @@ class TimeFrameEnum extends FluxEnum
             TimeFrameEnum::LastYear => [
                 $now->subYears(2)->startOfYear(),
                 $now->subYears(2)->endOfYear(),
-            ],
-            TimeFrameEnum::Last90Days => [
-                $now->subDays(179)->startOfDay(),
-                $now->subDays(90),
             ],
             default => null,
         };
@@ -124,6 +124,10 @@ class TimeFrameEnum extends FluxEnum
                 $now->subMonth()->startOfMonth(),
                 $now->subMonth()->endOfMonth(),
             ],
+            TimeFrameEnum::Last90Days => [
+                $now->subDays(89)->startOfDay(),
+                $now,
+            ],
             TimeFrameEnum::LastQuarter => [
                 $now->subQuarter()->startOfQuarter(),
                 $now->subQuarter()->endOfQuarter(),
@@ -131,10 +135,6 @@ class TimeFrameEnum extends FluxEnum
             TimeFrameEnum::LastYear => [
                 $now->subYear()->startOfYear(),
                 $now->subYear()->endOfYear(),
-            ],
-            TimeFrameEnum::Last90Days => [
-                $now->subDays(89)->startOfDay(),
-                $now,
             ],
             default => null,
         };
