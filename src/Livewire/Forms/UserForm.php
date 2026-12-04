@@ -44,7 +44,7 @@ class UserForm extends FluxForm
 
     public bool $has_dark_mode = false;
 
-    public bool $is_active = false;
+    public bool $is_active = true;
 
     public ?int $language_id = null;
 
