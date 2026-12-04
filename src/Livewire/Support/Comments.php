@@ -7,6 +7,7 @@ use FluxErp\Models\Comment;
 use FluxErp\Models\Scopes\FamilyTreeScope;
 use FluxErp\Models\User;
 use FluxErp\Settings\CoreSettings;
+use FluxErp\Support\Html\RichTextSanitizer;
 use FluxErp\Support\Mentions\MentionPillRefresher;
 use FluxErp\Traits\Livewire\Actions;
 use FluxErp\Traits\Livewire\BindsModelRecord;
@@ -301,7 +302,10 @@ abstract class Comments extends Component
     protected function refreshMentionPills(Comment $comment, MentionPillRefresher $refresher): void
     {
         if (is_string($comment->comment)) {
-            $comment->comment = $refresher->refresh($comment->comment);
+            // Rows written before comments were sanitized on save are still raw
+            $comment->comment = $refresher->refresh(
+                resolve_static(RichTextSanitizer::class, 'sanitize', ['html' => $comment->comment])
+            );
         }
 
         if ($comment->relationLoaded('children')) {
