@@ -4,6 +4,7 @@ namespace FluxErp\Rulesets\MailAccount;
 
 use FluxErp\Mail\MailDriverManager;
 use FluxErp\Models\MailAccount;
+use FluxErp\Models\Tenant;
 use FluxErp\Rules\ModelExists;
 use FluxErp\Rulesets\FluxRuleset;
 use Illuminate\Validation\Rule;
@@ -21,6 +22,11 @@ class UpdateMailAccountRuleset extends FluxRuleset
                 app(ModelExists::class, ['model' => MailAccount::class]),
             ],
             'name' => 'sometimes|required|string|max:255',
+            'tenant_id' => [
+                'nullable',
+                'integer',
+                app(ModelExists::class, ['model' => Tenant::class]),
+            ],
             'protocol' => [
                 'nullable',
                 'string',

@@ -66,6 +66,10 @@ class CreateMailExecutedSubscriber
         // belong to the tenant owning that domain.
         $tenant = $this->findTenantByDomain($message->from);
         $contact = $tenant ? null : $this->address?->contact;
+        $tenantId = $tenant?->getKey()
+            ?? $message->mailAccount?->tenant?->getKey()
+            ?? $contact?->getTenantId()
+            ?? resolve_static(Tenant::class, 'default')?->getKey();
 
         $created = [];
         foreach ($message->getMedia('attachments') as $attachment) {
@@ -75,9 +79,7 @@ class CreateMailExecutedSubscriber
 
             try {
                 $purchaseInvoice = CreatePurchaseInvoice::make([
-                    'tenant_id' => $tenant?->getKey()
-                        ?? $contact?->getTenantId()
-                        ?? resolve_static(Tenant::class, 'default')->getKey(),
+                    'tenant_id' => $tenantId,
                     'contact_id' => $contact?->id,
                     'currency_id' => $contact?->currency_id ?? resolve_static(Currency::class, 'default')
                         ->getKey(),
