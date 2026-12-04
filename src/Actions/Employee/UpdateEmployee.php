@@ -46,7 +46,10 @@ class UpdateEmployee extends FluxAction
         $tenantId = (int) ($this->getData('tenant_id') ?? $employee->tenant_id);
         $userId = array_key_exists('user_id', $this->getData()) ? $this->getData('user_id') : $employee->user_id;
 
-        if ($userId && ($userId !== $employee->user_id || $tenantId !== $employee->tenant_id)) {
+        if (
+            $userId
+            && ($userId !== $employee->user_id || $tenantId !== $employee->tenant_id)
+        ) {
             $this->validateUserLink($tenantId, 'updateEmployee', $userId);
         }
 

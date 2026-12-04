@@ -53,7 +53,7 @@ class UpdateEmployeeRuleset extends FluxRuleset
                 'sometimes',
                 'required',
                 'integer',
-                app(ModelExists::class, ['model' => Tenant::class]),
+                app(ModelExists::class, ['model' => Tenant::class, 'subject' => Employee::class]),
             ],
             'user_id' => [
                 'nullable',
