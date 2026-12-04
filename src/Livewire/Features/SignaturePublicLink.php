@@ -2,7 +2,8 @@
 
 namespace FluxErp\Livewire\Features;
 
-use FluxErp\Events\Order\DocumentSignedEvent;
+use FluxErp\Contracts\SignablePrintView;
+use FluxErp\Events\DocumentSignedEvent;
 use FluxErp\Livewire\Forms\MediaUploadForm;
 use FluxErp\Models\Media;
 use FluxErp\Traits\Livewire\Actions;
@@ -23,10 +24,10 @@ class SignaturePublicLink extends Component
 {
     use Actions, WithFileUploads;
 
-    #[Url]
+    #[Locked, Url]
     public ?string $model = null;
 
-    #[Url(as: 'print-view')]
+    #[Locked, Url(as: 'print-view')]
     public ?string $printView = null;
 
     public MediaUploadForm $signature;
@@ -41,6 +42,8 @@ class SignaturePublicLink extends Component
         if (! $this->uuid || ! $this->printView || ! $this->model) {
             abort(404);
         }
+
+        $this->getPrintViewName();
 
         $this->signature->fill(
             resolve_static(Media::class, 'query')
@@ -68,7 +71,9 @@ class SignaturePublicLink extends Component
             return Blade::render(
                 '<div>{!! $view !!} @include(\'flux::livewire.features.signature-public-link\')</div>',
                 [
-                    'view' => $this->getModel()->print()->renderView($this->getPrintClass()),
+                    'view' => $this->getModel()
+                        ->print()
+                        ->renderView($this->getPrintViewName()),
                     'modelInstance' => morphed_model($this->model)::query()
                         ->where('uuid', $this->uuid)
                         ->firstOrFail(),
@@ -144,11 +149,21 @@ class SignaturePublicLink extends Component
             fn () => morphed_model($this->model)::query()
                 ->where('uuid', $this->uuid)
                 ->firstOrFail()
+                ->ignorePrintPermissions()
         );
     }
 
-    protected function getPrintClass(): string
+    protected function getPrintViewName(): string
     {
-        return data_get($this->getModel()->resolvePrintViews(), $this->printView) ?? abort(404);
+        abort_unless(
+            is_a(
+                data_get($this->getModel()->resolvePrintViews(), $this->printView) ?? '',
+                SignablePrintView::class,
+                true
+            ),
+            404
+        );
+
+        return $this->printView;
     }
 }

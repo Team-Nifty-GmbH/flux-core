@@ -22,6 +22,7 @@ use FluxErp\Mail\ImapHeaderDecoder;
 use FluxErp\Mail\MailDriverManager;
 use FluxErp\Models\Activity;
 use FluxErp\Models\Currency;
+use FluxErp\Models\DocumentTemplate;
 use FluxErp\Models\Media;
 use FluxErp\Models\Notification;
 use FluxErp\Models\Permission;
@@ -152,6 +153,12 @@ class FluxServiceProvider extends ServiceProvider
         $this->app->singleton(AssetManager::class);
         $this->app->singleton(MailDriverManager::class);
         $this->app->singleton(ProductTypeManager::class);
+        $this->app->scoped(
+            'flux.document-templates',
+            fn () => resolve_static(DocumentTemplate::class, 'query')
+                ->get(['id', 'model_type', 'name', 'is_signable', 'is_active'])
+                ->keyBy('id')
+        );
 
         // Register core providers in correct order
         $this->app->register(MorphMapServiceProvider::class);
