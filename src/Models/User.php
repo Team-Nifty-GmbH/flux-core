@@ -82,7 +82,7 @@ class User extends FluxAuthenticatable implements HasLocalePreference, HasMedia,
                 $user->name = trim($user->firstname . ' ' . $user->lastname);
             }
 
-            if ($user->isDirty('iban')) {
+            if ($user->isDirty('iban') && ! is_null($user->iban)) {
                 $user->iban = str_replace(' ', '', strtoupper($user->iban));
             }
         });
@@ -142,6 +142,7 @@ class User extends FluxAuthenticatable implements HasLocalePreference, HasMedia,
     {
         return [
             'force_two_factor' => 'boolean',
+            'iban' => 'encrypted',
             'is_active' => 'boolean',
         ];
     }
