@@ -53,3 +53,40 @@ test('delete work time', function (): void {
     expect(DeleteWorkTime::make(['id' => $wt->getKey()])
         ->validate()->execute())->toBeTrue();
 });
+
+test('delete daily work time deletes its pauses and detaches its bookings', function (): void {
+    $day = WorkTime::factory()->create([
+        'user_id' => $this->user->getKey(),
+        'started_at' => '2026-04-06 08:00:00',
+        'ended_at' => '2026-04-06 17:00:00',
+        'is_daily_work_time' => true,
+        'is_locked' => true,
+    ]);
+    $pause = WorkTime::factory()->create([
+        'user_id' => $this->user->getKey(),
+        'parent_id' => $day->getKey(),
+        'started_at' => '2026-04-06 12:00:00',
+        'ended_at' => '2026-04-06 12:30:00',
+        'is_daily_work_time' => true,
+        'is_pause' => true,
+        'is_locked' => true,
+    ]);
+    $booking = WorkTime::factory()->create([
+        'user_id' => $this->user->getKey(),
+        'parent_id' => $day->getKey(),
+        'started_at' => '2026-04-06 09:00:00',
+        'ended_at' => '2026-04-06 10:00:00',
+        'is_daily_work_time' => false,
+        'is_pause' => false,
+        'is_locked' => true,
+    ]);
+
+    expect(DeleteWorkTime::make(['id' => $day->getKey()])->validate()->execute())->toBeTrue();
+
+    $this->assertSoftDeleted('work_times', ['id' => $day->getKey()]);
+    $this->assertSoftDeleted('work_times', ['id' => $pause->getKey()]);
+    $this->assertNotSoftDeleted('work_times', ['id' => $booking->getKey()]);
+    expect($booking->fresh()->parent_id)->toBeNull()
+        ->and(WorkTime::query()->withTrashed()->whereKey($pause->getKey())->value('parent_id'))
+        ->toBe($day->getKey());
+});
