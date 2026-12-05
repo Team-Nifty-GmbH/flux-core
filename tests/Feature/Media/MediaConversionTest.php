@@ -66,3 +66,51 @@ test('a pdf imagick cannot read is stored without thumbnails', function (): void
         ->and(file_exists($media->getPath()))->toBeTrue()
         ->and($media->hasGeneratedConversion('thumb'))->toBeFalse();
 });
+
+test('a pdf with a large page is rendered within the pixel limit and still gets thumbnails', function (): void {
+    config(['flux.media.max_image_pixels' => 100_000]);
+
+    $media = ($this->addFile)('poster.pdf', function (string $path): void {
+        $image = new Imagick();
+        $image->setResolution(72, 72);
+        $image->newImage(400, 400, 'white');
+        $image->setImageFormat('pdf');
+        $image->writeImage($path);
+    });
+
+    $rendered = app(FluxErp\Support\MediaLibrary\ImageGenerators\Pdf::class)->convert($media->getPath());
+    [$width, $height] = getimagesize($rendered);
+
+    expect($width * $height)->toBeLessThanOrEqual(100_000)
+        ->and($media->hasGeneratedConversion('thumb'))->toBeTrue();
+});
+
+test('a pdf page that exceeds the pixel limit even at the lowest resolution is not rendered', function (): void {
+    config(['flux.media.max_image_pixels' => 1_000]);
+
+    $path = sys_get_temp_dir() . '/' . uniqid() . '_plot.pdf';
+    $image = new Imagick();
+    $image->newImage(4000, 4000, 'white');
+    $image->setImageFormat('pdf');
+    $image->writeImage($path);
+
+    expect(app(FluxErp\Support\MediaLibrary\ImageGenerators\Pdf::class)->convert($path))->toBe('');
+});
+
+test('the resolution of a pdf preview follows the size of the rendered page', function (): void {
+    config(['flux.media.max_image_pixels' => 100_000]);
+
+    $path = sys_get_temp_dir() . '/' . uniqid() . '_pages.pdf';
+    $pages = new Imagick();
+    $pages->newImage(400, 400, 'white');
+    $pages->setImageFormat('pdf');
+    $pages->newImage(50, 50, 'white');
+    $pages->setImageFormat('pdf');
+    $pages->writeImages($path, true);
+
+    [$width, $height] = getimagesize(
+        app(FluxErp\Support\MediaLibrary\ImageGenerators\Pdf::class)->convert($path)
+    );
+
+    expect($width * $height)->toBeLessThanOrEqual(100_000);
+});
