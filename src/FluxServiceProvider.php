@@ -54,9 +54,11 @@ use GuzzleHttp\Client;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Bus\Dispatcher;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Contracts\Queue\Factory as QueueFactoryContract;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Exceptions\Handler;
 use Illuminate\Foundation\Http\Middleware\InvokeDeferredCallbacks;
 use Illuminate\Http\Request as HttpRequest;
 use Illuminate\Notifications\DatabaseNotification;
@@ -68,6 +70,7 @@ use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\Http\Middleware\CheckForAnyAbility;
 use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 use Laravel\Scout\Scout;
+use Livewire\Features\SupportFileUploads\MissingFileUploadsTraitException;
 use Meilisearch\Client as MeilisearchClient;
 use Spatie\FlareClient\Senders\Sender;
 use Spatie\LaravelIgnition\FlareMiddleware\AddQueries;
@@ -78,6 +81,7 @@ use Spatie\MediaLibrary\MediaCollections\Models\Observers\MediaObserver;
 use Spatie\Permission\Middleware\RoleMiddleware;
 use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
 use Symfony\Component\Finder\Finder;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Throwable;
 
 class FluxServiceProvider extends ServiceProvider
@@ -107,6 +111,7 @@ class FluxServiceProvider extends ServiceProvider
         bcscale(9);
         $this->bootMiddleware();
         $this->bootCommands();
+        $this->bootExceptionHandling();
 
         if ($this->app->runningInConsole()) {
             $this->optimizes('flux:optimize', 'flux:optimize-clear', 'flux');
@@ -222,6 +227,22 @@ class FluxServiceProvider extends ServiceProvider
             : once(fn () => $this->findCommands());
 
         $this->commands($commands);
+    }
+
+    protected function bootExceptionHandling(): void
+    {
+        $this->callAfterResolving(ExceptionHandler::class, function (ExceptionHandler $handler): void {
+            if (! $handler instanceof Handler) {
+                return;
+            }
+
+            $handler->map(
+                MissingFileUploadsTraitException::class,
+                fn (MissingFileUploadsTraitException $exception): Throwable => auth()->guest()
+                    ? new BadRequestHttpException($exception->getMessage(), $exception)
+                    : $exception
+            );
+        });
     }
 
     protected function bootMeilisearchClient(): void
