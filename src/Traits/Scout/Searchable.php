@@ -4,9 +4,12 @@ namespace FluxErp\Traits\Scout;
 
 use FluxErp\Settings\SearchSettings;
 use FluxErp\Support\Scout\ScoutCustomize;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Http;
 use Laravel\Scout\Builder;
 use Laravel\Scout\Searchable as BaseSearchable;
 use Spatie\LaravelSettings\Exceptions\MissingSettings;
+use Throwable;
 
 trait Searchable
 {
@@ -59,6 +62,39 @@ trait Searchable
         }
 
         return $builder;
+    }
+
+    /**
+     * The embedding of a search query from the configured embedder, so several hybrid searches can
+     * share it. Null when semantic search is off or the embedder does not answer in time.
+     */
+    public static function scoutQueryVector(string $query): ?array
+    {
+        if (
+            config('scout.driver') !== 'meilisearch'
+            || ! $search = static::activeSearchSettings()
+        ) {
+            return null;
+        }
+
+        try {
+            return Http::when(
+                $search->embedder_api_key,
+                fn (PendingRequest $request, string $key) => $request->withToken($key)
+            )
+                ->timeout(config('flux.meilisearch.timeout'))
+                ->post(
+                    $search->embedder_url,
+                    [
+                        'model' => $search->embedder_model,
+                        'input' => [$query],
+                    ]
+                )
+                ->throw()
+                ->json('data.0.embedding');
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /**
