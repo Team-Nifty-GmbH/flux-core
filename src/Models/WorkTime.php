@@ -73,7 +73,7 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
             if (($workTime->is_locked || $workTime->wasChanged('is_locked'))
                 && ($workTime->wasRecentlyCreated
                     || $workTime->wasChanged(
-                        ['deleted_at', 'total_cost', 'is_locked', 'trackable_type', 'trackable_id']
+                        ['trackable_type', 'trackable_id', 'total_cost', 'is_locked', 'deleted_at']
                     )
                 )
             ) {
@@ -406,7 +406,10 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
 
     protected function recalculateCostOf(?Model $model): void
     {
-        if (! $model || ! method_exists($model, 'costColumn') || ! $costColumn = $model->costColumn()) {
+        if (! $model
+            || ! method_exists($model, 'costColumn')
+            || ! $costColumn = $model->costColumn()
+        ) {
             return;
         }
 
@@ -416,7 +419,9 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
             return;
         }
 
-        $cost = $model->workTimes()->where('is_locked', true)->sum('total_cost');
+        $cost = $model->workTimes()
+            ->where('is_locked', true)
+            ->sum('total_cost');
 
         if (bccomp($cost, $model->{$costColumn} ?? 0, 2) === 0) {
             return;
