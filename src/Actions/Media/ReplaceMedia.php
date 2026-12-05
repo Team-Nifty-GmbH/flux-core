@@ -12,8 +12,10 @@ use Illuminate\Http\Response;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Number;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Spatie\MediaLibrary\MediaCollections\Exceptions\FileIsTooBig;
 use Spatie\MediaLibrary\MediaCollections\Exceptions\FileUnacceptableForCollection;
 
 class ReplaceMedia extends FluxAction
@@ -57,7 +59,8 @@ class ReplaceMedia extends FluxAction
         ) {
             throw ValidationException::withMessages([
                 'id' => ['The media has already been replaced or deleted.'],
-            ]);
+            ])
+                ->errorBag('replaceMedia');
         }
 
         $diskName = $this->getData('disk') ?? (
@@ -108,10 +111,21 @@ class ReplaceMedia extends FluxAction
                 )
                 ->storingConversionsOnDisk(config('flux.media.conversion'))
                 ->toMediaCollection(collectionName: $mediaItem->collection_name, diskName: $diskName);
+        } catch (FileIsTooBig) {
+            throw ValidationException::withMessages([
+                'media' => [
+                    __('The file :name exceeds the maximum upload size of :max.', [
+                        'name' => $this->getData('file_name'),
+                        'max' => Number::fileSize((int) config('media-library.max_file_size')),
+                    ]),
+                ],
+            ])
+                ->errorBag('replaceMedia');
         } catch (FileUnacceptableForCollection $e) {
             throw ValidationException::withMessages([
                 'media' => [$e->getMessage()],
-            ]);
+            ])
+                ->errorBag('replaceMedia');
         } finally {
             if (
                 strtolower($this->getData('media_type') ?? '') === 'stream'
@@ -200,7 +214,8 @@ class ReplaceMedia extends FluxAction
         if (data_get($mediaItem?->getCollection(), 'readOnly') === true && ! $this->force) {
             throw ValidationException::withMessages([
                 'collection_name' => ['The media collection is read-only and cannot be modified.'],
-            ]);
+            ])
+                ->errorBag('replaceMedia');
         }
     }
 }

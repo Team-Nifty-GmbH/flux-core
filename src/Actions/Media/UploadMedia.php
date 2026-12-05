@@ -8,8 +8,10 @@ use FluxErp\Rulesets\Media\UploadMediaRuleset;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Number;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Spatie\MediaLibrary\MediaCollections\Exceptions\FileIsTooBig;
 use Spatie\MediaLibrary\MediaCollections\Exceptions\FileUnacceptableForCollection;
 
 class UploadMedia extends FluxAction
@@ -84,14 +86,28 @@ class UploadMedia extends FluxAction
                 ->preservingOriginal()
                 ->storingConversionsOnDisk(config('flux.media.conversion'))
                 ->toMediaCollection(collectionName: $this->getData('collection_name'), diskName: $diskName);
+        } catch (FileIsTooBig) {
+            throw ValidationException::withMessages([
+                'media' => [
+                    __('The file :name exceeds the maximum upload size of :max.', [
+                        'name' => $this->getData('file_name'),
+                        'max' => Number::fileSize((int) config('media-library.max_file_size')),
+                    ]),
+                ],
+            ])
+                ->errorBag('uploadMedia');
         } catch (FileUnacceptableForCollection $e) {
             throw ValidationException::withMessages([
                 'media' => [$e->getMessage()],
-            ]);
-        }
-
-        if (strtolower($this->getData('media_type') ?? false) === 'stream') {
-            fclose($this->getData('media'));
+            ])
+                ->errorBag('uploadMedia');
+        } finally {
+            if (
+                strtolower($this->getData('media_type') ?? '') === 'stream'
+                && is_resource($this->getData('media'))
+            ) {
+                fclose($this->getData('media'));
+            }
         }
 
         return $media->withoutRelations();
@@ -123,7 +139,8 @@ class UploadMedia extends FluxAction
         ) {
             throw ValidationException::withMessages([
                 'collection_name' => ['The media collection is read-only and cannot be modified.'],
-            ]);
+            ])
+                ->errorBag('uploadMedia');
         }
     }
 }
