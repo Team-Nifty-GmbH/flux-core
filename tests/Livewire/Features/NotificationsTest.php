@@ -271,3 +271,16 @@ test('mark as read without a notification id does nothing', function (): void {
 
     expect($notification->refresh()->read_at)->toBeNull();
 });
+
+test('accept notify and mark as read without any argument do nothing', function (): void {
+    $notification = createNotification($this->user, ['accept' => ['url' => 'https://example.com/own']]);
+
+    Livewire::actingAs($this->user)
+        ->test(Notifications::class)
+        ->call('acceptNotify')
+        ->call('markAsRead')
+        ->assertOk()
+        ->assertNoRedirect();
+
+    expect($notification->refresh()->read_at)->toBeNull();
+});
