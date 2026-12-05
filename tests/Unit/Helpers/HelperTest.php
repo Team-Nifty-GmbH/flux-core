@@ -106,3 +106,15 @@ test('classExists returns full class when already FQCN', function (): void {
 
     expect($result)->toBe(FluxErp\Models\Order::class);
 });
+
+test('parseRepeatStringToArray ignores weekday tokens that are no weekday', function (): void {
+    $result = Helper::parseRepeatStringToArray('next Monsoon +1 weeks');
+
+    expect($result['weekdays'])->toBe([]);
+});
+
+test('parseRepeatStringToArray rejects a fractional weekly interval', function (): void {
+    $result = Helper::parseRepeatStringToArray('next Mon +1.5 weeks');
+
+    expect($result['interval'])->toBeNull();
+});

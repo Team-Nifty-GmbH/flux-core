@@ -283,12 +283,12 @@ class Helper
 
         if ($repeat['unit'] === 'weeks') {
             $repeat['weekdays'] = array_values(array_filter(array_map(
-                fn (string $item) => preg_match('~next\s+(\w{3})~', $item, $matches)
+                fn (string $item) => preg_match('~next\s+(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b~', $item, $matches)
                     ? $matches[1]
                     : null,
                 $repeatable
             )));
-            $repeat['interval'] = is_numeric($interval[1] ?? null)
+            $repeat['interval'] = ctype_digit($interval[1] ?? '')
                 ? (int) $interval[1] + ($repeat['weekdays'] ? 1 : 0)
                 : null;
         } else {

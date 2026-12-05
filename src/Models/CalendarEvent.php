@@ -11,6 +11,7 @@ use FluxErp\Actions\CalendarEvent\UpdateCalendarEvent;
 use FluxErp\Actions\FluxAction;
 use FluxErp\Casts\MorphTo as MorphToCast;
 use FluxErp\Contracts\Targetable;
+use FluxErp\Helpers\Helper;
 use FluxErp\Traits\Model\HasDefaultTargetableColumns;
 use FluxErp\Traits\Model\HasPackageFactory;
 use FluxErp\Traits\Model\HasUserModification;
@@ -168,38 +169,7 @@ class CalendarEvent extends FluxModel implements HasMedia, Targetable
         );
 
         if ($this->repeat) {
-            $repeatable = explode(',', $this->repeat);
-            $interval = null;
-            $repeat = match (true) {
-                str_contains($repeatable[0], 'year') => [
-                    'unit' => 'years',
-                ],
-                str_contains($repeatable[0], 'month') => [
-                    'unit' => 'months',
-                    'monthly' => str_contains($repeatable[0], 'of') ? explode(' ', $repeatable[0])[0] : 'day',
-                ],
-                str_contains($repeatable[0], 'week') => [
-                    'unit' => 'weeks',
-                ],
-                str_contains($repeatable[0], 'day') => [
-                    'unit' => 'days',
-                ],
-                default => [
-                    'unit' => null,
-                ]
-            };
-
-            preg_match('~\+(.*?) ~', $repeatable[0], $interval);
-
-            if ($repeat['unit'] === 'weeks') {
-                $repeat['interval'] = ! is_bool($interval[1] ?? false) ? $interval[1] + 1 : null;
-                $repeat['weekdays'] = array_map(
-                    fn ($item) => trim(explode(' ', explode('+', $item)[0])[1]),
-                    $repeatable
-                );
-            } else {
-                $repeat['interval'] = $interval[1] ?? null;
-            }
+            $repeat = resolve_static(Helper::class, 'parseRepeatStringToArray', [$this->repeat]);
 
             $attributes = array_merge($this->baseDates, $attributes);
         }

@@ -42,3 +42,18 @@ test('create calendar event rejects a weekly repeat without weekday', function (
         'repeat' => '+1 weeks',
     ], 'repeat.weekdays');
 });
+
+test('a stored weekly repeat without weekday renders as calendar event object', function (): void {
+    $event = CalendarEvent::factory()->create([
+        'calendar_id' => $this->calendar->getKey(),
+        'start' => '2026-04-10 09:00:00',
+        'end' => '2026-04-10 10:00:00',
+        'repeat' => '+2 weeks',
+    ]);
+
+    $object = $event->toCalendarEventObject();
+
+    expect(data_get($object, 'unit'))->toBe('weeks')
+        ->and(data_get($object, 'interval'))->toBe(2)
+        ->and(data_get($object, 'weekdays'))->toBe([]);
+});
