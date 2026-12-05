@@ -66,3 +66,21 @@ test('a pdf imagick cannot read is stored without thumbnails', function (): void
         ->and(file_exists($media->getPath()))->toBeTrue()
         ->and($media->hasGeneratedConversion('thumb'))->toBeFalse();
 });
+
+test('a pdf with a large page is rendered within the pixel limit and still gets thumbnails', function (): void {
+    config(['flux.media.max_image_pixels' => 100_000]);
+
+    $media = ($this->addFile)('poster.pdf', function (string $path): void {
+        $image = new Imagick();
+        $image->setResolution(72, 72);
+        $image->newImage(400, 400, 'white');
+        $image->setImageFormat('pdf');
+        $image->writeImage($path);
+    });
+
+    $rendered = app(FluxErp\Support\MediaLibrary\ImageGenerators\Pdf::class)->convert($media->getPath());
+    [$width, $height] = getimagesize($rendered);
+
+    expect($width * $height)->toBeLessThanOrEqual(100_000)
+        ->and($media->hasGeneratedConversion('thumb'))->toBeTrue();
+});
