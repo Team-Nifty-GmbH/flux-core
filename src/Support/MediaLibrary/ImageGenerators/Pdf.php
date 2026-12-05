@@ -3,6 +3,7 @@
 namespace FluxErp\Support\MediaLibrary\ImageGenerators;
 
 use Illuminate\Support\Facades\Log;
+use Imagick;
 use ImagickException;
 use Spatie\MediaLibrary\Conversions\Conversion;
 use Spatie\MediaLibrary\Conversions\ImageGenerators\Pdf as BasePdf;
@@ -16,11 +17,23 @@ class Pdf extends BasePdf
     {
         $imageFile = pathinfo($file, PATHINFO_DIRNAME) . '/' . pathinfo($file, PATHINFO_FILENAME) . '.jpg';
 
-        try {
-            $pdf = app(PdfToImage::class, ['filename' => $file]);
+        $page = $conversion?->getPdfPageNumber() ?? 1;
 
-            $pdf->selectPage($conversion?->getPdfPageNumber() ?? 1)
-                ->resolution($this->resolutionWithinPixelLimit($pdf))
+        try {
+            $resolution = $this->resolutionWithinPixelLimit($file, $page);
+
+            if (! $resolution) {
+                Log::warning('Skipped media conversion: pdf page exceeds the pixel limit', [
+                    'file' => basename($file),
+                    'page' => $page,
+                ]);
+
+                return '';
+            }
+
+            app(PdfToImage::class, ['filename' => $file])
+                ->selectPage($page)
+                ->resolution($resolution)
                 ->save($imageFile);
         } catch (ImagickException $e) {
             Log::warning('Skipped media conversion: pdf could not be rendered', [
@@ -34,16 +47,28 @@ class Pdf extends BasePdf
         return $imageFile;
     }
 
-    protected function resolutionWithinPixelLimit(PdfToImage $pdf): int
+    protected function resolutionWithinPixelLimit(string $file, int $page): ?int
     {
         $maxPixels = (int) config('flux.media.max_image_pixels');
-        $size = $pdf->getSize();
-        $points = $size->width * $size->height;
 
-        if ($maxPixels <= 0 || $points <= 0) {
+        if ($maxPixels <= 0) {
             return $this->resolution;
         }
 
-        return max(1, min($this->resolution, (int) floor(72 * sqrt($maxPixels / $points))));
+        $imagick = app(Imagick::class);
+        $imagick->pingImage($file . '[' . ($page - 1) . ']');
+        ['width' => $width, 'height' => $height] = $imagick->getImageGeometry();
+        $imagick->clear();
+
+        $resolution = $this->resolution;
+
+        while (
+            $resolution > 0
+            && ceil($width * $resolution / 72) * ceil($height * $resolution / 72) > $maxPixels
+        ) {
+            $resolution--;
+        }
+
+        return $resolution ?: null;
     }
 }
