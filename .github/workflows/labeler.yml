@@ -2,7 +2,7 @@ name: labeler
 
 # Only on opened, so a label changed by hand is not added back on later pushes.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened]
 
 permissions:
