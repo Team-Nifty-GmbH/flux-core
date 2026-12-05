@@ -86,5 +86,7 @@ test('delete daily work time deletes its pauses and detaches its bookings', func
     $this->assertSoftDeleted('work_times', ['id' => $day->getKey()]);
     $this->assertSoftDeleted('work_times', ['id' => $pause->getKey()]);
     $this->assertNotSoftDeleted('work_times', ['id' => $booking->getKey()]);
-    expect($booking->fresh()->parent_id)->toBeNull();
+    expect($booking->fresh()->parent_id)->toBeNull()
+        ->and(WorkTime::query()->withTrashed()->whereKey($pause->getKey())->value('parent_id'))
+        ->toBe($day->getKey());
 });
