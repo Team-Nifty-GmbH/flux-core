@@ -456,16 +456,16 @@
             <div class="text-sm font-semibold">{{ __('Download') }}</div>
             @foreach ($printLayouts as $printLayout)
                 <x-checkbox
-                    wire:model.boolean="selectedPrintLayouts.print.{{ $printLayout }}"
-                    :label="__($printLayout)"
+                    wire:model.boolean="selectedPrintLayouts.print.{{ data_get($printLayout, 'layout') }}"
+                    :label="data_get($printLayout, 'label')"
                 />
                 <x-checkbox
-                    wire:model.boolean="selectedPrintLayouts.email.{{ $printLayout }}"
-                    :label="__($printLayout)"
+                    wire:model.boolean="selectedPrintLayouts.email.{{ data_get($printLayout, 'layout') }}"
+                    :label="data_get($printLayout, 'label')"
                 />
                 <x-checkbox
-                    wire:model.boolean="selectedPrintLayouts.download.{{ $printLayout }}"
-                    :label="__($printLayout)"
+                    wire:model.boolean="selectedPrintLayouts.download.{{ data_get($printLayout, 'layout') }}"
+                    :label="data_get($printLayout, 'label')"
                 />
             @endforeach
         </div>
