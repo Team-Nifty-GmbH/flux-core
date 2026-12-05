@@ -32,3 +32,13 @@ test('create calendar event end must be after start', function (): void {
         'end' => '2026-04-10 09:00:00',
     ], 'end');
 });
+
+test('create calendar event rejects a weekly repeat without weekday', function (): void {
+    CreateCalendarEvent::assertValidationErrors([
+        'calendar_id' => $this->calendar->getKey(),
+        'title' => 'Weekly',
+        'start' => '2026-04-10 09:00:00',
+        'end' => '2026-04-10 10:00:00',
+        'repeat' => '+1 weeks',
+    ], 'repeat.weekdays');
+});

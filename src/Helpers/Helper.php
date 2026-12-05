@@ -282,11 +282,15 @@ class Helper
         preg_match('~\+(.*?) ~', $repeatable[0], $interval);
 
         if ($repeat['unit'] === 'weeks') {
-            $repeat['interval'] = ! is_bool($interval[1] ?? false) ? $interval[1] + 1 : null;
-            $repeat['weekdays'] = array_map(
-                fn ($item) => trim(explode(' ', explode('+', $item)[0])[1]),
+            $repeat['weekdays'] = array_values(array_filter(array_map(
+                fn (string $item) => preg_match('~next\s+(\w{3})~', $item, $matches)
+                    ? $matches[1]
+                    : null,
                 $repeatable
-            );
+            )));
+            $repeat['interval'] = is_numeric($interval[1] ?? null)
+                ? (int) $interval[1] + ($repeat['weekdays'] ? 1 : 0)
+                : null;
         } else {
             $repeat['interval'] = $interval[1] ?? null;
         }
