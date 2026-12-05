@@ -59,7 +59,8 @@ class ReplaceMedia extends FluxAction
         ) {
             throw ValidationException::withMessages([
                 'id' => ['The media has already been replaced or deleted.'],
-            ]);
+            ])
+                ->errorBag('replaceMedia');
         }
 
         $diskName = $this->getData('disk') ?? (
@@ -118,11 +119,13 @@ class ReplaceMedia extends FluxAction
                         'max' => Number::fileSize((int) config('media-library.max_file_size')),
                     ]),
                 ],
-            ]);
+            ])
+                ->errorBag('replaceMedia');
         } catch (FileUnacceptableForCollection $e) {
             throw ValidationException::withMessages([
                 'media' => [$e->getMessage()],
-            ]);
+            ])
+                ->errorBag('replaceMedia');
         } finally {
             if (
                 strtolower($this->getData('media_type') ?? '') === 'stream'
@@ -211,7 +214,8 @@ class ReplaceMedia extends FluxAction
         if (data_get($mediaItem?->getCollection(), 'readOnly') === true && ! $this->force) {
             throw ValidationException::withMessages([
                 'collection_name' => ['The media collection is read-only and cannot be modified.'],
-            ]);
+            ])
+                ->errorBag('replaceMedia');
         }
     }
 }

@@ -94,11 +94,13 @@ class UploadMedia extends FluxAction
                         'max' => Number::fileSize((int) config('media-library.max_file_size')),
                     ]),
                 ],
-            ]);
+            ])
+                ->errorBag('uploadMedia');
         } catch (FileUnacceptableForCollection $e) {
             throw ValidationException::withMessages([
                 'media' => [$e->getMessage()],
-            ]);
+            ])
+                ->errorBag('uploadMedia');
         } finally {
             if (
                 strtolower($this->getData('media_type') ?? '') === 'stream'
@@ -137,7 +139,8 @@ class UploadMedia extends FluxAction
         ) {
             throw ValidationException::withMessages([
                 'collection_name' => ['The media collection is read-only and cannot be modified.'],
-            ]);
+            ])
+                ->errorBag('uploadMedia');
         }
     }
 }
