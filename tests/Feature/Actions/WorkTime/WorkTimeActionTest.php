@@ -2,7 +2,10 @@
 
 use FluxErp\Actions\WorkTime\CreateWorkTime;
 use FluxErp\Actions\WorkTime\DeleteWorkTime;
+use FluxErp\Actions\WorkTime\UpdateLockedWorkTime;
 use FluxErp\Actions\WorkTime\UpdateWorkTime;
+use FluxErp\Models\Task;
+use FluxErp\Models\Ticket;
 use FluxErp\Models\WorkTime;
 
 test('create work time with time range', function (): void {
@@ -42,6 +45,115 @@ test('update work time', function (): void {
     expect($updated->description)->toBe('Updated description');
 });
 
+test('editing or moving a locked work time keeps the task cost in step', function (): void {
+    $this->user->update(['cost_per_hour' => 60]);
+    $task = Task::factory()->create(['total_cost' => 0]);
+
+    $wt = CreateWorkTime::make([
+        'user_id' => $this->user->getKey(),
+        'trackable_type' => $task->getMorphClass(),
+        'trackable_id' => $task->getKey(),
+        'name' => 'Development',
+        'started_at' => '2026-04-05 08:00:00',
+        'ended_at' => '2026-04-05 09:00:00',
+        'is_locked' => true,
+    ])->validate()->execute();
+
+    expect($task->refresh()->total_cost)->toEqual(60)
+        ->and(WorkTime::query()->whereKey($wt->getKey())->first()->model?->is($task))->toBeTrue();
+
+    UpdateLockedWorkTime::make([
+        'id' => $wt->getKey(),
+        'description' => 'Changed',
+    ])->validate()->execute();
+
+    expect($task->refresh()->total_cost)->toEqual(60);
+
+    UpdateLockedWorkTime::make([
+        'id' => $wt->getKey(),
+        'started_at' => '2026-04-05 08:00:00',
+        'ended_at' => '2026-04-05 10:00:00',
+    ])->validate()->execute();
+
+    expect($task->refresh()->total_cost)->toEqual(120);
+
+    $otherTask = Task::factory()->create(['total_cost' => 0]);
+
+    UpdateLockedWorkTime::make([
+        'id' => $wt->getKey(),
+        'trackable_type' => $otherTask->getMorphClass(),
+        'trackable_id' => $otherTask->getKey(),
+    ])->validate()->execute();
+
+    expect($task->refresh()->total_cost)->toEqual(0)
+        ->and($otherTask->refresh()->total_cost)->toEqual(120);
+
+    UpdateLockedWorkTime::make([
+        'id' => $wt->getKey(),
+        'ended_at' => null,
+    ])->validate()->execute();
+
+    expect($otherTask->refresh()->total_cost)->toEqual(0);
+});
+
+test('locking a running work time books its cost on the task', function (): void {
+    $this->user->update(['cost_per_hour' => 60]);
+    $task = Task::factory()->create(['total_cost' => 0]);
+
+    $wt = CreateWorkTime::make([
+        'user_id' => $this->user->getKey(),
+        'trackable_type' => $task->getMorphClass(),
+        'trackable_id' => $task->getKey(),
+        'name' => 'Development',
+        'started_at' => '2026-04-05 08:00:00',
+    ])->validate()->execute();
+
+    expect($task->refresh()->total_cost)->toEqual(0);
+
+    UpdateWorkTime::make([
+        'id' => $wt->getKey(),
+        'ended_at' => '2026-04-05 09:30:00',
+        'is_locked' => true,
+    ])->validate()->execute();
+
+    expect($task->refresh()->total_cost)->toEqual(90);
+});
+
+test('deleting a locked work time removes its cost from the ticket', function (): void {
+    $this->user->update(['cost_per_hour' => 60]);
+    $ticket = Ticket::factory()->create([
+        'authenticatable_type' => $this->user->getMorphClass(),
+        'authenticatable_id' => $this->user->getKey(),
+        'total_cost' => 0,
+    ]);
+
+    $keep = CreateWorkTime::make([
+        'user_id' => $this->user->getKey(),
+        'trackable_type' => $ticket->getMorphClass(),
+        'trackable_id' => $ticket->getKey(),
+        'name' => 'Support',
+        'started_at' => '2026-04-05 08:00:00',
+        'ended_at' => '2026-04-05 09:00:00',
+        'is_locked' => true,
+    ])->validate()->execute();
+    $remove = CreateWorkTime::make([
+        'user_id' => $this->user->getKey(),
+        'trackable_type' => $ticket->getMorphClass(),
+        'trackable_id' => $ticket->getKey(),
+        'name' => 'Support',
+        'started_at' => '2026-04-05 10:00:00',
+        'ended_at' => '2026-04-05 10:30:00',
+        'is_locked' => true,
+    ])->validate()->execute();
+
+    expect($ticket->refresh()->total_cost)->toEqual(90);
+
+    DeleteWorkTime::make(['id' => $remove->getKey()])->validate()->execute();
+
+    expect($ticket->refresh()->total_cost)->toEqual(60)
+        ->and($keep->fresh()->trashed())->toBeFalse();
+});
+
 test('delete work time', function (): void {
     $wt = CreateWorkTime::make([
         'user_id' => $this->user->getKey(),
@@ -52,4 +164,27 @@ test('delete work time', function (): void {
 
     expect(DeleteWorkTime::make(['id' => $wt->getKey()])
         ->validate()->execute())->toBeTrue();
+});
+
+test('restoring a locked work time books its cost on the task again', function (): void {
+    $this->user->update(['cost_per_hour' => 60]);
+    $task = Task::factory()->create(['total_cost' => 0]);
+
+    $wt = CreateWorkTime::make([
+        'user_id' => $this->user->getKey(),
+        'trackable_type' => $task->getMorphClass(),
+        'trackable_id' => $task->getKey(),
+        'name' => 'Development',
+        'started_at' => '2026-04-05 08:00:00',
+        'ended_at' => '2026-04-05 09:00:00',
+        'is_locked' => true,
+    ])->validate()->execute();
+
+    DeleteWorkTime::make(['id' => $wt->getKey()])->validate()->execute();
+
+    expect($task->refresh()->total_cost)->toEqual(0);
+
+    WorkTime::query()->withTrashed()->whereKey($wt->getKey())->first()->restore();
+
+    expect($task->refresh()->total_cost)->toEqual(60);
 });
