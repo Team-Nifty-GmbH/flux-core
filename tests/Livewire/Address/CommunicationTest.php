@@ -16,5 +16,7 @@ test('renders the print layouts of the preview modal after opening it', function
         ->call('createPreview', $communication->getKey())
         ->call('$refresh')
         ->assertOk()
-        ->assertSeeHtml('wire:model.boolean="selectedPrintLayouts.print.communication"');
+        ->assertSeeHtml('wire:model="selectedPrintLayouts.print"')
+        ->assertSeeHtml('value="communication"')
+        ->assertDontSeeHtml('selectedPrintLayouts.print.communication');
 });
