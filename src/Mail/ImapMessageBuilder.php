@@ -364,11 +364,11 @@ class ImapMessageBuilder
             $maxSize = (int) config('flux.mail.max_message_size');
 
             if ($this->fetchBody && $maxSize > 0 && $message->getSize() > $maxSize) {
-                $this->skip(
+                Log::warning($this->skipMessage(
                     $message->getUid(),
-                    $message->getSize() . ' bytes exceed the limit of ' . $maxSize,
-                    report: false
-                );
+                    $message->getSize() . ' bytes exceed the limit of ' . $maxSize
+                ));
+                $this->markSkipped($message->getUid());
 
                 return null;
             }
@@ -419,6 +419,16 @@ class ImapMessageBuilder
      * @param  Closure(): TReturn  $operation
      * @return TReturn
      */
+    protected function markSkipped(int $uid): void
+    {
+        UpdateMailFolder::make([
+            'id' => $this->folder->getKey(),
+            'last_skipped_uid' => $uid,
+        ])
+            ->validate()
+            ->execute();
+    }
+
     protected function overConnection(Closure $operation): mixed
     {
         try {
@@ -519,22 +529,16 @@ class ImapMessageBuilder
         }
     }
 
-    protected function skip(int $uid, string $reason, ?Throwable $previous = null, bool $report = true): void
+    protected function skip(int $uid, string $reason, ?Throwable $previous = null): void
     {
-        $message = 'Skipped IMAP message ' . $uid . ' in mail folder ' . $this->folder->getKey() . ': ' . $reason;
+        report(new RuntimeException($this->skipMessage($uid, $reason), previous: $previous));
 
-        if ($report) {
-            report(new RuntimeException($message, previous: $previous));
-        } else {
-            Log::warning($message);
-        }
+        $this->markSkipped($uid);
+    }
 
-        UpdateMailFolder::make([
-            'id' => $this->folder->getKey(),
-            'last_skipped_uid' => $uid,
-        ])
-            ->validate()
-            ->execute();
+    protected function skipMessage(int $uid, string $reason): string
+    {
+        return 'Skipped IMAP message ' . $uid . ' in mail folder ' . $this->folder->getKey() . ': ' . $reason;
     }
 
     protected function storeMessage(ImapMessage $imapMessage): void
