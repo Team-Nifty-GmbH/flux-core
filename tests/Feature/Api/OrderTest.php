@@ -445,7 +445,7 @@ test('update order address delivery with id validates correctly', function (): v
     ]);
 
     // Ensure address ID is different from order ID (the bug scenario)
-    while ($newAddress->getKey() === $this->orders[0]->getKey()) {
+    while (in_array($newAddress->getKey(), $this->orders->modelKeys(), true)) {
         $newAddress = Address::factory()->create([
             'contact_id' => $this->orders[0]->contact_id,
         ]);
