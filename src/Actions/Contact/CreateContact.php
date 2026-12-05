@@ -106,16 +106,17 @@ class CreateContact extends FluxAction
     {
         parent::validateData();
 
+        $errors = [];
+
         if (($paymentTypeId = $this->getData('payment_type_id')) && $tenants = $this->getData('tenants')) {
             if (resolve_static(PaymentType::class, 'query')
                 ->whereKey($paymentTypeId)
                 ->whereHasTenant($tenants)
                 ->doesntExist()
             ) {
-                throw ValidationException::withMessages([
+                $errors += [
                     'payment_type_id' => ['Payment Type not found on given tenants.'],
-                ])
-                    ->errorBag('createContact');
+                ];
             }
         }
 
@@ -126,10 +127,13 @@ class CreateContact extends FluxAction
                 ->whereIntegerInRaw('tenant_id', $tenants)
                 ->doesntExist()
         ) {
-            throw ValidationException::withMessages([
+            $errors += [
                 'expense_ledger_account_id' => ['The expense ledger account must belong to a tenant of the contact.'],
-            ])
-                ->errorBag('createContact');
+            ];
+        }
+
+        if ($errors) {
+            throw ValidationException::withMessages($errors)->errorBag('createContact');
         }
     }
 }

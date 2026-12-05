@@ -277,6 +277,23 @@ test('create contact rejects an expense account of another tenant', function ():
     ], 'expense_ledger_account_id');
 });
 
+test('create contact reports a foreign payment type and a foreign expense account at once', function (): void {
+    $otherTenant = Tenant::factory()->create();
+    $paymentType = PaymentType::factory()
+        ->hasAttached($otherTenant, relationship: 'tenants')
+        ->create(['is_active' => true, 'is_sales' => true]);
+    $ledgerAccount = LedgerAccount::factory()->create([
+        'tenant_id' => $otherTenant->getKey(),
+        'ledger_account_type_enum' => LedgerAccountTypeEnum::Expense,
+    ]);
+
+    CreateContact::assertValidationErrors([
+        'tenants' => [$this->dbTenant->getKey()],
+        'payment_type_id' => $paymentType->getKey(),
+        'expense_ledger_account_id' => $ledgerAccount->getKey(),
+    ], ['payment_type_id', 'expense_ledger_account_id']);
+});
+
 test('update contact keeps saving a contact whose stored expense account belongs to another tenant', function (): void {
     $contact = Contact::factory()->hasAttached($this->dbTenant, relationship: 'tenants')->create();
     $ledgerAccount = LedgerAccount::factory()->create([

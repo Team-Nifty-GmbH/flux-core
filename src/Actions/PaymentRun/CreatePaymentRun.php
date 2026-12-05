@@ -69,14 +69,14 @@ class CreatePaymentRun extends FluxAction
         }
 
         resolve_static(Order::class, 'query')
-            ->whereIntegerInRaw('id', $orderIds)
+            ->whereKey($orderIds)
             ->each(function (Order $order): void {
                 if ($order->payment_state->canTransitionTo(InOpenPaymentRun::class)) {
                     $order->payment_state->transitionTo(InOpenPaymentRun::class);
                 }
             });
 
-        return $paymentRun->fresh();
+        return $paymentRun->refresh();
     }
 
     protected function prepareForValidation(): void
