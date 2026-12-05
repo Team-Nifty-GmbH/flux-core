@@ -42,8 +42,12 @@ class Notifications extends Component
     }
 
     #[Renderless]
-    public function acceptNotify(string $notification): void
+    public function acceptNotify(?string $notification): void
     {
+        if (! $notification) {
+            return;
+        }
+
         $notification = auth()->user()->notifications()->whereKey($notification)->first();
 
         if (! $notification) {
@@ -84,8 +88,12 @@ class Notifications extends Component
     }
 
     #[Renderless]
-    public function markAsRead(string $notification): void
+    public function markAsRead(?string $notification): void
     {
+        if (! $notification) {
+            return;
+        }
+
         $notification = auth()->user()->notifications()->whereKey($notification)->first();
 
         if (! $notification) {
