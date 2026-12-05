@@ -13,6 +13,7 @@ use FluxErp\Models\MailFolder;
 use FluxErp\Models\Tag;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Throwable;
@@ -363,7 +364,11 @@ class ImapMessageBuilder
             $maxSize = (int) config('flux.mail.max_message_size');
 
             if ($this->fetchBody && $maxSize > 0 && $message->getSize() > $maxSize) {
-                $this->skip($message->getUid(), $message->getSize() . ' bytes exceed the limit of ' . $maxSize);
+                $this->skip(
+                    $message->getUid(),
+                    $message->getSize() . ' bytes exceed the limit of ' . $maxSize,
+                    report: false
+                );
 
                 return null;
             }
@@ -514,12 +519,15 @@ class ImapMessageBuilder
         }
     }
 
-    protected function skip(int $uid, string $reason, ?Throwable $previous = null): void
+    protected function skip(int $uid, string $reason, ?Throwable $previous = null, bool $report = true): void
     {
-        report(new RuntimeException(
-            'Skipped IMAP message ' . $uid . ' in mail folder ' . $this->folder->getKey() . ': ' . $reason,
-            previous: $previous,
-        ));
+        $message = 'Skipped IMAP message ' . $uid . ' in mail folder ' . $this->folder->getKey() . ': ' . $reason;
+
+        if ($report) {
+            report(new RuntimeException($message, previous: $previous));
+        } else {
+            Log::warning($message);
+        }
 
         UpdateMailFolder::make([
             'id' => $this->folder->getKey(),
