@@ -3,6 +3,7 @@
 namespace FluxErp\Models;
 
 use FluxErp\Enums\ToastType;
+use FluxErp\Support\Html\RichTextSanitizer;
 use FluxErp\Support\TallstackUI\Interactions\Toast;
 use FluxErp\Traits\Model\ResolvesRelationsThroughContainer;
 use Illuminate\Database\Eloquent\Builder;
@@ -10,6 +11,9 @@ use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Str;
 use Livewire\Component;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizerAction;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
 
 class Notification extends DatabaseNotification
 {
@@ -43,7 +47,7 @@ class Notification extends DatabaseNotification
 
     public function toast(?Component $component = null): Toast
     {
-        $title = data_get($this->data, 'title', '');
+        $title = e(data_get($this->data, 'title') ?? '', false);
         if ($this->created_at->isToday()) {
             $time = $this->created_at
                 ->timezone(auth()->user()?->timezone ?? config('app.timezone'))
@@ -59,7 +63,26 @@ class Notification extends DatabaseNotification
             </div>
         blade;
 
-        $description = strip_tags(data_get($this->data, 'description', ''), '<br>');
+        // The toast shows text and line breaks only: unwrap every element, keep the boundaries of blocks and cells
+        $description = new HtmlSanitizer(
+            new HtmlSanitizerConfig()
+                ->defaultAction(HtmlSanitizerAction::Block)
+                ->allowElement('br')
+                ->withMaxInputLength(-1)
+        )
+            ->sanitize(preg_replace(
+                [
+                    '#</t[dh]>#',
+                    '#</?(p|div|li|h[1-6]|tr|table|ul|ol|dl|dt|dd|blockquote|pre|section|article|figure|figcaption|address|hr)\b[^>]*>#',
+                ],
+                [' ', '<br>$0'],
+                RichTextSanitizer::sanitize(data_get($this->data, 'description') ?? '')
+            ));
+        $description = trim(preg_replace(
+            ['#\s*(?:<br />\s*)++#', '#^<br />|<br />$#'],
+            ['<br />', ''],
+            $description
+        ));
 
         if (! is_null(data_get($this->data, 'progress'))) {
             $meta = strip_tags((string) data_get($this->data, 'progressMeta', ''));
