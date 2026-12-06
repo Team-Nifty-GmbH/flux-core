@@ -38,7 +38,7 @@
         "leaflet": "^1.9.4",
         "leaflet.markercluster": "^2.0.0",
         "playwright": "^1.65.1",
-        "prettier": "^3.10.1",
+        "prettier": "^3.10.2",
         "prettier-plugin-blade": "^3.3.3",
         "prettier-plugin-tailwindcss": "^0.8.1",
         "pusher-js": "^8.6.0",
