@@ -1,4 +1,4 @@
-import ApexCharts from 'apexcharts';
+import ApexCharts from './apex-chart-adapter.js';
 import colors from 'tailwindcss/colors';
 
 window.colors = colors;
@@ -9,8 +9,16 @@ function apexCharts($wire) {
         chart: null,
         chartType: null,
         livewireOptions: {},
-        height: null,
         widgetOptions: [],
+        async download() {
+            const { imgURI } = await this.chart.dataURI();
+            const link = document.createElement('a');
+            link.download =
+                (this.$el.querySelector('h2')?.textContent?.trim() || 'chart') +
+                '.png';
+            link.href = imgURI;
+            link.click();
+        },
         async loadWidgetOptions() {
             this.widgetOptions = await $wire.getWidgetOptions();
         },
@@ -21,7 +29,6 @@ function apexCharts($wire) {
                 return;
             }
 
-            this.height = this.$el.querySelector('.chart').clientHeight;
             const themeObserver = new MutationObserver(() =>
                 this.chart.updateOptions(this.options),
             );
@@ -347,7 +354,6 @@ function apexCharts($wire) {
                 chart: {
                     redrawOnParentResize: true,
                     type: null,
-                    height: this.height,
                     fontFamily: 'inherit',
                     foreColor: isDark ? '#d1d5db' : '#373d3f',
                     toolbar: {
@@ -439,13 +445,6 @@ function apexCharts($wire) {
                 plotOptions: {
                     bar: {
                         borderRadius: 4,
-                        borderRadiusApplication: 'end',
-                        // 'all' also rounds the base of a stack by mirroring that segment
-                        // with a CSS transform (transform-box: fill-box). WebKit keeps the
-                        // box of the first animation frame, so in an iOS WKWebView the base
-                        // segments animate below the axis. Rounding only the far end needs
-                        // no mirror.
-                        borderRadiusWhenStacked: 'last',
                         columnWidth: '60%',
                     },
                     pie: {

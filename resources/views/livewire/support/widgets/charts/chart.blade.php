@@ -65,10 +65,24 @@
     </div>
     <hr />
     <div
-        class="flex h-full flex-1 grow flex-col justify-between gap-4 dark:text-gray-400"
+        class="group relative flex h-full min-h-0 flex-1 grow flex-col justify-between gap-4 dark:text-gray-400"
     >
         @section('chart')
             <div class="chart h-full w-full"></div>
         @show
+        <div
+            x-cloak
+            x-show="options.chart?.toolbar?.show !== false"
+            class="absolute top-0 right-0 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+        >
+            <x-button.circle
+                icon="arrow-down-tray"
+                color="secondary"
+                flat
+                sm
+                :title="__('Download')"
+                x-on:click="download()"
+            />
+        </div>
     </div>
 </div>
