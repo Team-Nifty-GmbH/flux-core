@@ -28,7 +28,7 @@
         "@tiptap/starter-kit": "^3.35.1",
         "@wireui/alpinejs-hold-directive": "^1.0.3",
         "alpinejs": "^3.17.5",
-        "apexcharts": "^8.9.2",
+        "apexcharts": "^8.10.0",
         "axios": "^1.21.1",
         "dayjs": "^1.11.23",
         "filepond": "^5.0.2",
