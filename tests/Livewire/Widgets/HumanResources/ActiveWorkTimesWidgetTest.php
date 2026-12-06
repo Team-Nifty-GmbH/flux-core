@@ -83,5 +83,7 @@ test('shows worked time since start with pauses deducted', function (): void {
         ->get('items');
 
     expect($items)->toHaveCount(1)
-        ->and($items[0]['subLabel'])->toBe('3:20 h worked');
+        ->and($items[0]['subLabel'])->toContain(e(__(':time h worked', ['time' => '3:20'])))
+        // the running pause stops the clock in the browser
+        ->and($items[0]['subLabel'])->toContain('if (! false) return;');
 });

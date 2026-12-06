@@ -338,11 +338,21 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
     public function workedTimeMs(): int
     {
         $end = $this->ended_at ?? now();
+        $pauseMs = 0;
+        $pausedUntil = $this->started_at;
 
-        return (int) ($this->started_at->diffInMilliseconds($end)
-            - $this->children
-                ->where('is_pause', true)
-                ->sum(fn (WorkTime $pause) => $pause->started_at->diffInMilliseconds($pause->ended_at ?? $end)));
+        // Overlapping pauses count once.
+        foreach ($this->children->where('is_pause', true)->sortBy('started_at') as $pause) {
+            $from = $pause->started_at->max($pausedUntil);
+            $to = ($pause->ended_at ?? $end)->min($end);
+
+            if ($to->gt($from)) {
+                $pauseMs += $from->diffInMilliseconds($to);
+                $pausedUntil = $to;
+            }
+        }
+
+        return max(0, (int) ($this->started_at->diffInMilliseconds($end) - $pauseMs));
     }
 
     // Scopes

@@ -5,9 +5,12 @@ namespace FluxErp\Livewire\Widgets;
 use FluxErp\Livewire\Dashboard\Dashboard;
 use FluxErp\Livewire\Support\Widgets\ValueList;
 use FluxErp\Models\WorkTime;
+use FluxErp\Traits\Livewire\Widget\ShowsWorkedTime;
 
 class ActiveDailyWorkTimes extends ValueList
 {
+    use ShowsWorkedTime;
+
     public static function getCategory(): ?string
     {
         return 'Time Tracking';
@@ -54,9 +57,7 @@ class ActiveDailyWorkTimes extends ValueList
                     )
                     . '<div>' . $item->user?->name . '</div>
                 </div>',
-            'subLabel' => __(':time h worked', [
-                'time' => sprintf('%d:%02d', intdiv($minutes = intdiv($item->workedTimeMs(), 60000), 60), $minutes % 60),
-            ]),
+            'subLabel' => $this->workedTimeSubLabel($item),
             'value' => $item->started_at
                 ->locale(app()->getLocale())
                 ->timezone(auth()->user()?->timezone ?? config('app.timezone'))
