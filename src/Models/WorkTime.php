@@ -335,6 +335,16 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
         ];
     }
 
+    public function workedTimeMs(): int
+    {
+        $end = $this->ended_at ?? now();
+
+        return (int) ($this->started_at->diffInMilliseconds($end)
+            - $this->children
+                ->where('is_pause', true)
+                ->sum(fn (WorkTime $pause) => $pause->started_at->diffInMilliseconds($pause->ended_at ?? $end)));
+    }
+
     // Scopes
     public function scopeInTimeframe(
         Builder $builder,

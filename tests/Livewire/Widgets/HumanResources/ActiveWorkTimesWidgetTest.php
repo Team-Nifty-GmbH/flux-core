@@ -47,3 +47,41 @@ test('excludes locked work times', function (): void {
 
     expect($component->get('items'))->toBeEmpty();
 });
+
+test('shows worked time since start with pauses deducted', function (): void {
+    $this->travelTo('2026-12-02 01:00:00');
+
+    $dailyWorkTime = app(WorkTime::class)->create([
+        'user_id' => $this->user->getKey(),
+        'started_at' => '2026-12-01 21:00:00',
+        'is_daily_work_time' => true,
+        'is_pause' => false,
+        'is_locked' => false,
+    ]);
+
+    app(WorkTime::class)->create([
+        'user_id' => $this->user->getKey(),
+        'parent_id' => $dailyWorkTime->getKey(),
+        'started_at' => '2026-12-01 22:00:00',
+        'ended_at' => '2026-12-01 22:30:00',
+        'is_daily_work_time' => true,
+        'is_pause' => true,
+        'is_locked' => true,
+    ]);
+
+    app(WorkTime::class)->create([
+        'user_id' => $this->user->getKey(),
+        'parent_id' => $dailyWorkTime->getKey(),
+        'started_at' => '2026-12-02 00:50:00',
+        'is_daily_work_time' => true,
+        'is_pause' => true,
+        'is_locked' => false,
+    ]);
+
+    $items = Livewire::test(ActiveWorkTimesWidget::class)
+        ->assertOk()
+        ->get('items');
+
+    expect($items)->toHaveCount(1)
+        ->and($items[0]['subLabel'])->toBe('3:20 h worked');
+});

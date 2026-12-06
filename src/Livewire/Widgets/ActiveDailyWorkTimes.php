@@ -24,7 +24,10 @@ class ActiveDailyWorkTimes extends ValueList
             ->where('is_daily_work_time', true)
             ->where('is_locked', false)
             ->where('is_pause', false)
-            ->with('user:id,name')
+            ->with([
+                'user:id,name',
+                'children' => fn ($query) => $query->where('is_pause', true),
+            ])
             ->get();
 
         $usersWithPause = resolve_static(WorkTime::class, 'query')
@@ -51,6 +54,9 @@ class ActiveDailyWorkTimes extends ValueList
                     )
                     . '<div>' . $item->user?->name . '</div>
                 </div>',
+            'subLabel' => __(':time h worked', [
+                'time' => sprintf('%d:%02d', intdiv($minutes = intdiv($item->workedTimeMs(), 60000), 60), $minutes % 60),
+            ]),
             'value' => $item->started_at
                 ->locale(app()->getLocale())
                 ->timezone(auth()->user()?->timezone ?? config('app.timezone'))
