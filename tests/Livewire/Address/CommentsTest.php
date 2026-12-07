@@ -17,3 +17,10 @@ test('renders successfully', function (): void {
     Livewire::test(Comments::class, ['modelId' => $this->address->id])
         ->assertOk();
 });
+
+test('a freshly saved comment can be edited by its author right away', function (): void {
+    Livewire::test(Comments::class, ['modelId' => $this->address->id])
+        ->call('saveComment', ['comment' => 'Fresh'])
+        ->assertReturned(fn (?array $comment): bool => data_get($comment, 'is_current_user') === true)
+        ->assertHasNoErrors();
+});

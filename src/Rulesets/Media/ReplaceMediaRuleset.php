@@ -3,6 +3,7 @@
 namespace FluxErp\Rulesets\Media;
 
 use FluxErp\Models\Media;
+use FluxErp\Rules\MediaSource;
 use FluxErp\Rules\MediaUploadType;
 use FluxErp\Rules\ModelExists;
 use FluxErp\Rulesets\FluxRuleset;
@@ -19,7 +20,10 @@ class ReplaceMediaRuleset extends FluxRuleset
                 'required',
                 app(ModelExists::class, ['model' => Media::class]),
             ],
-            'media' => 'required',
+            'media' => [
+                'required',
+                app(MediaSource::class),
+            ],
             'media_type' => ['sometimes', app(MediaUploadType::class)],
             'parent_id' => [
                 'integer',

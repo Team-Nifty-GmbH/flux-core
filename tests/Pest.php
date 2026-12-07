@@ -1,5 +1,6 @@
 <?php
 
+use FluxErp\Enums\TimeFrameEnum;
 use FluxErp\Models\Currency;
 use FluxErp\Models\Language;
 use FluxErp\Models\PaymentType;
@@ -38,6 +39,7 @@ pest()
         CoreSettings::fake([
             'install_done' => false,
             'customer_comment_models' => [],
+            'dashboard_time_frame' => TimeFrameEnum::ThisMonth,
             'license_key' => null,
             'formal_salutation' => false,
         ]);
@@ -102,7 +104,7 @@ pest()
     ->extend(BrowserTestCase::class)
     ->beforeAll(function (): void {
         $browsersPath = dirname(__DIR__) . '/node_modules/playwright-core/.local-browsers';
-        if (is_dir($browsersPath)) {
+        if (! getenv('PLAYWRIGHT_BROWSERS_PATH') && is_dir($browsersPath)) {
             putenv('PLAYWRIGHT_BROWSERS_PATH=' . $browsersPath);
             $_ENV['PLAYWRIGHT_BROWSERS_PATH'] = $browsersPath;
             $_SERVER['PLAYWRIGHT_BROWSERS_PATH'] = $browsersPath;
