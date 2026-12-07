@@ -111,6 +111,32 @@ test('finishing without a chosen order creates a new one', function (): void {
         ->and($purchaseInvoice->refresh()->order_id)->toBe($order->getKey());
 });
 
+test('an invoice without a currency takes the currency of its contact', function (): void {
+    $contactCurrency = Currency::factory()->create(['is_default' => false]);
+    $this->contact->update(['currency_id' => $contactCurrency->getKey()]);
+    $purchaseInvoice = ($this->createPurchaseInvoice)();
+    $purchaseInvoice->update(['currency_id' => null]);
+
+    $order = CreateOrderFromPurchaseInvoice::make(['id' => $purchaseInvoice->getKey()])
+        ->validate()
+        ->execute();
+
+    expect($order->currency_id)->toBe($contactCurrency->getKey())
+        ->and($purchaseInvoice->refresh()->currency_id)->toBe($contactCurrency->getKey());
+});
+
+test('an invoice without a currency whose contact has none takes the default currency', function (): void {
+    $this->contact->update(['currency_id' => null]);
+    $purchaseInvoice = ($this->createPurchaseInvoice)();
+    $purchaseInvoice->update(['currency_id' => null]);
+
+    $order = CreateOrderFromPurchaseInvoice::make(['id' => $purchaseInvoice->getKey()])
+        ->validate()
+        ->execute();
+
+    expect($order->currency_id)->toBe($this->currency->getKey());
+});
+
 test('finishing onto a chosen order reuses it instead of creating another', function (): void {
     $purchaseInvoice = ($this->createPurchaseInvoice)();
     $existing = ($this->createOrder)();

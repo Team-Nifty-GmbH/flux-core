@@ -130,6 +130,13 @@ class Order extends Component
                     ->whereHasTenant($this->order->tenant_id)
                     ->get(['id', 'name'])
                     ->toArray(),
+                'orderTypes' => resolve_static(OrderType::class, 'query')
+                    ->where('is_active', true)
+                    ->where('is_hidden', false)
+                    ->whereHasTenant($this->order->tenant_id)
+                    ->ordered()
+                    ->get(['id', 'name'])
+                    ->toArray(),
                 'languages' => resolve_static(Language::class, 'query')
                     ->get(['id', 'name'])
                     ->toArray(),

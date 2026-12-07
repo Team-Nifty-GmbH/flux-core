@@ -46,32 +46,7 @@
                         wire:model.live="replicateOrder.order_type_id"
                         required
                         select="label:name|value:id"
-                        unfiltered
-                        :request="[
-                            'url' => route('search', \FluxErp\Models\OrderType::class),
-                            'method' => 'POST',
-                            'params' => [
-                                'searchFields' => [
-                                    'name',
-                                ],
-                                'select' => [
-                                    'name',
-                                    'id',
-                                ],
-                                'where' => [
-                                    [
-                                        'is_active',
-                                        '=',
-                                        true,
-                                    ],
-                                    [
-                                        'is_hidden',
-                                        '=',
-                                        false,
-                                    ],
-                                ],
-                            ],
-                        ]"
+                        :options="$orderTypes"
                     />
                     <div class="pt-4">
                         <x-select.styled

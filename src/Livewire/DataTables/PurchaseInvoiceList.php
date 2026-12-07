@@ -335,7 +335,7 @@ class PurchaseInvoiceList extends BaseDataTable
 
                 $successCount++;
             } catch (ValidationException|UnauthorizedException $e) {
-                exception_to_notifications($e, $this, form: $this->purchaseInvoiceForm);
+                exception_to_notifications($e, $this);
 
                 $errorCount++;
             }

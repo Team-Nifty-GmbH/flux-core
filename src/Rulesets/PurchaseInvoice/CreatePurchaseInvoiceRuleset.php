@@ -10,6 +10,7 @@ use FluxErp\Models\PaymentType;
 use FluxErp\Models\PurchaseInvoice;
 use FluxErp\Models\Tenant;
 use FluxErp\Models\User;
+use FluxErp\Rules\MediaSource;
 use FluxErp\Rules\MediaUploadType;
 use FluxErp\Rules\ModelExists;
 use FluxErp\Rules\Numeric;
@@ -91,7 +92,10 @@ class CreatePurchaseInvoiceRuleset extends FluxRuleset
             ],
             'is_net' => 'boolean',
 
-            'media' => 'required',
+            'media' => [
+                'required',
+                app(MediaSource::class, ['allowMediaId' => true]),
+            ],
             'media.id' => [
                 'integer',
                 app(ModelExists::class, ['model' => Media::class]),
