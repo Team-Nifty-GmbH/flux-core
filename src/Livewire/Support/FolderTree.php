@@ -226,8 +226,8 @@ abstract class FolderTree extends Component
         // enable upload
         return resolve_static(MediaFolder::class, 'query')
             ->whereKey($id)
-            ->where('is_readonly', true)
-            ->exists()
+            ->first()
+            ?->isReadOnly()
             ?: (
                 data_get(
                     resolve_static($this->modelType, 'query')
@@ -486,6 +486,14 @@ abstract class FolderTree extends Component
         if (! $media) {
             $this->toast()
                 ->error(__('Move failed'), __('Media not found.'))
+                ->send();
+
+            return false;
+        }
+
+        if ($media->isReadOnly()) {
+            $this->toast()
+                ->error(__('Move failed'), __('This operation is not allowed.'))
                 ->send();
 
             return false;

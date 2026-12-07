@@ -664,3 +664,93 @@ test('the tree is rendered with the component instead of fetched afterwards', fu
     $component->assertSeeHtml('$wire.mediaTree')
         ->assertDontSeeHtml('tree="$wire.getTree()"');
 });
+
+test('cannot move media out of a readonly folder', function (): void {
+    Storage::fake('local');
+
+    $readonlyFolder = MediaFolder::create([
+        'name' => 'Readonly Folder',
+        'model_type' => morph_alias(Product::class),
+        'model_id' => $this->product->getKey(),
+    ]);
+
+    $targetFolder = MediaFolder::create([
+        'name' => 'Target Folder',
+        'model_type' => morph_alias(Product::class),
+        'model_id' => $this->product->getKey(),
+    ]);
+
+    $media = $readonlyFolder
+        ->addMedia(UploadedFile::fake()->image('test.jpg'))
+        ->toMediaCollection('files');
+
+    $readonlyFolder->update(['is_readonly' => true]);
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call(
+            'moveItem',
+            [
+                'id' => $media->getKey(),
+                'name' => $media->name,
+                'file_name' => $media->file_name,
+                'collection_name' => $media->collection_name,
+            ],
+            [
+                'id' => $targetFolder->getKey(),
+                'name' => $targetFolder->name,
+                'slug' => $targetFolder->slug,
+            ],
+            null,
+            null
+        )
+        ->assertReturned(false);
+
+    expect($media->refresh()->model_id)->toBe($readonlyFolder->getKey());
+});
+
+test('cannot move media into a subfolder of a readonly folder', function (): void {
+    Storage::fake('local');
+
+    $sourceFolder = MediaFolder::create([
+        'name' => 'Source Folder',
+        'model_type' => morph_alias(Product::class),
+        'model_id' => $this->product->getKey(),
+    ]);
+
+    $readonlyFolder = MediaFolder::create([
+        'name' => 'Readonly Folder',
+        'model_type' => morph_alias(Product::class),
+        'model_id' => $this->product->getKey(),
+        'is_readonly' => true,
+    ]);
+
+    $subfolder = MediaFolder::create([
+        'name' => 'Subfolder',
+        'parent_id' => $readonlyFolder->getKey(),
+    ]);
+
+    $media = $sourceFolder
+        ->addMedia(UploadedFile::fake()->image('test.jpg'))
+        ->toMediaCollection('files');
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call(
+            'moveItem',
+            [
+                'id' => $media->getKey(),
+                'name' => $media->name,
+                'file_name' => $media->file_name,
+                'collection_name' => $media->collection_name,
+            ],
+            [
+                'id' => $subfolder->getKey(),
+                'name' => $subfolder->name,
+                'slug' => $subfolder->slug,
+            ],
+            null,
+            null
+        )
+        ->assertReturned(false);
+
+    expect($media->refresh()->model_id)->toBe($sourceFolder->getKey());
+});

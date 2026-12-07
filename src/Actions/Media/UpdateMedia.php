@@ -81,10 +81,10 @@ class UpdateMedia extends FluxAction
             ->with('model')
             ->first(['id', 'model_type', 'model_id', 'collection_name']);
 
-        // check if the media collection is read-only
-        if (data_get($mediaItem->getCollection(), 'readOnly') === true && ! $this->force) {
+        // check if the media collection or its folder is read-only
+        if ($mediaItem?->isReadOnly() && ! $this->force) {
             throw ValidationException::withMessages([
-                'collection_name' => ['The media collection is read-only and cannot be modified.'],
+                'collection_name' => ['The media is read-only and cannot be modified.'],
             ]);
         }
     }

@@ -3037,6 +3037,7 @@
     "The main order of the project cannot be a supplementary order.": "Der Hauptauftrag des Projekts kann kein Nachtrag sein.",
     "The main record must not be in the merge records.": "Der Hauptdatensatz darf nicht in den zusammenzuführenden Datensätzen sein.",
     "The media collection is read-only and cannot be modified.": "Die Mediensammlung ist schreibgeschützt und kann nicht geändert werden.",
+    "The media is read-only and cannot be modified.": "Die Datei ist schreibgeschützt und kann nicht geändert werden.",
     "The number has already been taken for this type.": "Die Nummer wurde bereits für diesen Typ vergeben.",
     "The number of serial numbers must match the amount": "Die Anzahl der Seriennummern muss der Menge entsprechen",
     "The order is already invoiced.": "Der Auftrag ist bereits berechnet.",

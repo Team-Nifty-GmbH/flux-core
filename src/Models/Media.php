@@ -88,6 +88,12 @@ class Media extends BaseMedia
         return $this->path ?? parent::getPath($conversionName);
     }
 
+    public function isReadOnly(): bool
+    {
+        return data_get($this->getCollection(), 'readOnly') === true
+            || ($this->model instanceof MediaFolder && $this->model->isReadOnly());
+    }
+
     public function setIsTemporary(bool $isTemporary = true): static
     {
         $this->isTemporary = $isTemporary;

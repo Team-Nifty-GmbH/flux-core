@@ -80,6 +80,15 @@ class MediaFolder extends FluxModel implements HasMedia
         return $this->hasOne(MediaFolderModel::class, 'media_folder_id');
     }
 
+    public function isReadOnly(): bool
+    {
+        return $this->is_readonly
+            || resolve_static(MediaFolder::class, 'query')
+                ->whereKey($this->ancestorKeys())
+                ->where('is_readonly', true)
+                ->exists();
+    }
+
     public function buildSlug(): string
     {
         return implode('.',
