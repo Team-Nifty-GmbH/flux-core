@@ -4,10 +4,13 @@ use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Livewire\DataTables\PurchaseInvoiceList;
 use FluxErp\Models\Contact;
 use FluxErp\Models\Currency;
+use FluxErp\Models\Media;
 use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PurchaseInvoice;
 use Illuminate\Http\UploadedFile;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
 test('renders successfully', function (): void {
@@ -109,4 +112,39 @@ test('finishing reports a position without vat rate on that position', function 
         ->assertHasErrors('purchaseInvoiceForm.purchase_invoice_positions.0.vat_rate_id');
 
     expect($purchaseInvoice->refresh()->order_id)->toBeNull();
+});
+
+test('the uploaded file of the media form is set only by an upload', function (): void {
+    $component = Livewire::test(PurchaseInvoiceList::class)
+        ->set('mediaForm.file', [UploadedFile::fake()->create('invoice.pdf', 10, 'application/pdf')]);
+
+    $uploaded = $component->get('mediaForm.uploadedFile');
+
+    expect($uploaded)->toHaveCount(1)
+        ->and($uploaded[0])->toBeInstanceOf(TemporaryUploadedFile::class)
+        ->and($uploaded[0]->getClientOriginalName())->toBe('invoice.pdf');
+
+    $component->set('mediaForm.uploadedFile', ['/etc/hosts']);
+})->throws(CannotUpdateLockedPropertyException::class);
+
+test('a bulk upload reports a file that is too big and keeps uploading the others', function (): void {
+    config(['media-library.max_file_size' => 50 * 1024]);
+
+    $component = Livewire::test(PurchaseInvoiceList::class)
+        ->set('files', [
+            UploadedFile::fake()->createWithContent('small.pdf', "%PDF-1.4\nsmall\n%%EOF"),
+            UploadedFile::fake()->createWithContent('huge.pdf', "%PDF-1.4\n" . str_repeat('x', 60 * 1024) . "\n%%EOF"),
+        ]);
+
+    $component
+        ->call(
+            'processBulkUpload',
+            array_map(fn (TemporaryUploadedFile $file): string => $file->getFilename(), $component->get('files'))
+        )
+        ->assertReturned(true)
+        ->assertHasErrors('media');
+
+    expect($component->errors()->first('media'))->toBe('The file huge.pdf exceeds the maximum upload size of 50 KB.')
+        ->and(Media::query()->where('collection_name', 'purchase_invoice')->pluck('file_name')->all())
+        ->toBe(['small.pdf']);
 });
