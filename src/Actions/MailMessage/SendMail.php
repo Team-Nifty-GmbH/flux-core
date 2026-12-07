@@ -112,6 +112,7 @@ class SendMail extends DispatchableFluxAction
             ? $bladeParameters->getClosure()()
             : $bladeParameters ?? [];
 
+        $errors = [];
         foreach (['subject', 'html_body', 'text_body'] as $field) {
             $templateValue = html_entity_decode($template->{$field} ?? '');
             $givenValue = html_entity_decode($this->getData($field) ?? '');
@@ -131,14 +132,21 @@ class SendMail extends DispatchableFluxAction
                     $givenValue
                 )
             ) {
-                throw ValidationException::withMessages([
-                    $field => [__('Template code is only evaluated in the unchanged template, use placeholders in an edited text.')],
-                ])
-                    ->errorBag('sendMail');
+                $errors[$field] = [
+                    'Template code is only evaluated in the unchanged template, use placeholders in an edited text.',
+                ];
+
+                continue;
             }
 
             $this->data[$field] = $givenValue;
         }
+
+        if ($errors) {
+            throw ValidationException::withMessages($errors)
+                ->errorBag('sendMail');
+        }
+
         $this->data['to'] = $this->getData('to') ?: ($template->to ?? []);
         $this->data['cc'] = array_unique(array_merge($this->getData('cc') ?? [], $template->cc ?? []));
         $this->data['bcc'] = array_unique(array_merge($this->getData('bcc') ?? [], $template->bcc ?? []));

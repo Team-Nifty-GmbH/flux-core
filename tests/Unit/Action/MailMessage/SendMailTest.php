@@ -639,22 +639,29 @@ test('an edited mail text with template code is refused', function (): void {
         'html_body' => '<p>Hello {{ $name }}</p>',
     ]);
 
-    expect(fn () => SendMail::make([
-        'tenant_id' => Tenant::factory()->create()->getKey(),
-        'to' => ['test@example.com'],
-        'subject' => 'Order {{ $name }}',
-        'html_body' => '<p>Hello @php echo strrev(\'detucexe\'); @endphp</p>',
-        'template_id' => $template->getKey(),
-        'blade_parameters' => ['name' => 'John'],
-        'blade_parameters_serialized' => false,
-        'queue' => false,
-    ])
-        ->validate()
-        ->execute()
-    )->toThrow(
-        ValidationException::class,
-        __('Template code is only evaluated in the unchanged template, use placeholders in an edited text.')
-    );
+    $message = 'Template code is only evaluated in the unchanged template, use placeholders in an edited text.';
+
+    try {
+        SendMail::make([
+            'tenant_id' => Tenant::factory()->create()->getKey(),
+            'to' => ['test@example.com'],
+            'subject' => 'Order {{ strtoupper($name) }}',
+            'html_body' => '<p>Hello @php echo strrev(\'detucexe\'); @endphp</p>',
+            'template_id' => $template->getKey(),
+            'blade_parameters' => ['name' => 'John'],
+            'blade_parameters_serialized' => false,
+            'queue' => false,
+        ])
+            ->validate()
+            ->execute();
+
+        $this->fail('The edited mail text was not refused.');
+    } catch (ValidationException $exception) {
+        expect($exception->errors())->toBe([
+            'subject' => [$message],
+            'html_body' => [$message],
+        ]);
+    }
 
     Mail::assertNothingSent();
 });
