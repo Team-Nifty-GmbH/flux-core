@@ -281,7 +281,7 @@ abstract class FolderTree extends Component
                             ->orWhere('media_folders.parent_collection', $path);
                     })
                     ->each(fn (MediaFolder $folder) => $folder->update([
-                        'parent_collection' => $replace . substr($folder->parent_collection, strlen($path)),
+                        'parent_collection' => $replace . mb_substr($folder->parent_collection, mb_strlen($path)),
                     ]));
             }
 

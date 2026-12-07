@@ -728,6 +728,7 @@ test('treats wildcard characters in folder paths literally when moving', functio
     $folder = createProductMedia($this->product, 'a_b');
     $lookalike = createProductMedia($this->product, 'axb');
     $prefixed = createProductMedia($this->product, 'a_bc');
+    $lookalikeChild = createProductMedia($this->product, 'axb.sub');
 
     Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
         ->call('moveItem', ['id' => 'a_b', 'name' => 'a b'], ['id' => 'archive'], 'a_b', 'archive')
@@ -735,5 +736,6 @@ test('treats wildcard characters in folder paths literally when moving', functio
 
     expect($folder->refresh()->collection_name)->toBe('archive.a_b')
         ->and($lookalike->refresh()->collection_name)->toBe('axb')
-        ->and($prefixed->refresh()->collection_name)->toBe('a_bc');
+        ->and($prefixed->refresh()->collection_name)->toBe('a_bc')
+        ->and($lookalikeChild->refresh()->collection_name)->toBe('axb.sub');
 });
