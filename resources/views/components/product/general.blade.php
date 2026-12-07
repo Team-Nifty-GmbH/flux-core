@@ -615,7 +615,7 @@
                             >
                                 <x-select.styled
                                     x-model.number="supplier.{{ $field }}"
-                                    :label="__($definition['label'])"
+                                    :label="__(data_get($definition, 'label') ?? '')"
                                     select="label:name|value:id"
                                     :options="$units"
                                 />
@@ -625,7 +625,7 @@
                             <x-number
                                 x-bind:disabled="!isEditing"
                                 x-model="supplier.{{ $field }}"
-                                :label="__($definition['label'])"
+                                :label="__(data_get($definition, 'label') ?? '')"
                                 :step="data_get($definition, 'step')"
                             />
                             @break
@@ -633,7 +633,7 @@
                             <x-input
                                 x-bind:disabled="!isEditing"
                                 x-model="supplier.{{ $field }}"
-                                :label="__($definition['label'])"
+                                :label="__(data_get($definition, 'label') ?? '')"
                             />
                             @endswitch
                             @endforeach
