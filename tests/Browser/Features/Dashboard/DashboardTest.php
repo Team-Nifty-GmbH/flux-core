@@ -2,6 +2,8 @@
 
 use FluxErp\Livewire\Dashboard\Dashboard;
 use FluxErp\Models\Widget;
+use Livewire\Component;
+use function Livewire\on;
 
 afterEach(function (): void {
     Closure::bind(fn () => Dashboard::$registeredPresets = [], null, Dashboard::class)();
@@ -11,6 +13,23 @@ test('dashboard loads without js errors', function (): void {
     visit(route('dashboard'))
         ->assertRoute('dashboard')
         ->assertNoSmoke();
+});
+
+test('loading the dashboard sends no property update', function (): void {
+    $updates = [];
+    on('update', function (Component $component, string $path) use (&$updates): void {
+        $updates[] = $path;
+    });
+
+    $page = visit(route('dashboard'))
+        ->assertRoute('dashboard')
+        ->assertNoSmoke();
+
+    $page->script(<<<'JS'
+        async () => await Alpine.$data(document.querySelector('[x-data="dashboard()"]')).$wire.$commit()
+    JS);
+
+    expect($updates)->toBe([]);
 });
 
 test('dashboard renders grid container', function (): void {
