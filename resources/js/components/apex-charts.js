@@ -2,6 +2,8 @@ import { Chart } from 'chart.js';
 import ApexCharts from './apex-chart-adapter.js';
 import colors from 'tailwindcss/colors';
 
+Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+
 window.colors = colors;
 window.Chart = Chart;
 window.ApexCharts = ApexCharts;

@@ -324,3 +324,19 @@ test('chart.js is available globally with the treemap and time scale registered'
         }
     JS))->toBe(['treemap', 'time']);
 });
+
+test('native chart.js charts use the app font', function (): void {
+    $page = chartGallery();
+
+    expect($page->script(<<<'JS'
+        () => {
+            const chart = new window.Chart(document.body.appendChild(document.createElement('canvas')), {
+                type: 'bar',
+                data: { labels: ['a'], datasets: [{ data: [1] }] },
+                options: { animation: false },
+            });
+
+            return chart.scales.x._resolveTickFontOptions(0).family === getComputedStyle(document.body).fontFamily;
+        }
+    JS))->toBeTrue();
+});
