@@ -69,10 +69,6 @@ trait SortableTrait
         return $this->isSorted;
     }
 
-    /**
-     * Renumbers the sort scope to 1..n without gaps, keeping the current order.
-     * A drop index only points at the right neighbour when positions have no gaps.
-     */
     public function closeSortGaps(): Collection
     {
         $orderColumnName = $this->determineOrderColumnName();
@@ -88,7 +84,6 @@ trait SortableTrait
             }
         }
 
-        // Keep this instance in step with its row, otherwise a later save compares against a stale value
         if ($this->exists && $sortNumbers->has($this->getKey())) {
             $this->setAttribute($orderColumnName, $sortNumbers->keys()->search($this->getKey()) + 1);
             $this->syncOriginalAttribute($orderColumnName);
@@ -113,7 +108,7 @@ trait SortableTrait
             ? $sortNumbers->keys()->search($this->getKey()) + 1
             : $maxOrder + 1;
 
-        // Existing records can move up to the last position, new ones may append behind it
+        // Ensure the new position is valid (between 1 and max, max+1 for new records)
         $newPosition = max(1, min($newPosition, $exists ? $maxOrder : $maxOrder + 1));
 
         if (! $exists) {

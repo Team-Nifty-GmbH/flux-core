@@ -698,6 +698,86 @@ test('setting a sort number with gaps where the clamped target equals the stale 
         ->and($sorted->pluck('sort_number')->all())->toEqual(range(1, $positions->count()));
 });
 
+test('editing a position keeps its place when sort numbers have gaps', function (): void {
+    OrderPosition::factory()->count(2)->create([
+        'order_id' => $this->order->id,
+        'tenant_id' => $this->dbTenant->getKey(),
+        'price_list_id' => $this->priceList->id,
+        'vat_rate_id' => $this->vatRate->id,
+        'is_free_text' => false,
+        'is_alternative' => false,
+    ]);
+
+    $positions = $this->order->orderPositions()->ordered()->get()->values();
+    foreach ($positions as $index => $position) {
+        DB::table('order_positions')->where('id', $position->id)->update(['sort_number' => $index * 2 + 1]);
+    }
+
+    Livewire::test(OrderPositions::class, ['order' => $this->orderForm])
+        ->call('editOrderPosition', $positions[1]->fresh())
+        ->set('orderPosition.name', 'renamed')
+        ->call('addOrderPosition')
+        ->assertHasNoErrors();
+
+    expect($positions[1]->fresh()->name)->toEqual('renamed')
+        ->and($this->order->orderPositions()->ordered()->pluck('id')->all())
+        ->toEqual($positions->pluck('id')->all());
+});
+
+test('dropping a position on its own place renumbers the slug positions', function (): void {
+    OrderPosition::factory()->count(2)->create([
+        'order_id' => $this->order->id,
+        'tenant_id' => $this->dbTenant->getKey(),
+        'is_free_text' => false,
+        'is_alternative' => false,
+    ]);
+
+    $positions = $this->order->orderPositions()->ordered()->get()->values();
+    foreach ($positions as $index => $position) {
+        DB::table('order_positions')->where('id', $position->id)->update(['sort_number' => $index * 2 + 1]);
+    }
+    $this->order->recalculateOrderPositionSlugPositions();
+
+    Livewire::test(OrderPositions::class, ['order' => $this->orderForm])
+        ->call('movePosition', $positions[2]->fresh(), 2)
+        ->assertHasNoErrors();
+
+    expect(
+        $this->order->orderPositions()
+            ->ordered()
+            ->pluck('slug_position')
+            ->map(fn (string $slug): int => (int) $slug)
+            ->all()
+    )->toEqual([1, 2, 3]);
+});
+
+test('requesting the slot a position already holds renumbers the slug positions', function (): void {
+    OrderPosition::factory()->count(2)->create([
+        'order_id' => $this->order->id,
+        'tenant_id' => $this->dbTenant->getKey(),
+        'is_free_text' => false,
+        'is_alternative' => false,
+    ]);
+
+    $positions = $this->order->orderPositions()->ordered()->get()->values();
+    foreach ($positions as $index => $position) {
+        DB::table('order_positions')->where('id', $position->id)->update(['sort_number' => $index * 2 + 1]);
+    }
+    $this->order->recalculateOrderPositionSlugPositions();
+
+    UpdateOrderPosition::make(['id' => $positions[1]->id, 'sort_number' => 2])
+        ->validate()
+        ->execute();
+
+    expect(
+        $this->order->orderPositions()
+            ->ordered()
+            ->pluck('slug_position')
+            ->map(fn (string $slug): int => (int) $slug)
+            ->all()
+    )->toEqual([1, 2, 3]);
+});
+
 test('quick add order position', function (): void {
     $orderPositionCount = $this->order->orderPositions()->count();
 

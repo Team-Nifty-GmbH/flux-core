@@ -442,13 +442,15 @@ class OrderPositions extends OrderPositionList
         $newPosition++;
 
         try {
-            UpdateOrderPosition::make([
+            $action = UpdateOrderPosition::make([
                 'id' => $position->id,
                 'parent_id' => $parentId,
                 'sort_number' => $newPosition,
             ])
-                ->validate()
-                ->execute();
+                ->validate();
+
+            $position->closeSortGaps();
+            $action->execute();
 
             $this->forceRender();
         } catch (ValidationException|UnauthorizedException $e) {
@@ -597,7 +599,6 @@ class OrderPositions extends OrderPositionList
         $this->orderPositionsView = $view;
 
         if ($view === 'table') {
-            // The list layout has no islands, so they have to mount again or they render empty
             $this->islandsHaveMounted = false;
             $this->loadData(forceRender: true);
         } else {
