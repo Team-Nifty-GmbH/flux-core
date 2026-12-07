@@ -46,6 +46,8 @@ trait RendersWidgets
     #[Locked]
     public array $widgets = [];
 
+    protected bool $hasRoleDashboards = true;
+
     public static function registerPreset(string $name, array $widgets): void
     {
         static::$registeredPresets[static::class][$name] = $widgets;
@@ -90,7 +92,8 @@ trait RendersWidgets
     #[Computed]
     public function canEditRoleDashboards(): bool
     {
-        return PermissionSet::make()->allows(route_to_permission('settings.permissions', false));
+        return $this->hasRoleDashboards
+            && PermissionSet::make()->allows(route_to_permission('settings.permissions', false));
     }
 
     #[Js]

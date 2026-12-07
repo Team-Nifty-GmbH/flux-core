@@ -12,13 +12,18 @@ use Illuminate\Http\Response;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Number;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Spatie\MediaLibrary\MediaCollections\Exceptions\FileIsTooBig;
 use Spatie\MediaLibrary\MediaCollections\Exceptions\FileUnacceptableForCollection;
+use SplFileInfo;
 
 class ReplaceMedia extends FluxAction
 {
     protected const string REPLACED_COLLECTION_NAME = '.replaced';
+
+    protected bool $allowUrl = false;
 
     protected bool $force = false;
 
@@ -35,6 +40,13 @@ class ReplaceMedia extends FluxAction
     protected function getRulesets(): string|array
     {
         return ReplaceMediaRuleset::class;
+    }
+
+    public function allowUrl(bool $allowUrl = true): static
+    {
+        $this->allowUrl = $allowUrl;
+
+        return $this;
     }
 
     public function force($force = true): static
@@ -57,7 +69,8 @@ class ReplaceMedia extends FluxAction
         ) {
             throw ValidationException::withMessages([
                 'id' => ['The media has already been replaced or deleted.'],
-            ]);
+            ])
+                ->errorBag('replaceMedia');
         }
 
         $diskName = $this->getData('disk') ?? (
@@ -75,7 +88,7 @@ class ReplaceMedia extends FluxAction
         if ($this->getData('media_type') ?? false) {
             $fileAdder = $mediaItem->model->{'addMediaFrom' . $this->getData('media_type')}($file);
         } else {
-            $fileAdder = $mediaItem->model->addMedia($file instanceof UploadedFile ? $file->path() : $file);
+            $fileAdder = $mediaItem->model->addMedia($file instanceof SplFileInfo ? $file->getRealPath() : $file);
         }
 
         try {
@@ -108,10 +121,21 @@ class ReplaceMedia extends FluxAction
                 )
                 ->storingConversionsOnDisk(config('flux.media.conversion'))
                 ->toMediaCollection(collectionName: $mediaItem->collection_name, diskName: $diskName);
+        } catch (FileIsTooBig) {
+            throw ValidationException::withMessages([
+                'media' => [
+                    __('The file :name exceeds the maximum upload size of :max.', [
+                        'name' => $this->getData('file_name'),
+                        'max' => Number::fileSize((int) config('media-library.max_file_size')),
+                    ]),
+                ],
+            ])
+                ->errorBag('replaceMedia');
         } catch (FileUnacceptableForCollection $e) {
             throw ValidationException::withMessages([
                 'media' => [$e->getMessage()],
-            ]);
+            ])
+                ->errorBag('replaceMedia');
         } finally {
             if (
                 strtolower($this->getData('media_type') ?? '') === 'stream'
@@ -183,6 +207,13 @@ class ReplaceMedia extends FluxAction
     {
         parent::validateData();
 
+        // fetching a url makes the server send a request, so only code that asks for it may do so
+        if (strtolower($this->getData('media_type') ?? '') === 'url' && ! $this->allowUrl) {
+            throw ValidationException::withMessages([
+                'media_type' => ['Media can not be loaded from a url here.'],
+            ]);
+        }
+
         $mediaItem = resolve_static(Media::class, 'query')
             ->whereKey($this->getData('id'))
             ->with('model')
@@ -200,7 +231,8 @@ class ReplaceMedia extends FluxAction
         if (data_get($mediaItem?->getCollection(), 'readOnly') === true && ! $this->force) {
             throw ValidationException::withMessages([
                 'collection_name' => ['The media collection is read-only and cannot be modified.'],
-            ]);
+            ])
+                ->errorBag('replaceMedia');
         }
     }
 }
