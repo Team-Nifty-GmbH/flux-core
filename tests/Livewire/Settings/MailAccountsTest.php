@@ -1,6 +1,7 @@
 <?php
 
 use FluxErp\Actions\MailAccount\DiscoverMailAccountSettings;
+use FluxErp\Livewire\Forms\Settings\MailSettingsForm;
 use FluxErp\Livewire\Settings\MailAccounts;
 use Livewire\Livewire;
 
@@ -121,4 +122,17 @@ test('discover settings resets the fields of a block the source left out', funct
         ->call('discoverSettings')
         ->assertSet('mailAccount.smtp_host', 'smtp.example.com')
         ->assertSet('mailAccount.smtp_user', null);
+});
+
+test('mailer options leave out the array, failover, log and roundrobin mailers', function (): void {
+    config(['mail.mailers' => [
+        'smtp' => [],
+        'log' => [],
+        'array' => [],
+        'failover' => [],
+        'roundrobin' => [],
+        'ses' => [],
+    ]]);
+
+    expect(MailSettingsForm::mailerOptions())->toBe(['smtp', 'ses']);
 });

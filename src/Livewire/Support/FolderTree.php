@@ -250,13 +250,8 @@ abstract class FolderTree extends Component
 
         // Handle virtual folder updates (renaming collections)
         if ($hasStringId && ! $isNew) {
-            $attributes['slug'] = Str::of(data_get($attributes, 'name') ?? '')
-                ->lower()
-                ->replace('.', '')
-                ->replace('_', ' ')
-                ->snake()
-                ->toString();
             $path = data_get($attributes, 'path') ?? '';
+            $attributes['slug'] = $this->collectionSegment($attributes, $path);
             $replace = Str::replaceLast(Str::afterLast($path, '.'), $attributes['slug'], $path);
 
             if ($path !== $replace) {
@@ -441,7 +436,7 @@ abstract class FolderTree extends Component
 
     protected function moveCollection(array $subject, string $subjectPath, string $targetPath): bool
     {
-        $newCollectionName = $this->buildCollectionName($subject, $targetPath);
+        $newCollectionName = $targetPath . '.' . $this->collectionSegment($subject, $subjectPath);
 
         if ($newCollectionName !== $subjectPath) {
             resolve_static(Media::class, 'query')
@@ -522,9 +517,17 @@ abstract class FolderTree extends Component
                 ->first();
     }
 
-    protected function buildCollectionName(array $subject, string $targetPath): string
+    protected function collectionSegment(array $subject, string $path): string
     {
-        return $targetPath . '.' . Str::of(data_get($subject, 'name') ?? '')
+        $name = data_get($subject, 'name') ?? '';
+        $segment = Str::afterLast($path, '.');
+
+        // The tree shows collection names translated, an unchanged name keeps its segment
+        if ($segment !== '' && $name === __(Str::headline($segment))) {
+            return $segment;
+        }
+
+        return Str::of($name)
             ->lower()
             ->replace('.', '')
             ->replace('_', ' ')
