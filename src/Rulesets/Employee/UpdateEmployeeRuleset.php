@@ -9,6 +9,7 @@ use FluxErp\Models\Employee;
 use FluxErp\Models\EmployeeDepartment;
 use FluxErp\Models\Location;
 use FluxErp\Models\Scopes\UserTenantScope;
+use FluxErp\Models\Tenant;
 use FluxErp\Models\User;
 use FluxErp\Models\VacationCarryoverRule;
 use FluxErp\Rules\EnumRule;
@@ -47,6 +48,12 @@ class UpdateEmployeeRuleset extends FluxRuleset
                 'nullable',
                 'integer',
                 app(ModelExists::class, ['model' => Employee::class, 'subject' => Employee::class]),
+            ],
+            'tenant_id' => [
+                'sometimes',
+                'required',
+                'integer',
+                app(ModelExists::class, ['model' => Tenant::class, 'subject' => Employee::class]),
             ],
             'user_id' => [
                 'nullable',
