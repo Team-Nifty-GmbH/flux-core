@@ -778,6 +778,32 @@ test('requesting the slot a position already holds renumbers the slug positions'
     )->toEqual([1, 2, 3]);
 });
 
+test('moving into another group lands at the slot equal to the old sort number', function (): void {
+    $attributes = [
+        'order_id' => $this->order->id,
+        'tenant_id' => $this->dbTenant->getKey(),
+        'is_free_text' => false,
+        'is_alternative' => false,
+    ];
+
+    $moved = OrderPosition::factory()->create($attributes);
+    $group = OrderPosition::factory()->create(array_merge($attributes, ['is_free_text' => true]));
+    $firstChild = OrderPosition::factory()->create(array_merge($attributes, ['parent_id' => $group->id]));
+    $secondChild = OrderPosition::factory()->create(array_merge($attributes, ['parent_id' => $group->id]));
+
+    expect($moved->fresh()->sort_number)->toEqual(2);
+
+    Livewire::test(OrderPositions::class, ['order' => $this->orderForm])
+        ->call('movePosition', $moved->fresh(), 1, $group->id)
+        ->assertHasNoErrors();
+
+    $children = $this->order->orderPositions()->where('parent_id', $group->id)->ordered()->get();
+    expect($children->pluck('id')->all())->toEqual([$firstChild->id, $moved->id, $secondChild->id])
+        ->and($children->pluck('sort_number')->all())->toEqual([1, 2, 3])
+        ->and($this->order->orderPositions()->whereNull('parent_id')->ordered()->pluck('sort_number')->all())
+        ->toEqual([1, 2]);
+});
+
 test('quick add order position', function (): void {
     $orderPositionCount = $this->order->orderPositions()->count();
 

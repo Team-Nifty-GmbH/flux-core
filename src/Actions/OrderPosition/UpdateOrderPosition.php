@@ -57,6 +57,13 @@ class UpdateOrderPosition extends FluxAction
 
         $orderPosition->fill($this->data);
 
+        if ($orderPosition->exists
+            && $orderPosition->isDirty('parent_id')
+            && ! is_null($this->getData('sort_number'))
+        ) {
+            $orderPosition->sortOnSave();
+        }
+
         $product = null;
         if ($orderPosition->isDirty('product_id') && $orderPosition->product_id) {
             $product = resolve_static(Product::class, 'query')

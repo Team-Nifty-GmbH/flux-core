@@ -15,6 +15,8 @@ trait SortableTrait
 
     private bool $isSorted = false;
 
+    private bool $requiresSort = false;
+
     protected static function bootSortableTrait(): void
     {
         static::bootParentSortableTrait();
@@ -22,7 +24,10 @@ trait SortableTrait
         static::saving(function (Model $model): void {
             $orderColumn = $model->determineOrderColumnName();
 
-            if ($model->isDirty($orderColumn) && ! $model->getIsSorted() && $model->exists) {
+            if (($model->isDirty($orderColumn) || $model->getRequiresSort())
+                && ! $model->getIsSorted()
+                && $model->exists
+            ) {
                 $newPosition = $model->$orderColumn ?? $model->getHighestOrderNumber() + 1;
                 $model->$orderColumn = $model->getRawOriginal($orderColumn);
 
@@ -67,6 +72,11 @@ trait SortableTrait
     public function getIsSorted(): bool
     {
         return $this->isSorted;
+    }
+
+    public function getRequiresSort(): bool
+    {
+        return $this->requiresSort;
     }
 
     public function closeSortGaps(): Collection
@@ -136,6 +146,13 @@ trait SortableTrait
         // Set the model's order column to the new position
         $this->$orderColumnName = $newPosition;
         $this->save();
+
+        return $this;
+    }
+
+    public function sortOnSave(): static
+    {
+        $this->requiresSort = true;
 
         return $this;
     }
