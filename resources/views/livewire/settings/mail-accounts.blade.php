@@ -93,6 +93,27 @@
                     wire:model="mailAccount.name"
                     :label="__('Name')"
                 />
+                @if ($hasMultipleTenants)
+                    <x-select.styled
+                        :label="__('Tenant')"
+                        wire:model="mailAccount.tenant_id"
+                        select="label:name|value:id"
+                        unfiltered
+                        :request="[
+                            'url' => route('search', \FluxErp\Models\Tenant::class),
+                            'method' => 'POST',
+                            'params' => [
+                                'where' => [
+                                    [
+                                        'is_active',
+                                        '=',
+                                        true,
+                                    ],
+                                ],
+                            ],
+                        ]"
+                    />
+                @endif
             </div>
         </x-card>
         <x-card

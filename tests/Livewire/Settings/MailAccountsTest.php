@@ -3,6 +3,8 @@
 use FluxErp\Actions\MailAccount\DiscoverMailAccountSettings;
 use FluxErp\Livewire\Forms\Settings\MailSettingsForm;
 use FluxErp\Livewire\Settings\MailAccounts;
+use FluxErp\Models\MailAccount;
+use FluxErp\Models\Tenant;
 use Livewire\Livewire;
 
 function fakeMailServerDiscovery(?array $result): void
@@ -135,4 +137,32 @@ test('mailer options leave out the array, failover, log and roundrobin mailers',
     ]]);
 
     expect(MailSettingsForm::mailerOptions())->toBe(['smtp', 'ses']);
+});
+
+test('saves the tenant of a mail account', function (): void {
+    $tenant = Tenant::factory()->create();
+
+    Livewire::test(MailAccounts::class)
+        ->set('mailAccount.name', 'Invoices')
+        ->set('mailAccount.tenant_id', $tenant->getKey())
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertReturned(true);
+
+    expect(MailAccount::query()->where('name', 'Invoices')->value('tenant_id'))->toBe($tenant->getKey());
+});
+
+test('hides the tenant select with a single active tenant', function (): void {
+    Tenant::query()->whereKeyNot(Tenant::default()->getKey())->update(['is_active' => false]);
+    Tenant::factory()->create(['is_active' => false]);
+
+    Livewire::test(MailAccounts::class)
+        ->assertDontSeeHtml('FluxErp%5CModels%5CTenant');
+});
+
+test('shows the tenant select with more than one active tenant', function (): void {
+    Tenant::factory()->create(['is_active' => true]);
+
+    Livewire::test(MailAccounts::class)
+        ->assertSeeHtml('FluxErp%5CModels%5CTenant');
 });
