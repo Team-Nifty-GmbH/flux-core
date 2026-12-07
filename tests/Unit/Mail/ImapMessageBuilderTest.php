@@ -10,6 +10,7 @@ use FluxErp\Models\MailAccount;
 use FluxErp\Models\MailFolder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Webklex\PHPIMAP\Client;
 use Webklex\PHPIMAP\Folder;
@@ -703,8 +704,9 @@ test('reports a rejected message once and starts the next sync after it', functi
     expect($reloaded->last_skipped_uid)->toBe(11);
 });
 
-test('skips and reports a message above the size limit without loading its body', function (): void {
+test('skips and logs a message above the size limit without loading its body or reporting it', function (): void {
     Exceptions::fake();
+    Log::spy();
     config(['flux.mail.max_message_size' => 1024 * 1024]);
     $folder = MailAccount::factory()->has(MailFolder::factory())->create()->mailFolders->first();
     $oversized = makeReadableImapMessage(11, size: 1024 * 1024 + 1);
@@ -718,7 +720,10 @@ test('skips and reports a message above the size limit without loading its body'
     expect(Communication::query()->where('mail_folder_id', $folder->getKey())->pluck('message_uid')->all())
         ->toBe(['12'])
         ->and($folder->fresh()->last_skipped_uid)->toBe(11);
-    Exceptions::assertReported(fn (RuntimeException $exception): bool => str_contains($exception->getMessage(), '11'));
+    Exceptions::assertNothingReported();
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn (string $message): bool => str_contains($message, 'Skipped IMAP message 11 '))
+        ->once();
 });
 
 test('fetches new messages page by page after the last uid it saw', function (): void {

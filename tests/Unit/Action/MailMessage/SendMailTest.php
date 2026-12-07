@@ -160,8 +160,8 @@ test('send mail with all validated keys', function (): void {
         'text_body' => 'Override Text Body',
         'html_body' => '<p>Override HTML Body</p>',
         'attachments' => [
-            ['path' => '/tmp/test1.pdf', 'name' => 'test1.pdf'],
-            ['path' => '/tmp/test2.pdf', 'name' => 'test2.pdf'],
+            ['path' => tempnam(sys_get_temp_dir(), 'flux_mail_'), 'name' => 'test1.pdf'],
+            ['path' => tempnam(sys_get_temp_dir(), 'flux_mail_'), 'name' => 'test2.pdf'],
         ],
         'blade_parameters' => ['name' => 'John Doe', 'company' => 'Test Company'],
         'blade_parameters_serialized' => false,
@@ -174,7 +174,8 @@ test('send mail with all validated keys', function (): void {
     expect($result['message'])->toEqual(__('Email(s) sent successfully!'));
 
     Mail::assertQueued(GenericMail::class, function ($mail) {
-        return $mail->hasTo('test@example.com')
+        return collect($mail->attachments())->map->as->all() === ['test1.pdf', 'test2.pdf']
+            && $mail->hasTo('test@example.com')
             && $mail->hasTo('test2@example.com')
             && $mail->hasCc('cc1@example.com')
             && $mail->hasCc('cc2@example.com')
@@ -197,7 +198,7 @@ test('send mail with attachments', function (): void {
         'text_body' => 'See attached files',
         'html_body' => '<p>See attached files</p>',
         'attachments' => [
-            ['path' => '/tmp/test.pdf', 'name' => 'test.pdf'],
+            ['path' => tempnam(sys_get_temp_dir(), 'flux_mail_'), 'name' => 'test.pdf'],
             ['id' => 123],
         ],
         'blade_parameters_serialized' => false,
@@ -208,7 +209,10 @@ test('send mail with attachments', function (): void {
 
     expect($result['success'])->toBeTrue();
 
-    Mail::assertSent(GenericMail::class);
+    Mail::assertSent(
+        GenericMail::class,
+        fn (GenericMail $mail) => collect($mail->attachments())->map->as->all() === ['test.pdf']
+    );
 });
 
 test('send mail with blade parameters', function (): void {

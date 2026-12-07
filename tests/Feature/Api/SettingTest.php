@@ -1,5 +1,6 @@
 <?php
 
+use FluxErp\Enums\TimeFrameEnum;
 use FluxErp\Models\Permission;
 use FluxErp\Settings\CoreSettings;
 use Laravel\Sanctum\Sanctum;
@@ -8,6 +9,7 @@ beforeEach(function (): void {
     CoreSettings::fake([
         'install_done' => false,
         'customer_comment_models' => [],
+        'dashboard_time_frame' => TimeFrameEnum::ThisMonth,
         'license_key' => null,
         'formal_salutation' => false,
     ]);

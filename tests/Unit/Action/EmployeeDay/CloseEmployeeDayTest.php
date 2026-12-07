@@ -2,13 +2,17 @@
 
 use Carbon\Carbon;
 use FluxErp\Actions\EmployeeDay\CloseEmployeeDay;
+use FluxErp\Actions\WorkTime\DeleteWorkTime;
 use FluxErp\Enums\AbsenceRequestDayPartEnum;
 use FluxErp\Enums\AbsenceRequestStateEnum;
+use FluxErp\Enums\DayPartEnum;
 use FluxErp\Enums\EmployeeCanCreateEnum;
 use FluxErp\Enums\OvertimeCompensationEnum;
 use FluxErp\Models\AbsenceRequest;
 use FluxErp\Models\AbsenceType;
 use FluxErp\Models\Employee;
+use FluxErp\Models\EmployeeDay;
+use FluxErp\Models\Holiday;
 use FluxErp\Models\Pivots\EmployeeWorkTimeModel;
 use FluxErp\Models\WorkTimeModel;
 
@@ -514,4 +518,149 @@ test('a sunday schedule stored as weekday 0 sets the target hours of a sunday', 
     $dayData = CloseEmployeeDay::calculateDayData($employee, Carbon::now()->next(Carbon::SUNDAY));
 
     expect($dayData->get('target_hours'))->toBe('2.00');
+});
+
+test('deleting a pause or a workday recalculates the closed employee day', function (): void {
+    $testDate = Carbon::now()->next(Carbon::MONDAY);
+
+    $day = $this->employee->workTimes()->create([
+        'started_at' => $testDate->copy()->setTime(8, 0),
+        'ended_at' => $testDate->copy()->setTime(17, 0),
+        'is_daily_work_time' => true,
+        'is_pause' => false,
+        'is_locked' => true,
+    ]);
+    $pause = $this->employee->workTimes()->create([
+        'parent_id' => $day->getKey(),
+        'started_at' => $testDate->copy()->setTime(12, 0),
+        'ended_at' => $testDate->copy()->setTime(12, 30),
+        'is_daily_work_time' => true,
+        'is_pause' => true,
+        'is_locked' => true,
+    ]);
+
+    $employeeDay = fn () => resolve_static(EmployeeDay::class, 'query')
+        ->where('employee_id', $this->employee->getKey())
+        ->where('date', $testDate->toDateString())
+        ->first();
+
+    expect($employeeDay()->actual_hours)->toEqual('8.50');
+
+    DeleteWorkTime::make(['id' => $pause->getKey()])->validate()->execute();
+
+    expect($employeeDay()->actual_hours)->toEqual('9.00');
+
+    DeleteWorkTime::make(['id' => $day->getKey()])->validate()->execute();
+
+    expect($employeeDay()->actual_hours)->toEqual('0.00')
+        ->and($employeeDay()->workTimes()->withTrashed()->count())->toBe(0);
+});
+
+test('deleting a workday with a pause recalculates the closed employee day', function (): void {
+    $testDate = Carbon::now()->next(Carbon::TUESDAY);
+
+    $day = $this->employee->workTimes()->create([
+        'started_at' => $testDate->copy()->setTime(8, 0),
+        'ended_at' => $testDate->copy()->setTime(17, 0),
+        'is_daily_work_time' => true,
+        'is_pause' => false,
+        'is_locked' => true,
+    ]);
+    $pause = $this->employee->workTimes()->create([
+        'parent_id' => $day->getKey(),
+        'started_at' => $testDate->copy()->setTime(12, 0),
+        'ended_at' => $testDate->copy()->setTime(12, 30),
+        'is_daily_work_time' => true,
+        'is_pause' => true,
+        'is_locked' => true,
+    ]);
+
+    $employeeDay = fn () => resolve_static(EmployeeDay::class, 'query')
+        ->where('employee_id', $this->employee->getKey())
+        ->where('date', $testDate->toDateString())
+        ->first();
+
+    expect($employeeDay()->actual_hours)->toEqual('8.50');
+
+    DeleteWorkTime::make(['id' => $day->getKey()])->validate()->execute();
+
+    expect($pause->fresh()->trashed())->toBeTrue()
+        ->and($employeeDay()->actual_hours)->toEqual('0.00')
+        ->and($employeeDay()->workTimes()->withTrashed()->count())->toBe(0);
+});
+
+test('full day vacation on a half day holiday only uses the remaining half', function (): void {
+    $absenceType = app(AbsenceType::class)->create([
+        'name' => 'Urlaub',
+        'code' => 'URL',
+        'color' => '#22c55e',
+        'employee_can_create' => EmployeeCanCreateEnum::Yes,
+        'affects_overtime' => false,
+        'affects_sick_leave' => false,
+        'affects_vacation' => true,
+        'is_active' => true,
+    ]);
+
+    $testDate = Carbon::now()->next(Carbon::MONDAY);
+
+    app(Holiday::class)->create([
+        'name' => 'Half Day Holiday',
+        'date' => $testDate->toDateString(),
+        'day_part' => DayPartEnum::SecondHalf,
+        'is_active' => true,
+    ]);
+
+    app(AbsenceRequest::class)->create([
+        'employee_id' => $this->employee->getKey(),
+        'absence_type_id' => $absenceType->getKey(),
+        'start_date' => $testDate->copy()->subDay(),
+        'end_date' => $testDate->copy()->addDay(),
+        'day_part' => AbsenceRequestDayPartEnum::FullDay,
+        'state' => AbsenceRequestStateEnum::Approved,
+    ]);
+
+    $dayData = CloseEmployeeDay::calculateDayData($this->employee, $testDate);
+
+    expect($dayData->get('target_hours'))->toBe('4.00');
+    expect($dayData->get('vacation_days_used'))->toBe('0.50');
+    expect($dayData->get('vacation_hours_used'))->toBe('4.00');
+    expect($dayData->get('plus_minus_overtime_hours'))->toBe('0.00');
+});
+
+test('half day vacation in the same half as a half day holiday uses no vacation', function (): void {
+    $absenceType = app(AbsenceType::class)->create([
+        'name' => 'Urlaub',
+        'code' => 'URL',
+        'color' => '#22c55e',
+        'employee_can_create' => EmployeeCanCreateEnum::Yes,
+        'affects_overtime' => false,
+        'affects_sick_leave' => false,
+        'affects_vacation' => true,
+        'is_active' => true,
+    ]);
+
+    $testDate = Carbon::now()->next(Carbon::MONDAY);
+
+    app(Holiday::class)->create([
+        'name' => 'Half Day Holiday',
+        'date' => $testDate->toDateString(),
+        'day_part' => DayPartEnum::SecondHalf,
+        'is_active' => true,
+    ]);
+
+    app(AbsenceRequest::class)->create([
+        'employee_id' => $this->employee->getKey(),
+        'absence_type_id' => $absenceType->getKey(),
+        'start_date' => $testDate,
+        'end_date' => $testDate,
+        'day_part' => AbsenceRequestDayPartEnum::SecondHalf,
+        'state' => AbsenceRequestStateEnum::Approved,
+    ]);
+
+    $dayData = CloseEmployeeDay::calculateDayData($this->employee, $testDate);
+
+    expect($dayData->get('target_hours'))->toBe('4.00');
+    expect($dayData->get('vacation_days_used'))->toBe(0);
+    expect($dayData->get('vacation_hours_used'))->toBe(0);
+    expect($dayData->get('plus_minus_overtime_hours'))->toBe('-4.00');
 });

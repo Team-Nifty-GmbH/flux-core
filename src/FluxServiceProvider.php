@@ -54,9 +54,11 @@ use GuzzleHttp\Client;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Bus\Dispatcher;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Contracts\Queue\Factory as QueueFactoryContract;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Exceptions\Handler;
 use Illuminate\Foundation\Http\Middleware\InvokeDeferredCallbacks;
 use Illuminate\Http\Request as HttpRequest;
 use Illuminate\Notifications\DatabaseNotification;
@@ -68,16 +70,19 @@ use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\Http\Middleware\CheckForAnyAbility;
 use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 use Laravel\Scout\Scout;
+use Livewire\Features\SupportFileUploads\MissingFileUploadsTraitException;
 use Meilisearch\Client as MeilisearchClient;
 use Spatie\FlareClient\Senders\Sender;
 use Spatie\LaravelIgnition\FlareMiddleware\AddQueries;
 use Spatie\LaravelPasskeys\Http\Controllers\AuthenticateUsingPasskeyController as BaseAuthenticateUsingPasskeyController;
 use Spatie\MediaLibrary\Conversions\ImageGenerators\Image as BaseImageGenerator;
 use Spatie\MediaLibrary\Conversions\ImageGenerators\Pdf as BasePdfGenerator;
+use Spatie\MediaLibrary\Conversions\ImageGenerators\Svg as BaseSvgGenerator;
 use Spatie\MediaLibrary\MediaCollections\Models\Observers\MediaObserver;
 use Spatie\Permission\Middleware\RoleMiddleware;
 use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
 use Symfony\Component\Finder\Finder;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Throwable;
 
 class FluxServiceProvider extends ServiceProvider
@@ -107,6 +112,7 @@ class FluxServiceProvider extends ServiceProvider
         bcscale(9);
         $this->bootMiddleware();
         $this->bootCommands();
+        $this->bootExceptionHandling();
 
         if ($this->app->runningInConsole()) {
             $this->optimizes('flux:optimize', 'flux:optimize-clear', 'flux');
@@ -222,6 +228,22 @@ class FluxServiceProvider extends ServiceProvider
             : once(fn () => $this->findCommands());
 
         $this->commands($commands);
+    }
+
+    protected function bootExceptionHandling(): void
+    {
+        $this->callAfterResolving(ExceptionHandler::class, function (ExceptionHandler $handler): void {
+            if (! $handler instanceof Handler) {
+                return;
+            }
+
+            $handler->map(
+                MissingFileUploadsTraitException::class,
+                fn (MissingFileUploadsTraitException $exception): Throwable => auth()->guest()
+                    ? new BadRequestHttpException($exception->getMessage(), $exception)
+                    : $exception
+            );
+        });
     }
 
     protected function bootMeilisearchClient(): void
@@ -372,14 +394,15 @@ class FluxServiceProvider extends ServiceProvider
             config(['activitylog.activitymodel' => resolve_static(Activity::class, 'class')]);
             config(['media-library.media_downloader' => MediaLibraryDownloader::class]);
             config([
-                'media-library.image_generators' => array_map(
+                // SVGs are untrusted markup, never hand them to ImageMagick
+                'media-library.image_generators' => array_values(array_map(
                     fn (mixed $generator): mixed => match ($generator) {
                         BaseImageGenerator::class => ImageGenerator::class,
                         BasePdfGenerator::class => PdfGenerator::class,
                         default => $generator,
                     },
-                    config('media-library.image_generators', [])
-                ),
+                    array_diff(config('media-library.image_generators', []), [BaseSvgGenerator::class])
+                )),
             ]);
             config(['two-factor.recovery.enabled' => false]);
             config(['passkeys.models.authenticatable' => resolve_static(User::class, 'class')]);
