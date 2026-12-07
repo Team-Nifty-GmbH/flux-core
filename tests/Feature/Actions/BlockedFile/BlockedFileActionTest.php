@@ -9,11 +9,13 @@ use FluxErp\Models\BlockedFile;
 use FluxErp\Models\Contact;
 use FluxErp\Models\Currency;
 use FluxErp\Models\Media;
+use FluxErp\Models\MediaFolder;
 use FluxErp\Models\Order;
 use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\PurchaseInvoice;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
     $this->contact = Contact::factory()
@@ -171,17 +173,17 @@ test('a file of a read-only collection cannot be blocked', function (): void {
 });
 
 test('a file of a read-only media folder cannot be blocked', function (): void {
-    $folder = FluxErp\Models\MediaFolder::create([
+    $folder = MediaFolder::create([
         'name' => 'Locked',
         'model_type' => morph_alias(Contact::class),
         'model_id' => $this->contact->getKey(),
         'is_readonly' => true,
     ]);
-    $media = ($this->storeFile)('locked', morph_alias(FluxErp\Models\MediaFolder::class), $folder->getKey());
+    $media = ($this->storeFile)('locked', morph_alias(MediaFolder::class), $folder->getKey());
 
-    BlockFile::assertValidationErrors(['media_id' => $media->getKey()], 'media_id');
-
-    expect(Media::query()->whereKey($media->getKey())->exists())->toBeTrue();
+    expect(fn () => BlockFile::make(['media_id' => $media->getKey()])->validate())
+        ->toThrow(ValidationException::class, 'The media is read-only and cannot be modified.')
+        ->and(Media::query()->whereKey($media->getKey())->exists())->toBeTrue();
 });
 
 test('the file of a purchase invoice with an order cannot be blocked from a media list', function (): void {
@@ -211,7 +213,7 @@ test('replacing a file with a blocked one reports a validation error', function 
         'id' => $media->getKey(),
         'media' => $blocked,
         'file_name' => 'logo.txt',
-    ])->validate()->execute())->toThrow(Illuminate\Validation\ValidationException::class);
+    ])->validate()->execute())->toThrow(ValidationException::class);
 });
 
 test('replacing a file with a blocked stream closes the stream', function (): void {
@@ -228,7 +230,7 @@ test('replacing a file with a blocked stream closes the stream', function (): vo
             'media_type' => 'stream',
             'file_name' => 'logo.txt',
         ])->validate()->execute();
-    } catch (Illuminate\Validation\ValidationException) {
+    } catch (ValidationException) {
     }
 
     expect(is_resource($stream))->toBeFalse();
@@ -244,7 +246,7 @@ test('blocking the file of a purchase invoice reports every failed check at once
 
     try {
         BlockPurchaseInvoiceFile::make(['id' => $purchaseInvoice->getKey()])->validate();
-    } catch (Illuminate\Validation\ValidationException $e) {
+    } catch (ValidationException $e) {
         expect($e->errors()['id'])->toHaveCount(2);
 
         return;
