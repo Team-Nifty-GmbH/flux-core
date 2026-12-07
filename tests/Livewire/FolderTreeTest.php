@@ -1003,3 +1003,127 @@ test('a collection can be renamed to a name with a quote', function (): void {
     expect($media->refresh()->collection_name)->toBe("bob's.sub")
         ->and($folder->refresh()->parent_collection)->toBe("bob's");
 });
+
+test('saving a translated collection folder without renaming it keeps the collection name', function (): void {
+    app()->setLocale('de');
+
+    $media = Media::factory()->create([
+        'model_type' => morph_alias(Product::class),
+        'model_id' => $this->product->getKey(),
+        'collection_name' => 'attachments',
+    ]);
+
+    $component = Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()]);
+    $component->call('saveFolder', [
+        'id' => Str::uuid()->toString(),
+        'name' => 'Anhänge',
+        'path' => 'attachments',
+    ]);
+
+    expect($media->refresh()->collection_name)->toBe('attachments');
+
+    $component->call('saveFolder', [
+        'id' => Str::uuid()->toString(),
+        'name' => 'Belege',
+        'path' => 'attachments',
+    ]);
+
+    expect($media->refresh()->collection_name)->toBe('belege');
+});
+
+test('moving a translated collection folder keeps its collection name', function (): void {
+    app()->setLocale('de');
+
+    $media = Media::factory()->create([
+        'model_type' => morph_alias(Product::class),
+        'model_id' => $this->product->getKey(),
+        'collection_name' => 'attachments',
+    ]);
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call(
+            'moveItem',
+            ['id' => Str::uuid()->toString(), 'name' => 'Anhänge', 'slug' => 'attachments'],
+            ['id' => Str::uuid()->toString(), 'name' => 'Archive', 'slug' => 'archive'],
+            'attachments',
+            'archive'
+        )
+        ->assertReturned(true);
+
+    expect($media->refresh()->collection_name)->toBe('archive.attachments');
+});
+
+function createProductMedia(Product $product, string $collectionName): Media
+{
+    return Media::factory()->create([
+        'model_type' => morph_alias(Product::class),
+        'model_id' => $product->getKey(),
+        'collection_name' => $collectionName,
+    ]);
+}
+
+test('keeps folder paths with quotes intact when renaming', function (): void {
+    $folder = createProductMedia($this->product, "docs.it's");
+    $child = createProductMedia($this->product, "docs.it's.sub");
+    $sibling = createProductMedia($this->product, 'docs.other');
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call('saveFolder', [
+            'id' => "docs.it's",
+            'name' => "Owner's",
+            'path' => "docs.it's",
+        ])
+        ->assertHasNoErrors();
+
+    expect($folder->refresh()->collection_name)->toBe("docs.owner's")
+        ->and($child->refresh()->collection_name)->toBe("docs.owner's.sub")
+        ->and($sibling->refresh()->collection_name)->toBe('docs.other');
+});
+
+test('treats wildcard characters in folder paths literally when renaming', function (): void {
+    $folder = createProductMedia($this->product, 'docs.a_b');
+    $lookalike = createProductMedia($this->product, 'docs.axb');
+    $lookalikeChild = createProductMedia($this->product, 'docs.axb.sub');
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call('saveFolder', [
+            'id' => 'docs.a_b',
+            'name' => 'Renamed',
+            'path' => 'docs.a_b',
+        ])
+        ->assertHasNoErrors();
+
+    expect($folder->refresh()->collection_name)->toBe('docs.renamed')
+        ->and($lookalike->refresh()->collection_name)->toBe('docs.axb')
+        ->and($lookalikeChild->refresh()->collection_name)->toBe('docs.axb.sub');
+});
+
+test('keeps folder paths with quotes intact when moving', function (): void {
+    $folder = createProductMedia($this->product, "it's");
+    $child = createProductMedia($this->product, "it's.sub");
+    $sibling = createProductMedia($this->product, 'other');
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call('moveItem', ['id' => "it's", 'name' => "it's"], ['id' => 'archive'], "it's", 'archive')
+        ->assertReturned(true);
+
+    expect($folder->refresh()->collection_name)->toBe("archive.it's")
+        ->and($child->refresh()->collection_name)->toBe("archive.it's.sub")
+        ->and($sibling->refresh()->collection_name)->toBe('other');
+});
+
+test('treats wildcard characters in folder paths literally when moving', function (): void {
+    $folder = createProductMedia($this->product, 'a_b');
+    $lookalike = createProductMedia($this->product, 'axb');
+    $prefixed = createProductMedia($this->product, 'a_bc');
+    $lookalikeChild = createProductMedia($this->product, 'axb.sub');
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call('moveItem', ['id' => 'a_b', 'name' => 'a b'], ['id' => 'archive'], 'a_b', 'archive')
+        ->assertReturned(true);
+
+    expect($folder->refresh()->collection_name)->toBe('archive.a_b')
+        ->and($lookalike->refresh()->collection_name)->toBe('axb')
+        ->and($prefixed->refresh()->collection_name)->toBe('a_bc')
+        ->and($lookalikeChild->refresh()->collection_name)->toBe('axb.sub');
+});
