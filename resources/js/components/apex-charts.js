@@ -1,7 +1,9 @@
+import { Chart } from 'chart.js';
 import ApexCharts from './apex-chart-adapter.js';
 import colors from 'tailwindcss/colors';
 
 window.colors = colors;
+window.Chart = Chart;
 window.ApexCharts = ApexCharts;
 
 function apexCharts($wire) {

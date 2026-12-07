@@ -294,3 +294,26 @@ test('apex charts edge cases render through the chart.js adapter', function (): 
         [[1, 1]],
     ]);
 });
+
+test('chart.js is available globally with the treemap and time scale registered', function (): void {
+    $page = chartGallery();
+
+    expect($page->script(<<<'JS'
+        () => {
+            const canvas = document.createElement('canvas');
+            document.body.appendChild(canvas);
+            const chart = new window.Chart(canvas, {
+                type: 'treemap',
+                data: { datasets: [{ data: [3, 2, 1] }] },
+                options: { animation: false, scales: {} },
+            });
+            const time = new window.Chart(document.body.appendChild(document.createElement('canvas')), {
+                type: 'line',
+                data: { datasets: [{ data: [{ x: Date.UTC(2026, 0, 1), y: 1 }, { x: Date.UTC(2026, 0, 5), y: 2 }] }] },
+                options: { animation: false, scales: { x: { type: 'time' } } },
+            });
+
+            return [chart.getDatasetMeta(0).type, time.scales.x.type];
+        }
+    JS))->toBe(['treemap', 'time']);
+});
