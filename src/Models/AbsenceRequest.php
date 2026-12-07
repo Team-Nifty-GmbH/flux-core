@@ -299,6 +299,15 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
     {
         $employeeDays = $this->employeeDays()->pluck('date', 'id');
         foreach ($employeeDays as $date) {
+            // CloseEmployeeDay refuses days outside the employment, they are left as they are
+            if (resolve_static(Employee::class, 'query')
+                ->whereKey($this->employee_id)
+                ->employed($date)
+                ->doesntExist()
+            ) {
+                continue;
+            }
+
             $employeeDay = CloseEmployeeDay::make([
                 'employee_id' => $this->employee_id,
                 'date' => $date,

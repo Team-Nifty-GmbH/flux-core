@@ -10,6 +10,7 @@ use FluxErp\Actions\Employee\CreateEmployee;
 use FluxErp\Actions\WorkTimeModel\CreateWorkTimeModel;
 use FluxErp\Enums\AbsenceRequestDayPartEnum;
 use FluxErp\Enums\AbsenceRequestStateEnum;
+use FluxErp\Models\AbsenceRequest;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
 
@@ -103,3 +104,18 @@ test('withdrawing an approved future vacation request books no minus hours', fun
     'revoke' => RevokeAbsenceRequest::class,
     'reject' => RejectAbsenceRequest::class,
 ]);
+
+test('an approved request of an employee no longer employed can still be deleted', function (string $leave): void {
+    $monday = now()->subMonth()->startOfWeek();
+    $absenceRequestId = ($this->approveVacation)($monday);
+
+    match ($leave) {
+        'terminated' => $this->employee->update(['termination_date' => $monday->copy()->subDay()]),
+        'inactive' => $this->employee->update(['is_active' => false]),
+        'archived' => $this->employee->delete(),
+    };
+
+    DeleteAbsenceRequest::make(['id' => $absenceRequestId])->validate()->execute();
+
+    expect(resolve_static(AbsenceRequest::class, 'query')->whereKey($absenceRequestId)->exists())->toBeFalse();
+})->with(['terminated', 'inactive', 'archived']);
