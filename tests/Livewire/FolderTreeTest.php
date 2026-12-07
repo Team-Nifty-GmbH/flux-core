@@ -755,6 +755,55 @@ test('cannot move media into a subfolder of a readonly folder', function (): voi
     expect($media->refresh()->model_id)->toBe($sourceFolder->getKey());
 });
 
+test('saving a translated collection folder without renaming it keeps the collection name', function (): void {
+    app()->setLocale('de');
+
+    $media = Media::factory()->create([
+        'model_type' => morph_alias(Product::class),
+        'model_id' => $this->product->getKey(),
+        'collection_name' => 'attachments',
+    ]);
+
+    $component = Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()]);
+    $component->call('saveFolder', [
+        'id' => Str::uuid()->toString(),
+        'name' => 'Anhänge',
+        'path' => 'attachments',
+    ]);
+
+    expect($media->refresh()->collection_name)->toBe('attachments');
+
+    $component->call('saveFolder', [
+        'id' => Str::uuid()->toString(),
+        'name' => 'Belege',
+        'path' => 'attachments',
+    ]);
+
+    expect($media->refresh()->collection_name)->toBe('belege');
+});
+
+test('moving a translated collection folder keeps its collection name', function (): void {
+    app()->setLocale('de');
+
+    $media = Media::factory()->create([
+        'model_type' => morph_alias(Product::class),
+        'model_id' => $this->product->getKey(),
+        'collection_name' => 'attachments',
+    ]);
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call(
+            'moveItem',
+            ['id' => Str::uuid()->toString(), 'name' => 'Anhänge', 'slug' => 'attachments'],
+            ['id' => Str::uuid()->toString(), 'name' => 'Archive', 'slug' => 'archive'],
+            'attachments',
+            'archive'
+        )
+        ->assertReturned(true);
+
+    expect($media->refresh()->collection_name)->toBe('archive.attachments');
+});
+
 function createProductMedia(Product $product, string $collectionName): Media
 {
     return Media::factory()->create([

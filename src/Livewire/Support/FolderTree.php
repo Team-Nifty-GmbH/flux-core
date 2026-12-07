@@ -251,13 +251,8 @@ abstract class FolderTree extends Component
 
         // Handle virtual folder updates (renaming collections)
         if ($hasStringId && ! $isNew) {
-            $attributes['slug'] = Str::of(data_get($attributes, 'name') ?? '')
-                ->lower()
-                ->replace('.', '')
-                ->replace('_', ' ')
-                ->snake()
-                ->toString();
             $path = data_get($attributes, 'path') ?? '';
+            $attributes['slug'] = $this->collectionSegment($attributes, $path);
             $replace = Str::replaceLast(Str::afterLast($path, '.'), $attributes['slug'], $path);
 
             if ($path !== $replace) {
@@ -361,16 +356,6 @@ abstract class FolderTree extends Component
         return array_merge($media, $updated->only(['name']));
     }
 
-    protected function buildCollectionName(array $subject, string $targetPath): string
-    {
-        return $targetPath . '.' . Str::of(data_get($subject, 'name') ?? '')
-            ->lower()
-            ->replace('.', '')
-            ->replace('_', ' ')
-            ->snake()
-            ->toString();
-    }
-
     protected function canMove(
         string $subjectType,
         string $targetType,
@@ -384,6 +369,24 @@ abstract class FolderTree extends Component
             && ! ($subjectType === 'folder' && $targetType !== 'folder')
             && ($subjectType === 'media' || ! $this->readOnly(data_get($subject, 'id'), $subjectPath))
             && ! $this->readOnly(data_get($target, 'id'), $targetPath);
+    }
+
+    protected function collectionSegment(array $subject, string $path): string
+    {
+        $name = data_get($subject, 'name') ?? '';
+        $segment = Str::afterLast($path, '.');
+
+        // The tree shows collection names translated, an unchanged name keeps its segment
+        if ($segment !== '' && $name === __(Str::headline($segment))) {
+            return $segment;
+        }
+
+        return Str::of($name)
+            ->lower()
+            ->replace('.', '')
+            ->replace('_', ' ')
+            ->snake()
+            ->toString();
     }
 
     protected function determineNodeType(array $node): string
@@ -415,7 +418,7 @@ abstract class FolderTree extends Component
 
     protected function moveCollection(array $subject, string $subjectPath, string $targetPath): bool
     {
-        $newCollectionName = $this->buildCollectionName($subject, $targetPath);
+        $newCollectionName = $targetPath . '.' . $this->collectionSegment($subject, $subjectPath);
 
         if ($newCollectionName !== $subjectPath) {
             resolve_static(Media::class, 'query')
