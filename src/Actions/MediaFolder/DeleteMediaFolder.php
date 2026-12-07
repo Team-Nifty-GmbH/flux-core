@@ -48,5 +48,18 @@ class DeleteMediaFolder extends FluxAction
                     ->errorBag('deleteMediaFolder');
             }
         }
+
+        $mediaFolder = resolve_static(MediaFolder::class, 'query')
+            ->whereKey($this->getData('id'))
+            ->first(['id', 'is_readonly']);
+
+        if ($mediaFolder?->isReadOnly()
+            || $mediaFolder?->getAllDescendantsQuery()->where('is_readonly', true)->exists()
+        ) {
+            throw ValidationException::withMessages([
+                'id' => ['Folder is read-only'],
+            ])
+                ->errorBag('deleteMediaFolder');
+        }
     }
 }

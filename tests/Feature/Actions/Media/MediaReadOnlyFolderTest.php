@@ -4,9 +4,13 @@ use FluxErp\Actions\Media\DeleteMedia;
 use FluxErp\Actions\Media\ReplaceMedia;
 use FluxErp\Actions\Media\UpdateMedia;
 use FluxErp\Actions\Media\UploadMedia;
+use FluxErp\Actions\MediaFolder\CreateMediaFolder;
+use FluxErp\Actions\MediaFolder\DeleteMediaFolder;
+use FluxErp\Actions\MediaFolder\UpdateMediaFolder;
 use FluxErp\Models\Contact;
 use FluxErp\Models\Media;
 use FluxErp\Models\MediaFolder;
+use FluxErp\Models\Order;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -67,7 +71,7 @@ test('media in a read-only folder or below one reports itself as read-only', fun
 });
 
 test('media in a read-only collection reports itself as read-only', function (): void {
-    $order = FluxErp\Models\Order::factory()->make();
+    $order = Order::factory()->make();
     $media = app(Media::class)->forceFill(['collection_name' => 'invoice']);
     $media->setRelation('model', $order);
 
@@ -165,4 +169,73 @@ test('deleting media in a writable folder works', function (): void {
     DeleteMedia::make(['id' => $media->getKey()])->validate()->execute();
 
     expect(Media::query()->whereKey($media->getKey())->exists())->toBeFalse();
+});
+
+test('forced media actions still work in a read-only folder', function (): void {
+    $media = readOnlyFolderMedia($this->subfolder);
+    lockFolder($this->folder);
+
+    UpdateMedia::make(['id' => $media->getKey(), 'name' => 'renamed'])->force()->validate()->execute();
+    DeleteMedia::make(['id' => $media->getKey()])->force()->validate()->execute();
+
+    expect(Media::query()->whereKey($media->getKey())->exists())->toBeFalse();
+});
+
+test('deleting a read-only folder, a folder below one or a folder above one is refused', function (string $locked, string $deleted): void {
+    lockFolder($this->{$locked});
+
+    $errors = readOnlyErrors(fn () => DeleteMediaFolder::make(['id' => $this->{$deleted}->getKey()])
+        ->validate()
+        ->execute());
+
+    expect($errors)->toHaveKey('id')
+        ->and(MediaFolder::query()->whereKey([$this->folder->getKey(), $this->subfolder->getKey()])->count())
+        ->toBe(2);
+})->with([
+    'locked folder' => ['folder', 'folder'],
+    'below locked folder' => ['folder', 'subfolder'],
+    'above locked folder' => ['subfolder', 'folder'],
+]);
+
+test('deleting a writable folder works', function (): void {
+    DeleteMediaFolder::make(['id' => $this->subfolder->getKey()])->validate()->execute();
+
+    expect(MediaFolder::query()->whereKey($this->subfolder->getKey())->exists())->toBeFalse();
+});
+
+test('a folder below a read-only folder cannot be moved or renamed', function (array $data): void {
+    lockFolder($this->folder);
+
+    $errors = readOnlyErrors(fn () => UpdateMediaFolder::make(array_merge(['id' => $this->subfolder->getKey()], $data))
+        ->validate()
+        ->execute());
+
+    expect($errors)->toHaveKey('id')
+        ->and($this->subfolder->fresh()->only(['name', 'parent_id']))
+        ->toBe($this->subfolder->only(['name', 'parent_id']));
+})->with([
+    'rename' => [['name' => 'Renamed']],
+    'move to root' => [['parent_id' => null, 'parent_collection' => 'default']],
+]);
+
+test('a read-only folder can still be unlocked', function (): void {
+    lockFolder($this->folder);
+
+    UpdateMediaFolder::make(['id' => $this->folder->getKey(), 'is_readonly' => false])->validate()->execute();
+
+    expect($this->folder->fresh()->is_readonly)->toBeFalse();
+});
+
+test('a folder cannot be created below a subfolder of a read-only folder', function (): void {
+    lockFolder($this->folder);
+
+    $errors = readOnlyErrors(fn () => CreateMediaFolder::make([
+        'name' => 'New',
+        'parent_id' => $this->subfolder->getKey(),
+        'model_type' => morph_alias(Contact::class),
+        'model_id' => Contact::query()->value('id'),
+    ])->validate()->execute());
+
+    expect($errors)->toHaveKey('parent_id')
+        ->and(MediaFolder::query()->where('name', 'New')->exists())->toBeFalse();
 });

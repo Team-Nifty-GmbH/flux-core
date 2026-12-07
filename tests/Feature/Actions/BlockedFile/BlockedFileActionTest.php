@@ -170,6 +170,20 @@ test('a file of a read-only collection cannot be blocked', function (): void {
     expect(Media::query()->whereKey($media->getKey())->exists())->toBeTrue();
 });
 
+test('a file of a read-only media folder cannot be blocked', function (): void {
+    $folder = FluxErp\Models\MediaFolder::create([
+        'name' => 'Locked',
+        'model_type' => morph_alias(Contact::class),
+        'model_id' => $this->contact->getKey(),
+        'is_readonly' => true,
+    ]);
+    $media = ($this->storeFile)('locked', morph_alias(FluxErp\Models\MediaFolder::class), $folder->getKey());
+
+    BlockFile::assertValidationErrors(['media_id' => $media->getKey()], 'media_id');
+
+    expect(Media::query()->whereKey($media->getKey())->exists())->toBeTrue();
+});
+
 test('the file of a purchase invoice with an order cannot be blocked from a media list', function (): void {
     $order = createOrderForBlockedFileTest($this->contact);
     $purchaseInvoice = ($this->makePurchaseInvoice)($order->getKey());

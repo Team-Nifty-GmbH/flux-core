@@ -83,8 +83,7 @@ class MediaFolder extends FluxModel implements HasMedia
     public function isReadOnly(): bool
     {
         return $this->is_readonly
-            || resolve_static(MediaFolder::class, 'query')
-                ->whereKey($this->ancestorKeys())
+            || $this->getAllAncestorsQuery()
                 ->where('is_readonly', true)
                 ->exists();
     }

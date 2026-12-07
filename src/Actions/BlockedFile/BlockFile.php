@@ -64,8 +64,8 @@ class BlockFile extends FluxAction
             $errors[] = 'The file is already blocked.';
         }
 
-        if (data_get($media->getCollection(), 'readOnly') === true) {
-            $errors[] = 'The media collection is read-only and cannot be modified.';
+        if ($media->isReadOnly()) {
+            $errors[] = 'The media is read-only and cannot be modified.';
         }
 
         if (
