@@ -4,6 +4,7 @@ namespace FluxErp\Models;
 
 use Carbon\Carbon;
 use FluxErp\Actions\EmployeeDay\CloseEmployeeDay;
+use FluxErp\Actions\EmployeeDay\DeleteEmployeeDay;
 use FluxErp\Enums\AbsenceRequestDayPartEnum;
 use FluxErp\Enums\AbsenceRequestStateEnum;
 use FluxErp\Enums\DayPartEnum;
@@ -99,12 +100,19 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
 
         static::deleted(function (AbsenceRequest $absenceRequest): void {
             foreach ($absenceRequest->employeeDays()->pluck('date') as $date) {
-                CloseEmployeeDay::make([
+                $employeeDay = CloseEmployeeDay::make([
                     'employee_id' => $absenceRequest->employee_id,
                     'date' => $date,
                 ])
                     ->validate()
                     ->execute();
+
+                // A future day only existed for this request, closing it would book its target hours as minus hours
+                if ($employeeDay->date->isFuture() && $employeeDay->absenceRequests()->doesntExist()) {
+                    DeleteEmployeeDay::make(['id' => $employeeDay->getKey()])
+                        ->validate()
+                        ->execute();
+                }
             }
         });
     }

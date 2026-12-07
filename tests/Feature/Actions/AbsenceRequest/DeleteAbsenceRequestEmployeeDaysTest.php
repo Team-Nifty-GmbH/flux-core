@@ -8,9 +8,10 @@ use FluxErp\Actions\Employee\CreateEmployee;
 use FluxErp\Actions\WorkTimeModel\CreateWorkTimeModel;
 use FluxErp\Enums\AbsenceRequestDayPartEnum;
 use FluxErp\Enums\AbsenceRequestStateEnum;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
 
-test('deleting an approved vacation request gives the vacation days back', function (): void {
+beforeEach(function (): void {
     Notification::fake();
 
     $workTimeModel = CreateWorkTimeModel::make([
@@ -23,7 +24,7 @@ test('deleting an approved vacation request gives the vacation days back', funct
         'is_active' => true,
     ])->validate()->execute();
 
-    $vacation = CreateAbsenceType::make([
+    $this->vacation = CreateAbsenceType::make([
         'name' => 'Vacation',
         'code' => 'VAC',
         'color' => '#00FF00',
@@ -34,7 +35,7 @@ test('deleting an approved vacation request gives the vacation days back', funct
         'affects_sick_leave' => false,
     ])->validate()->execute();
 
-    $employee = CreateEmployee::make([
+    $this->employee = CreateEmployee::make([
         'firstname' => 'John',
         'lastname' => 'Doe',
         'employment_date' => '2020-01-01',
@@ -42,25 +43,44 @@ test('deleting an approved vacation request gives the vacation days back', funct
         'work_time_model_id' => $workTimeModel->getKey(),
     ])->validate()->execute();
 
-    $monday = now()->startOfYear()->addMonths(6)->startOfWeek();
+    $this->approveVacation = function (Carbon $monday): int {
+        $absenceRequest = CreateAbsenceRequest::make([
+            'employee_id' => $this->employee->getKey(),
+            'absence_type_id' => $this->vacation->getKey(),
+            'state' => AbsenceRequestStateEnum::Pending->value,
+            'day_part' => AbsenceRequestDayPartEnum::FullDay,
+            'start_date' => $monday->toDateString(),
+            'end_date' => $monday->copy()->addDay()->toDateString(),
+        ])->validate()->execute();
 
-    $absenceRequest = CreateAbsenceRequest::make([
-        'employee_id' => $employee->getKey(),
-        'absence_type_id' => $vacation->getKey(),
-        'state' => AbsenceRequestStateEnum::Pending->value,
-        'day_part' => AbsenceRequestDayPartEnum::FullDay,
-        'start_date' => $monday->toDateString(),
-        'end_date' => $monday->copy()->addDay()->toDateString(),
-    ])->validate()->execute();
+        ApproveAbsenceRequest::make(['id' => $absenceRequest->getKey()])->validate()->execute();
 
-    ApproveAbsenceRequest::make(['id' => $absenceRequest->getKey()])->validate()->execute();
+        return $absenceRequest->getKey();
+    };
+});
+
+test('deleting an approved vacation request gives the vacation days back', function (): void {
+    $monday = now()->subMonth()->startOfWeek();
+    $absenceRequestId = ($this->approveVacation)($monday);
 
     $start = $monday->copy()->startOfYear();
     $end = $monday->copy()->endOfYear();
-    expect(bccomp($employee->refresh()->getUsedVacationDays($start, $end), 0))->toBe(1);
+    expect(bccomp($this->employee->refresh()->getUsedVacationDays($start, $end), 0))->toBe(1);
 
-    DeleteAbsenceRequest::make(['id' => $absenceRequest->getKey()])->validate()->execute();
+    DeleteAbsenceRequest::make(['id' => $absenceRequestId])->validate()->execute();
 
-    expect(bccomp($employee->refresh()->getUsedVacationDays($start, $end), 0))->toBe(0)
-        ->and($employee->employeeDays()->sum('vacation_days_used'))->toEqual(0);
+    expect(bccomp($this->employee->refresh()->getUsedVacationDays($start, $end), 0))->toBe(0)
+        ->and($this->employee->employeeDays()->sum('vacation_days_used'))->toEqual(0);
+});
+
+test('deleting an approved future vacation request books no minus hours', function (): void {
+    $monday = now()->addWeeks(2)->startOfWeek();
+    $absenceRequestId = ($this->approveVacation)($monday);
+
+    expect($this->employee->employeeDays()->whereDate('date', '>=', $monday)->exists())->toBeTrue();
+
+    DeleteAbsenceRequest::make(['id' => $absenceRequestId])->validate()->execute();
+
+    expect($this->employee->employeeDays()->whereDate('date', '>=', $monday)->exists())->toBeFalse()
+        ->and(bccomp($this->employee->refresh()->getCurrentOvertimeBalance(), 0))->toBe(0);
 });
