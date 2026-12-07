@@ -248,6 +248,20 @@ const centerLabelPlugin = {
 
         const [label, value] = options.content(chart.getActiveElements()[0]);
         const family = chart.options.font.family;
+        const valueText = String(value ?? '');
+        const hole = chart.getDatasetMeta(chart.data.datasets.length - 1)
+            .data[0].innerRadius;
+        const fit =
+            (hole * 1.6) /
+            textWidth(
+                chart.ctx,
+                valueText,
+                `700 ${options.valueSize}px ${family}`,
+            );
+        const valueSize = Math.max(
+            10,
+            Math.floor(options.valueSize * Math.min(1, fit)),
+        );
 
         drawText(
             chart.ctx,
@@ -259,10 +273,10 @@ const centerLabelPlugin = {
         );
         drawText(
             chart.ctx,
-            String(value ?? ''),
+            valueText,
             arc.x,
             arc.y + 11,
-            `700 ${options.valueSize}px ${family}`,
+            `700 ${valueSize}px ${family}`,
             options.valueColor,
         );
     },
@@ -653,14 +667,21 @@ function translate(o, emit, el) {
         chart.update();
     };
 
-    base.onClick = (event, elements) => {
+    base.onClick = (event, elements, chart) => {
         emit('click', event.native, null, {});
 
-        if (!elements.length) {
+        const [hit] = chart.getElementsAtEventForMode(
+            event,
+            'nearest',
+            { intersect: true },
+            false,
+        );
+
+        if (!hit) {
             return;
         }
 
-        const { datasetIndex, index } = elements[0];
+        const { datasetIndex, index } = hit;
         const seriesIndex = CIRCLE_TYPES.includes(type) ? index : datasetIndex;
         const config = {
             seriesIndex,
@@ -691,7 +712,7 @@ function translate(o, emit, el) {
 
     const isRange = type === 'rangeBar';
     const isFunnel = Boolean(bar.isFunnel);
-    const horizontal = Boolean(bar.horizontal) || isFunnel;
+    const horizontal = Boolean(bar.horizontal) || isFunnel || isRange;
     const datetime = o.xaxis?.type === 'datetime';
     const stacked = Boolean(o.chart?.stacked);
     const xaxis = o.xaxis || {};
@@ -750,9 +771,7 @@ function translate(o, emit, el) {
                     ? p.y.map((v) => num(v, v))
                     : num(p.y, null);
 
-                return horizontal || isRange
-                    ? { y: p.x, x: value }
-                    : { x: p.x, y: value };
+                return horizontal ? { y: p.x, x: value } : { x: p.x, y: value };
             }
 
             return num(p, null);
@@ -898,7 +917,7 @@ function translate(o, emit, el) {
     const scales = {
         [categoryAxis]: {
             ...axis(categoryAxis, horizontal ? yaxis : xaxis),
-            type: datetime && !horizontal && !isRange ? 'time' : 'category',
+            type: datetime && !horizontal ? 'time' : 'category',
             display:
                 !isFunnel &&
                 (horizontal ? yaxis : xaxis).labels?.show !== false &&
@@ -935,7 +954,7 @@ function translate(o, emit, el) {
         const timeScale = isRange ? scales[valueAxis] : scales[categoryAxis];
 
         if (
-            xaxis.labels?.formatter === undefined ||
+            typeof xaxis.labels?.formatter !== 'function' ||
             timeScale.type !== 'time'
         ) {
             delete timeScale.ticks.callback;
@@ -955,19 +974,36 @@ function translate(o, emit, el) {
     }
 
     const labels =
-        scales[categoryAxis].type === 'category' ? [...categories] : [];
-    const categoriesOnY = horizontal || isRange;
+        scales[categoryAxis].type !== 'category'
+            ? []
+            : categories.length
+              ? [...categories]
+              : Array.from(
+                    {
+                        length: Math.max(
+                            0,
+                            ...series.map((s) =>
+                                asArray(s.data).some(
+                                    (p) => p !== null && typeof p === 'object',
+                                )
+                                    ? 0
+                                    : asArray(s.data).length,
+                            ),
+                        ),
+                    },
+                    (_, i) => i + 1,
+                );
 
     const config = {
         type: 'bar',
         data: {
-            xLabels: categoriesOnY ? [] : labels,
-            yLabels: categoriesOnY ? labels : [],
+            xLabels: horizontal ? [] : labels,
+            yLabels: horizontal ? labels : [],
             datasets,
         },
         options: {
             ...base,
-            indexAxis: horizontal || isRange ? 'y' : 'x',
+            indexAxis: horizontal ? 'y' : 'x',
             scales,
             interaction:
                 isRange || isFunnel || bar.distributed
@@ -977,14 +1013,9 @@ function translate(o, emit, el) {
     };
 
     if (isRange) {
-        config.options.indexAxis = 'y';
-        config.options.scales = {
-            x: scales[valueAxis],
-            y: scales[categoryAxis],
-        };
-        config.options.scales.x.position = 'bottom';
-        config.options.scales.y.grid.display = false;
-        config.options.scales.x.grid.display = true;
+        scales.x.position = 'bottom';
+        scales.y.grid.display = false;
+        scales.x.grid.display = true;
     }
 
     const plugins = config.options.plugins;
@@ -1404,7 +1435,7 @@ export default class ApexCharts {
     updateOptions(options = {}, redraw = false, animate = true) {
         this.options = mergeOptions(this.options, options);
 
-        if (!this.instance) {
+        if (!this.instance?.canvas?.isConnected) {
             return this.render();
         }
 

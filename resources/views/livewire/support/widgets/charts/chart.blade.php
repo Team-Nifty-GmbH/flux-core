@@ -68,7 +68,7 @@
         class="group relative flex h-full min-h-0 flex-1 grow flex-col justify-between gap-4 dark:text-gray-400"
     >
         @section('chart')
-            <div class="chart h-full w-full"></div>
+            <div wire:ignore class="chart min-h-0 w-full flex-1"></div>
         @show
         <div
             x-cloak

@@ -10,12 +10,20 @@ function apexCharts($wire) {
         chartType: null,
         livewireOptions: {},
         widgetOptions: [],
+        teardown: null,
+        destroy() {
+            this.teardown?.();
+        },
         async download() {
+            if (!this.chart) {
+                return;
+            }
+
             const { imgURI } = await this.chart.dataURI();
             const link = document.createElement('a');
             link.download =
-                (this.$el.querySelector('h2')?.textContent?.trim() || 'chart') +
-                '.png';
+                (this.$root.querySelector('h2')?.textContent?.trim() ||
+                    'chart') + '.png';
             link.href = imgURI;
             link.click();
         },
@@ -35,10 +43,15 @@ function apexCharts($wire) {
             themeObserver.observe(document.body, {
                 attributeFilter: ['class'],
             });
-            document.addEventListener('livewire:navigating', () => {
+            this.teardown = () => {
                 themeObserver.disconnect();
-                this.chart.destroy();
-            });
+                this.chart?.destroy();
+            };
+            document.addEventListener(
+                'livewire:navigating',
+                () => this.teardown(),
+                { once: true },
+            );
 
             this.mapLivewireData($wire.options);
             this.chartType = this.livewireOptions.chart.type;
@@ -406,11 +419,7 @@ function apexCharts($wire) {
                             colors: isDark ? '#9ca3af' : '#6b7280',
                             fontSize: '12px',
                         },
-                        formatter:
-                            this.xAxisFormatter ??
-                            function (val) {
-                                return val;
-                            },
+                        formatter: this.xAxisFormatter,
                     },
                     axisBorder: {
                         show: false,
@@ -425,11 +434,7 @@ function apexCharts($wire) {
                             colors: isDark ? '#9ca3af' : '#6b7280',
                             fontSize: '12px',
                         },
-                        formatter:
-                            this.yAxisFormatter ??
-                            function (val) {
-                                return val;
-                            },
+                        formatter: this.yAxisFormatter,
                     },
                 },
                 tooltip: {

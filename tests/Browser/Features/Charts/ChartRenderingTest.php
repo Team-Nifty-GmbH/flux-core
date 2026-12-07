@@ -216,3 +216,81 @@ test('direct apex charts calls render through the chart.js adapter', function ()
         ['Progress', '80%'],
     ]);
 });
+
+test('apex charts edge cases render through the chart.js adapter', function (): void {
+    $page = chartGallery();
+
+    expect($page->script(<<<'JS'
+        (async () => {
+            const make = async (options) => {
+                const el = document.createElement('div');
+                el.style.width = '600px';
+                document.body.appendChild(el);
+                const chart = new window.ApexCharts(el, options);
+                await chart.render();
+
+                return chart;
+            };
+            const settle = () => new Promise((resolve) => setTimeout(resolve, 1200));
+
+            const withoutCategories = await make({
+                chart: { type: 'bar', height: 240 },
+                series: [{ name: 'Anna', data: [5] }, { name: 'Ben', data: [3] }],
+            });
+
+            const detached = await make({
+                chart: { type: 'line', height: 240 },
+                series: [{ name: 'Revenue', data: [1, 2] }],
+                xaxis: { categories: ['Jan', 'Feb'] },
+            });
+            detached.el.replaceChildren();
+            await detached.updateOptions({ series: [{ name: 'Revenue', data: [2, 3] }] });
+
+            const timeline = await make({
+                chart: { type: 'rangeBar', height: 240 },
+                series: [{ name: 'Orders', data: [{ x: 'Order #1', y: [Date.UTC(2026, 0, 1), Date.UTC(2026, 0, 20)] }] }],
+                xaxis: { type: 'datetime' },
+                yaxis: { labels: { formatter: (val) => 'Row ' + val } },
+            });
+
+            const selections = [];
+            const grouped = await make({
+                chart: {
+                    type: 'bar',
+                    height: 300,
+                    events: { dataPointSelection: (event, context, config) => selections.push([config.seriesIndex, config.dataPointIndex]) },
+                },
+                series: [{ name: 'A', data: [3, 5] }, { name: 'B', data: [4, 6] }],
+                xaxis: { categories: ['x', 'y'] },
+            });
+
+            await settle();
+
+            const click = async (chart, x, y) => {
+                const rect = chart.canvas.getBoundingClientRect();
+                chart.canvas.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: rect.left + x, clientY: rect.top + y }));
+                await new Promise((resolve) => setTimeout(resolve, 100));
+            };
+            const target = grouped.instance.getDatasetMeta(1).data[1];
+            await click(grouped.instance, target.x, (target.y + target.base) / 2);
+            const area = grouped.instance.chartArea;
+            await click(grouped.instance, area.left + 2, area.bottom - 2);
+
+            const firstBar = withoutCategories.instance.getDatasetMeta(1).data[0];
+
+            return [
+                Number.isFinite(firstBar.x) && Number.isFinite(firstBar.y),
+                detached.el.querySelector('canvas') !== null,
+                detached.instance.canvas.isConnected,
+                timeline.instance.scales.y.ticks.map((tick) => tick.label),
+                selections,
+            ];
+        })()
+    JS))->toBe([
+        true,
+        true,
+        true,
+        ['Row Order #1'],
+        [[1, 1]],
+    ]);
+});
