@@ -96,6 +96,17 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
                 }
             }
         });
+
+        static::deleted(function (AbsenceRequest $absenceRequest): void {
+            foreach ($absenceRequest->employeeDays()->pluck('date') as $date) {
+                CloseEmployeeDay::make([
+                    'employee_id' => $absenceRequest->employee_id,
+                    'date' => $date,
+                ])
+                    ->validate()
+                    ->execute();
+            }
+        });
     }
 
     protected function casts(): array
