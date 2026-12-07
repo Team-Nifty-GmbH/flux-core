@@ -20,6 +20,50 @@ beforeEach(function (): void {
     $this->png = fn (int $width, int $height): Closure => function (string $path) use ($width, $height): void {
         imagepng(imagecreatetruecolor($width, $height), $path);
     };
+
+    $this->pdf = function (array $pages): string {
+        $kids = implode(' ', array_map(fn (int $index): string => ($index + 3) . ' 0 R', array_keys($pages)));
+        $objects = array_merge(
+            [
+                '<< /Type /Catalog /Pages 2 0 R >>',
+                '<< /Type /Pages /Kids [' . $kids . '] /Count ' . count($pages) . ' >>',
+            ],
+            array_map(
+                fn (string $page): string => '<< /Type /Page /Parent 2 0 R ' . $page . ' >>',
+                $pages
+            )
+        );
+
+        $pdf = "%PDF-1.6\n";
+        $offsets = [];
+        foreach ($objects as $index => $object) {
+            $offsets[] = strlen($pdf);
+            $pdf .= ($index + 1) . " 0 obj\n" . $object . "\nendobj\n";
+        }
+
+        $xref = strlen($pdf);
+        $pdf .= "xref\n0 " . (count($objects) + 1) . "\n0000000000 65535 f \n";
+        foreach ($offsets as $offset) {
+            $pdf .= sprintf("%010d 00000 n \n", $offset);
+        }
+
+        $pdf .= 'trailer << /Size ' . (count($objects) + 1) . ' /Root 1 0 R >>'
+            . "\nstartxref\n" . $xref . "\n%%EOF\n";
+
+        $path = sys_get_temp_dir() . '/' . uniqid() . '.pdf';
+        file_put_contents($path, $pdf);
+
+        return $path;
+    };
+
+    $this->renderedSize = function (string $path): array {
+        $rendered = app(FluxErp\Support\MediaLibrary\ImageGenerators\Pdf::class)->convert($path);
+
+        [$width, $height] = getimagesize($rendered);
+        unlink($rendered);
+
+        return [$width, $height];
+    };
 });
 
 test('thumbnails of an image with an extreme aspect ratio stay within their bounds', function (): void {
@@ -136,4 +180,25 @@ test('a pdf is not rendered when the configured resolution is not positive', fun
     Illuminate\Support\Facades\Log::shouldHaveReceived('warning')
         ->with('Skipped media conversion: pdf page exceeds the pixel limit', Mockery::any())
         ->once();
+});
+
+test('a large format pdf page is rendered within the pixel limit', function (string $page): void {
+    config(['flux.media.max_image_pixels' => 1_000_000]);
+
+    [$width, $height] = ($this->renderedSize)(($this->pdf)([$page]));
+
+    expect($width * $height)->toBeLessThanOrEqual(1_000_000)
+        ->and($width * $height)->toBeGreaterThan(500_000);
+})->with([
+    'plotter sheet 150 x 300 cm' => '/MediaBox [0 0 4252 8504]',
+    'page scaled by user unit' => '/MediaBox [0 0 4252 8504] /UserUnit 2',
+]);
+
+test('a regular first page keeps its resolution when a later page is large format', function (): void {
+    config(['flux.media.max_image_pixels' => 4_000_000]);
+
+    expect(($this->renderedSize)(($this->pdf)([
+        '/MediaBox [0 0 595 842]',
+        '/MediaBox [0 0 4252 8504]',
+    ])))->toBe([1190, 1684]);
 });

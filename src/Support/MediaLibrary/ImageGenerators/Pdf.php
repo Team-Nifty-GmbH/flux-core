@@ -11,6 +11,8 @@ use Spatie\PdfToImage\Pdf as PdfToImage;
 
 class Pdf extends BasePdf
 {
+    protected int $probeResolution = 2;
+
     protected int $resolution = 144;
 
     public function convert(string $file, ?Conversion $conversion = null): string
@@ -56,8 +58,10 @@ class Pdf extends BasePdf
         }
 
         $imagick = app(Imagick::class);
-        $imagick->pingImage($file . '[' . ($page - 1) . ']');
-        ['width' => $width, 'height' => $height] = $imagick->getImageGeometry();
+        $imagick->setResolution($this->probeResolution, $this->probeResolution);
+        $imagick->readImage($file . '[' . ($page - 1) . ']');
+        $width = ($imagick->getImageWidth() + 1) * 72 / $this->probeResolution;
+        $height = ($imagick->getImageHeight() + 1) * 72 / $this->probeResolution;
         $imagick->clear();
 
         $resolution = $this->resolution;
