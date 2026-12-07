@@ -2,10 +2,21 @@
 
 use FluxErp\Livewire\Dashboard\Dashboard;
 use FluxErp\Models\Widget;
+use Pest\Browser\Api\AwaitableWebpage;
+use Pest\Browser\Api\PendingAwaitablePage;
 
 afterEach(function (): void {
     Closure::bind(fn () => Dashboard::$registeredPresets = [], null, Dashboard::class)();
 });
+
+function enterDashboardEditMode(PendingAwaitablePage|AwaitableWebpage $page): void
+{
+    waitForCondition($page, "() => Alpine.\$data(document.querySelector('[x-data=\"dashboard()\"]')).grid !== null");
+
+    $page->script(<<<'JS'
+        () => document.querySelector('button[x-on\\:click="editGridMode(true)"]').click()
+    JS);
+}
 
 test('dashboard loads without js errors', function (): void {
     visit(route('dashboard'))
@@ -40,9 +51,7 @@ test('the same widget can be added twice in a row', function (): void {
         ->assertRoute('dashboard')
         ->assertNoSmoke();
 
-    $page->script(<<<'JS'
-        () => document.querySelector('button[x-on\\:click="editGridMode(true)"]').click()
-    JS);
+    enterDashboardEditMode($page);
     $page->script(<<<'JS'
         () => document.querySelector('button[x-on\\:click="$tsui.open.modal(\'widget-list\')"]').click()
     JS);
@@ -83,9 +92,7 @@ test('a moved widget is saved with its new position', function (): void {
     $dashboard = "Alpine.\$data(document.querySelector('[x-data=\"dashboard()\"]'))";
     $count = "document.querySelectorAll('.grid-stack > .grid-stack-item').length";
 
-    $page->script(<<<'JS'
-        () => document.querySelector('button[x-on\\:click="editGridMode(true)"]').click()
-    JS);
+    enterDashboardEditMode($page);
     $page->script("() => { {$dashboard}.selectWidget(Object.keys({$dashboard}.\$wire.availableWidgets)[0]); }");
     waitForCondition($page, "() => {$count} === 1 && ! {$dashboard}.isLoading", 12000);
 
@@ -114,9 +121,7 @@ test('resetting a group to the default asks before deleting the own widgets', fu
         ->where('dashboard_component', Dashboard::class)
         ->count();
 
-    $page->script(<<<'JS'
-        () => document.querySelector('button[x-on\\:click="editGridMode(true)"]').click()
-    JS);
+    enterDashboardEditMode($page);
     $page->script("() => { {$dashboard}.selectWidget(Object.keys({$dashboard}.\$wire.availableWidgets)[0]); }");
     waitForCondition($page, "() => {$count} === 1 && ! {$dashboard}.isLoading", 12000);
     $page->script("() => { {$dashboard}.save(); }");
@@ -124,9 +129,7 @@ test('resetting a group to the default asks before deleting the own widgets', fu
 
     expect($ownWidgets())->toBe(1);
 
-    $page->script(<<<'JS'
-        () => document.querySelector('button[x-on\\:click="editGridMode(true)"]').click()
-    JS);
+    enterDashboardEditMode($page);
     $page->script(<<<'JS'
         () => document.querySelector('button[wire\\:click="resetToRoleDashboard"]').click()
     JS);
@@ -163,9 +166,7 @@ test('applying a preset asks before replacing the own widgets', function (): voi
         ->pluck('id')
         ->all();
 
-    $page->script(<<<'JS'
-        () => document.querySelector('button[x-on\\:click="editGridMode(true)"]').click()
-    JS);
+    enterDashboardEditMode($page);
     $page->script("() => { {$dashboard}.selectWidget(Object.keys({$dashboard}.\$wire.availableWidgets)[0]); }");
     waitForCondition($page, "() => {$count} === 1 && ! {$dashboard}.isLoading", 12000);
     $page->script("() => { {$dashboard}.save(); }");
@@ -174,9 +175,7 @@ test('applying a preset asks before replacing the own widgets', function (): voi
     $before = $ownWidgetIds();
     expect($before)->toHaveCount(1);
 
-    $page->script(<<<'JS'
-        () => document.querySelector('button[x-on\\:click="editGridMode(true)"]').click()
-    JS);
+    enterDashboardEditMode($page);
     $page->script(<<<'JS'
         () => document.querySelector('[wire\\:click^="applyPreset"]').click()
     JS);
@@ -207,9 +206,7 @@ test('cancelling the edit mode asks before discarding the changes', function ():
     $dashboard = "Alpine.\$data(document.querySelector('[x-data=\"dashboard()\"]'))";
     $count = "document.querySelectorAll('.grid-stack > .grid-stack-item').length";
 
-    $page->script(<<<'JS'
-        () => document.querySelector('button[x-on\\:click="editGridMode(true)"]').click()
-    JS);
+    enterDashboardEditMode($page);
     $page->script("() => { {$dashboard}.selectWidget(Object.keys({$dashboard}.\$wire.availableWidgets)[0]); }");
     waitForCondition($page, "() => {$count} === 1 && ! {$dashboard}.isLoading", 12000);
 
