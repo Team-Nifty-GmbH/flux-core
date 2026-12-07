@@ -16,6 +16,20 @@ test('employees list shows data table', function (): void {
         ->assertPresent('[tall-datatable]');
 });
 
+test('bulk closing employee days without a time frame does not fail with a server error', function (): void {
+    $page = visit(route('human-resources.employees'))
+        ->assertNoSmoke();
+
+    $closed = $page->script(<<<'JS'
+        async () => await Livewire.all()
+            .find((component) => component.name === 'human-resources.employees')
+            .$wire
+            .closeEmployeeDay()
+    JS);
+
+    expect($closed)->toBeFalse();
+});
+
 test('work times page loads without js errors', function (): void {
     visit(route('human-resources.work-times'))
         ->assertNoSmoke();
