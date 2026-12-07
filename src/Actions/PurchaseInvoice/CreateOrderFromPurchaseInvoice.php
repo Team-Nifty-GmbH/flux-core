@@ -175,7 +175,7 @@ class CreateOrderFromPurchaseInvoice extends FluxAction
         }
 
         if (! $order->orderType?->order_type_enum?->isPurchase()) {
-            $errors[] = __('The order must be a purchase order.');
+            $errors[] = 'The order must be a purchase order.';
         }
 
         if (! blank($order->invoice_number)) {
