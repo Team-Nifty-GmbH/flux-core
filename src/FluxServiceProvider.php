@@ -74,6 +74,7 @@ use Spatie\LaravelIgnition\FlareMiddleware\AddQueries;
 use Spatie\LaravelPasskeys\Http\Controllers\AuthenticateUsingPasskeyController as BaseAuthenticateUsingPasskeyController;
 use Spatie\MediaLibrary\Conversions\ImageGenerators\Image as BaseImageGenerator;
 use Spatie\MediaLibrary\Conversions\ImageGenerators\Pdf as BasePdfGenerator;
+use Spatie\MediaLibrary\Conversions\ImageGenerators\Svg as BaseSvgGenerator;
 use Spatie\MediaLibrary\MediaCollections\Models\Observers\MediaObserver;
 use Spatie\Permission\Middleware\RoleMiddleware;
 use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
@@ -372,14 +373,15 @@ class FluxServiceProvider extends ServiceProvider
             config(['activitylog.activitymodel' => resolve_static(Activity::class, 'class')]);
             config(['media-library.media_downloader' => MediaLibraryDownloader::class]);
             config([
-                'media-library.image_generators' => array_map(
+                // SVGs are untrusted markup, never hand them to ImageMagick
+                'media-library.image_generators' => array_values(array_map(
                     fn (mixed $generator): mixed => match ($generator) {
                         BaseImageGenerator::class => ImageGenerator::class,
                         BasePdfGenerator::class => PdfGenerator::class,
                         default => $generator,
                     },
-                    config('media-library.image_generators', [])
-                ),
+                    array_diff(config('media-library.image_generators', []), [BaseSvgGenerator::class])
+                )),
             ]);
             config(['two-factor.recovery.enabled' => false]);
             config(['passkeys.models.authenticatable' => resolve_static(User::class, 'class')]);
