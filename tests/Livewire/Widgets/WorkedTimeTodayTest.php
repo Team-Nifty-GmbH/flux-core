@@ -3,6 +3,7 @@
 use FluxErp\Livewire\Widgets\WorkedTimeToday;
 use FluxErp\Models\User;
 use FluxErp\Models\WorkTime;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 
 function wttWorkDay(int $userId, string $startedAt, ?string $endedAt = null): WorkTime
@@ -84,7 +85,8 @@ test('adds finished work days of today and ignores other users', function (): vo
     Livewire::test(WorkedTimeToday::class)
         ->assertSet('workedMs', (4 * 60 + 45) * 60000)
         ->assertSet('isCounting', true)
-        ->assertSet('startedAt', '7:00 AM');
+        ->assertSet('startedAt', '7:00 AM')
+        ->assertSet('endedAt', null);
 });
 
 test('counts a shift running since yesterday in full', function (): void {
@@ -105,7 +107,8 @@ test('keeps a finished night shift that ended today', function (): void {
     Livewire::test(WorkedTimeToday::class)
         ->assertSet('workedMs', 8 * 60 * 60000)
         ->assertSet('isCounting', false)
-        ->assertSet('startedAt', '10:00 PM');
+        ->assertSet('startedAt', '10:00 PM')
+        ->assertSet('endedAt', '6:00 AM');
 });
 
 test('starts today at midnight in the timezone of the user', function (): void {
@@ -136,4 +139,31 @@ test('reloads when the work day changes', function (): void {
         ->assertSet('workedMs', 4 * 60 * 60000)
         ->assertSet('isCounting', false)
         ->assertSet('isPaused', true);
+});
+
+test('ignores a work day that is booked to end later today', function (): void {
+    $this->travelTo('2026-12-07 12:00:00');
+
+    wttWorkDay($this->user->getKey(), '2026-12-07 08:00:00', '2026-12-07 10:00:00');
+    wttWorkDay($this->user->getKey(), '2026-12-07 13:00:00', '2026-12-07 17:00:00');
+
+    Livewire::test(WorkedTimeToday::class)
+        ->assertSet('workedMs', 2 * 60 * 60000)
+        ->assertSet('endedAt', '10:00 AM');
+});
+
+test('listens on a channel the work day of the user is broadcast to', function (): void {
+    $workDay = wttWorkDay($this->user->getKey(), now()->toDateTimeString());
+
+    $component = Livewire::test(WorkedTimeToday::class);
+    $subscription = collect(data_get($component->effects, 'xjs', []))
+        ->pluck('expression')
+        ->first(fn (string $expression): bool => str_starts_with($expression, 'window.fluxWidgetLiveUpdates('));
+    $listeners = json_decode(Str::beforeLast(Str::after($subscription, '$wire, '), ')'), true)['listeners'];
+
+    $broadcastChannels = collect($workDay->broadcastOn('dailyUpdated'))
+        ->map(fn ($channel): string => Str::after($channel->name, 'private-'));
+
+    expect($listeners)->toContain([$this->user->getMorphClass() . '.' . $this->user->getKey(), '.WorkTimeDailyUpdated'])
+        ->and($broadcastChannels)->toContain($this->user->getMorphClass() . '.' . $this->user->getKey());
 });

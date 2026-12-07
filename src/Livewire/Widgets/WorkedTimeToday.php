@@ -15,6 +15,8 @@ class WorkedTimeToday extends Component
 {
     use Widgetable;
 
+    public ?string $endedAt = null;
+
     public bool $isCounting = false;
 
     public bool $isPaused = false;
@@ -57,7 +59,7 @@ class WorkedTimeToday extends Component
             ->where('is_pause', false)
             ->where(fn (Builder $query) => $query
                 ->where('is_locked', false)
-                ->orWhere('ended_at', '>=', $startOfToday)
+                ->orWhereBetween('ended_at', [$startOfToday, now()])
             )
             ->with(['children' => fn ($query) => $query->where('is_pause', true)])
             ->orderBy('started_at')
@@ -75,6 +77,12 @@ class WorkedTimeToday extends Component
             ->locale(app()->getLocale())
             ->timezone($timezone)
             ->isoFormat('LT');
+        $this->endedAt = $running
+            ? null
+            : $workDays->last()?->ended_at
+                ->locale(app()->getLocale())
+                ->timezone($timezone)
+                ->isoFormat('LT');
     }
 
     protected function isDateDependent(): bool

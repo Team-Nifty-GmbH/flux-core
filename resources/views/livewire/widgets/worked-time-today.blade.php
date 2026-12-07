@@ -59,8 +59,15 @@
             </span>
             <span
                 x-cloak
-                x-show="!$wire.isPaused && $wire.startedAt"
+                x-show="!$wire.isPaused && $wire.startedAt && !$wire.endedAt"
                 x-text="@js(__('Since :time')).replace(':time', $wire.startedAt)"
+            ></span>
+            <span
+                x-cloak
+                x-show="$wire.endedAt"
+                x-text="
+                    @js(__('Clocked out at :time')).replace(':time', $wire.endedAt)
+                "
             ></span>
             <span x-cloak x-show="!$wire.startedAt">
                 {{ __('Not clocked in today') }}
