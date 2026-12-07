@@ -22,6 +22,7 @@ use Illuminate\Contracts\View\Factory;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -258,15 +259,12 @@ abstract class FolderTree extends Component
                 resolve_static(Media::class, 'query')
                     ->where('model_type', morph_alias($this->modelType))
                     ->where('model_id', $this->modelId)
-                    ->where('collection_name', 'LIKE', $path . '%')
                     ->where(function (Builder $query) use ($path): void {
-                        $query->where('collection_name', 'LIKE', $path . '.%')
+                        $query->where('collection_name', 'LIKE', $this->escapeLike($path) . '.%')
                             ->orWhere('collection_name', $path);
                     })
                     ->update([
-                        'collection_name' => DB::raw('CONCAT(\'' . $replace
-                            . '\', SUBSTRING(collection_name, ' . strlen($path) + 1 . '))'
-                        ),
+                        'collection_name' => $this->replacePrefix($replace, $path),
                     ]);
 
                 resolve_static(MediaFolder::class, 'query')
@@ -274,11 +272,11 @@ abstract class FolderTree extends Component
                     ->where('mfm.model_type', morph_alias($this->modelType))
                     ->where('mfm.model_id', $this->modelId)
                     ->where(function (Builder $query) use ($path): void {
-                        $query->where('media_folders.parent_collection', 'LIKE', $path . '.%')
+                        $query->where('media_folders.parent_collection', 'LIKE', $this->escapeLike($path) . '.%')
                             ->orWhere('media_folders.parent_collection', $path);
                     })
                     ->each(fn (MediaFolder $folder) => $folder->update([
-                        'parent_collection' => $replace . substr($folder->parent_collection, strlen($path)),
+                        'parent_collection' => $replace . mb_substr($folder->parent_collection, mb_strlen($path)),
                     ]));
             }
 
@@ -400,6 +398,11 @@ abstract class FolderTree extends Component
         };
     }
 
+    protected function escapeLike(string $value): string
+    {
+        return addcslashes($value, '%_\\');
+    }
+
     protected function findMedia(int $mediaId): ?MediaModel
     {
         return resolve_static(MediaModel::class, 'query')
@@ -421,11 +424,12 @@ abstract class FolderTree extends Component
             resolve_static(Media::class, 'query')
                 ->where('model_type', morph_alias($this->modelType))
                 ->where('model_id', $this->modelId)
-                ->where('collection_name', 'like', $subjectPath . '%')
+                ->where(function (Builder $query) use ($subjectPath): void {
+                    $query->where('collection_name', 'LIKE', $this->escapeLike($subjectPath) . '.%')
+                        ->orWhere('collection_name', $subjectPath);
+                })
                 ->update([
-                    'collection_name' => DB::raw(
-                        'CONCAT(\'' . $newCollectionName . '\', SUBSTRING(collection_name, ' . (strlen($subjectPath) + 1) . '))'
-                    ),
+                    'collection_name' => $this->replacePrefix($newCollectionName, $subjectPath),
                 ]);
 
             resolve_static(MediaFolder::class, 'query')
@@ -507,6 +511,14 @@ abstract class FolderTree extends Component
             ->send();
 
         return true;
+    }
+
+    protected function replacePrefix(string $replace, string $path): QueryBuilder
+    {
+        return DB::query()->selectRaw(
+            'CONCAT(?, SUBSTRING(collection_name, ?))',
+            [$replace, mb_strlen($path) + 1]
+        );
     }
 
     protected function resolveSubjectPath(array $subject, ?string $subjectPath): ?string
