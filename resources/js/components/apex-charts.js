@@ -45,15 +45,18 @@ function apexCharts($wire) {
             themeObserver.observe(document.body, {
                 attributeFilter: ['class'],
             });
+            const onNavigating = () => this.teardown();
             this.teardown = () => {
                 themeObserver.disconnect();
+                document.removeEventListener(
+                    'livewire:navigating',
+                    onNavigating,
+                );
                 this.chart?.destroy();
             };
-            document.addEventListener(
-                'livewire:navigating',
-                () => this.teardown(),
-                { once: true },
-            );
+            document.addEventListener('livewire:navigating', onNavigating, {
+                once: true,
+            });
 
             this.mapLivewireData($wire.options);
             this.chartType = this.livewireOptions.chart.type;

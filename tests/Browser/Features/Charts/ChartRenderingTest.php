@@ -258,9 +258,12 @@ test('apex charts edge cases render through the chart.js adapter', function (): 
                 chart: {
                     type: 'bar',
                     height: 300,
-                    events: { dataPointSelection: (event, context, config) => selections.push([config.seriesIndex, config.dataPointIndex]) },
+                    events: {
+                        dataPointSelection: (event, context, config) => selections.push(['point', config.seriesIndex, config.dataPointIndex]),
+                        markerClick: (event, context, config) => selections.push(['marker', config.seriesIndex, config.dataPointIndex]),
+                    },
                 },
-                series: [{ name: 'A', data: [3, 5] }, { name: 'B', data: [4, 6] }],
+                series: [{ name: 'A', data: [3, 5] }, { name: 'B', type: 'line', data: [4, 6] }],
                 xaxis: { categories: ['x', 'y'] },
             });
 
@@ -271,8 +274,10 @@ test('apex charts edge cases render through the chart.js adapter', function (): 
                 chart.canvas.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: rect.left + x, clientY: rect.top + y }));
                 await new Promise((resolve) => setTimeout(resolve, 100));
             };
-            const target = grouped.instance.getDatasetMeta(1).data[1];
-            await click(grouped.instance, target.x, (target.y + target.base) / 2);
+            const bar = grouped.instance.getDatasetMeta(0).data[1];
+            await click(grouped.instance, bar.x, (bar.y + bar.base) / 2);
+            const marker = grouped.instance.getDatasetMeta(1).data[1];
+            await click(grouped.instance, marker.x, marker.y);
             const area = grouped.instance.chartArea;
             await click(grouped.instance, area.left + 2, area.bottom - 2);
 
@@ -280,6 +285,7 @@ test('apex charts edge cases render through the chart.js adapter', function (): 
 
             return [
                 Number.isFinite(firstBar.x) && Number.isFinite(firstBar.y),
+                withoutCategories.instance.scales.x.getLabels(),
                 detached.el.querySelector('canvas') !== null,
                 detached.instance.canvas.isConnected,
                 timeline.instance.scales.y.ticks.map((tick) => tick.label),
@@ -288,10 +294,11 @@ test('apex charts edge cases render through the chart.js adapter', function (): 
         })()
     JS))->toBe([
         true,
+        [1],
         true,
         true,
         ['Row Order #1'],
-        [[1, 1]],
+        [['point', 0, 1], ['point', 1, 1], ['marker', 1, 1]],
     ]);
 });
 

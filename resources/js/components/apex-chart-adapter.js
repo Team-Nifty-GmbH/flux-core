@@ -693,7 +693,7 @@ function translate(o, emit, el) {
 
         emit('dataPointSelection', event.native, null, config);
 
-        if (['line', 'area'].includes(type)) {
+        if (chart.getDatasetMeta(datasetIndex).type === 'line') {
             emit('markerClick', event.native, null, config);
         }
     };
