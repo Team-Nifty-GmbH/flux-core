@@ -8,10 +8,12 @@ use FluxErp\Enums\PaymentRunTypeEnum;
 use FluxErp\Enums\SepaMandateTypeEnum;
 use FluxErp\Models\Currency;
 use FluxErp\Models\Order;
+use FluxErp\Rules\Numeric;
 use FluxErp\States\PaymentRun\Open;
 use FluxErp\Traits\Livewire\Actions;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Renderless;
@@ -133,6 +135,14 @@ class PaymentRunPreview extends Component
     public function createPaymentRun(): void
     {
         $paymentRunTypeEnum = PaymentRunTypeEnum::from($this->paymentRunTypeEnum);
+
+        try {
+            Validator::validate($this->orders, ['*.amount' => ['required', app(Numeric::class)]]);
+        } catch (ValidationException $e) {
+            exception_to_notifications($e, $this);
+
+            return;
+        }
 
         $orderPayments = collect($this->orders)
             ->map(fn (array $order, int $orderId) => [
