@@ -963,6 +963,8 @@ test('nothing is moved or renamed into a read-only collection', function (): voi
         ->assertReturned(false)
         ->call('saveFolder', ['id' => Str::uuid()->toString(), 'name' => 'Archive', 'path' => 'Invoice'])
         ->assertReturned(false)
+        ->call('moveItem', folderTreeMediaNode($media), ['id' => null, 'name' => 'Signature', 'slug' => 'Signature'], null, 'Signature')
+        ->assertReturned(false)
         ->call('moveItem', folderTreeMediaNode($media), ['id' => null, 'name' => 'Invoice', 'slug' => 'invoice'], null, 'invoice')
         ->assertReturned(false)
         ->call('saveFolder', ['id' => Str::uuid()->toString(), 'name' => 'Invoice', 'path' => 'files'])

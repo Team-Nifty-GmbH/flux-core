@@ -329,7 +329,7 @@ test('moving media into a read-only collection is refused', function (string $ta
 
     expect($errors)->toHaveKey('collection_name')
         ->and($media->fresh()->collection_name)->toBe('attachments');
-})->with(['invoice', 'invoice.archive']);
+})->with(['invoice', 'invoice.archive', 'Invoice']);
 
 test('moving media into a writable collection works', function (): void {
     $order = readOnlyTestOrder();
@@ -341,16 +341,16 @@ test('moving media into a writable collection works', function (): void {
     expect($media->fresh()->collection_name)->toBe('other');
 });
 
-test('uploading into a path below a read-only collection is refused', function (): void {
+test('uploading into a read-only collection spelled differently is refused', function (string $collection): void {
     $order = readOnlyTestOrder();
 
     $errors = readOnlyErrors(fn () => UploadMedia::make([
         'model_type' => morph_alias(Order::class),
         'model_id' => $order->getKey(),
-        'collection_name' => 'invoice.archive',
+        'collection_name' => $collection,
         'media' => UploadedFile::fake()->createWithContent('a.pdf', "%PDF-1.4\n%%EOF"),
     ])->validate()->execute());
 
     expect($errors)->toHaveKey('collection_name')
         ->and(Media::query()->count())->toBe(0);
-});
+})->with(['invoice.archive', 'Invoice', 'invoice ', 'ínvoice']);

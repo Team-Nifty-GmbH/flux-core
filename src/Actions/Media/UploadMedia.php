@@ -159,7 +159,7 @@ class UploadMedia extends FluxAction
         $model = morph_to($this->getData('model_type'), $this->getData('model_id'));
 
         // check if the media collection is read-only
-        if (data_get($model->getMediaCollection(Str::before($this->getData('collection_name'), '.')), 'readOnly') === true) {
+        if ($model->isReadOnlyMediaCollection($this->getData('collection_name'))) {
             throw ValidationException::withMessages([
                 'collection_name' => ['The media collection is read-only and cannot be modified.'],
             ])

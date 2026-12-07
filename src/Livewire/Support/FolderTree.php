@@ -224,27 +224,15 @@ abstract class FolderTree extends Component
     #[Renderless]
     public function readOnly(int|string|null $id, string $collectionName): bool
     {
-        // get the base collection name - ignore subfolders
-        $baseCollection = str_contains($collectionName, '.') ?
-            explode('.', $collectionName)[0] : $collectionName;
-
-        // in case there is no rule for the folder - $baseCollection
-        // enable upload
         // collection ids are uuid strings, only integer ids are folders
         return (is_int($id) && resolve_static(MediaFolder::class, 'query')
             ->whereKey($id)
             ->first()
             ?->isReadOnly())
-            ?: (
-                data_get(
-                    resolve_static($this->modelType, 'query')
-                        ->whereKey($this->modelId)
-                        ->first()
-                        ?->getMediaCollection($baseCollection),
-                    'readOnly'
-                )
-                ?? false
-            );
+            || (resolve_static($this->modelType, 'query')
+                ->whereKey($this->modelId)
+                ->first()
+                ?->isReadOnlyMediaCollection($collectionName) ?? false);
     }
 
     #[Renderless]

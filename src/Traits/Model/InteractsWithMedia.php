@@ -139,15 +139,21 @@ trait InteractsWithMedia
         return $this->morphToMany(MediaFolder::class, 'model', 'media_folder_model');
     }
 
+    public function isReadOnlyMediaCollection(string $collectionName): bool
+    {
+        // compare the base collection the way the database does: ignoring case, accents and padding
+        $normalize = fn (string $name): string => Str::of($name)->before('.')->ascii()->lower()->trim()->toString();
+
+        return $this->getRegisteredMediaCollections()
+            ->contains(fn (object $collection): bool => data_get($collection, 'readOnly') === true
+                && $normalize($collection->name) === $normalize($collectionName)
+            );
+    }
+
     public function hasReadOnlyMedia(string $collectionName): bool
     {
-        $isReadOnly = fn (string $name): bool => data_get(
-            $this->getMediaCollection(Str::before($name, '.')),
-            'readOnly'
-        ) === true;
-
         // the database compares case and accent insensitive, so check the names it actually matches
-        if ($isReadOnly($collectionName)
+        if ($this->isReadOnlyMediaCollection($collectionName)
             || $this->media()
                 ->where(function (Builder $query) use ($collectionName): void {
                     $query->where('collection_name', 'LIKE', Helper::escapeLike($collectionName) . '.%')
@@ -155,7 +161,7 @@ trait InteractsWithMedia
                 })
                 ->distinct()
                 ->pluck('collection_name')
-                ->contains($isReadOnly)
+                ->contains(fn (string $name): bool => $this->isReadOnlyMediaCollection($name))
         ) {
             return true;
         }
