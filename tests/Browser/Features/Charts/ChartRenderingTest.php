@@ -126,11 +126,18 @@ test('legend click hides the series and dispatches apex legend click', function 
             clientX: rect.left + box.left + box.width / 2,
             clientY: rect.top + box.top + box.height / 2,
         };
-        chart.canvas.dispatchEvent(new MouseEvent('mousemove', init));
         chart.canvas.dispatchEvent(new MouseEvent('click', init));
     JS));
 
-    expect($page->script('() => window.legendEvents.map(({ seriesIndex, seriesName, isHidden }) => [seriesIndex, seriesName, isHidden])'))
+    expect($page->script(<<<'JS'
+        async () => {
+            for (let i = 0; i < 20 && window.legendEvents.length === 0; i++) {
+                await new Promise((resolve) => setTimeout(resolve, 50));
+            }
+
+            return window.legendEvents.map(({ seriesIndex, seriesName, isHidden }) => [seriesIndex, seriesName, isHidden]);
+        }
+    JS))
         ->toBe([[1, 'Offers', false]])
         ->and($page->script(chartScript('LineChartFixture', 'return chart.isDatasetVisible(1);')))
         ->toBeFalse();
