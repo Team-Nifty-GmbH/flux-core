@@ -138,21 +138,7 @@ abstract class PrintableView extends Component implements Responsable
             ->setOption('defaultMediaType', 'print')
             ->setPaper($this->getPaperSize(), $this->getPaperOrientation());
 
-        if (! config('dompdf.options.allowed_remote_hosts')) {
-            $this->pdf->setOption(
-                'allowedRemoteHosts',
-                array_filter([
-                    'localhost',
-                    '127.0.0.1',
-                    'fonts.googleapis.com',
-                    'fonts.gstatic.com',
-                    Str::after(config('app.url'), '://'),
-                    Str::after(config('app.asset_url'), '://'),
-                    Str::after(config('app.frontend_url'), '://'),
-                    Str::after(config('flux.flux_url'), '://'),
-                ])
-            );
-        }
+        $this->pdf->setOption('allowedRemoteHosts', $this->allowedRemoteHosts());
 
         $this->pdf->render();
 
@@ -240,6 +226,20 @@ abstract class PrintableView extends Component implements Responsable
     protected function getCollectionName(): string
     {
         return Str::kebab(class_basename($this));
+    }
+
+    protected function allowedRemoteHosts(): array
+    {
+        return config('dompdf.options.allowed_remote_hosts') ?: array_filter([
+            'localhost',
+            '127.0.0.1',
+            'fonts.googleapis.com',
+            'fonts.gstatic.com',
+            Str::after(config('app.url'), '://'),
+            Str::after(config('app.asset_url'), '://'),
+            Str::after(config('app.frontend_url'), '://'),
+            Str::after(config('flux.flux_url'), '://'),
+        ]);
     }
 
     protected function embedMedia(?Media $media): ?string
