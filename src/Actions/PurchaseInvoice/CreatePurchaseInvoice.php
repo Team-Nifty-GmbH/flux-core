@@ -139,7 +139,7 @@ class CreatePurchaseInvoice extends FluxAction implements HandlesSharedFiles
             ->acceptsMimeTypes;
 
         if ($filePath && ! in_array(mime_content_type($filePath), $acceptedMimeTypes, true)) {
-            $errors['media'] = ['media is no valid file'];
+            $errors['media'] = ['Media is not a valid file'];
         }
 
         try {
@@ -152,7 +152,7 @@ class CreatePurchaseInvoice extends FluxAction implements HandlesSharedFiles
                 $errors += $e->errors();
             } else {
                 $errors += [
-                    'media' => ['media is no valid file'],
+                    'media' => ['Media is not a valid file'],
                 ];
             }
         }
