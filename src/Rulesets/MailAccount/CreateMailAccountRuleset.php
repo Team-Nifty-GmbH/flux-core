@@ -17,12 +17,12 @@ class CreateMailAccountRuleset extends FluxRuleset
     {
         return [
             'uuid' => 'nullable|string|uuid|unique:mail_accounts,uuid',
-            'name' => 'required|string|max:255',
             'tenant_id' => [
                 'nullable',
                 'integer',
                 app(ModelExists::class, ['model' => Tenant::class]),
             ],
+            'name' => 'required|string|max:255',
             'protocol' => [
                 'nullable',
                 'string',

@@ -21,12 +21,12 @@ class UpdateMailAccountRuleset extends FluxRuleset
                 'integer',
                 app(ModelExists::class, ['model' => MailAccount::class]),
             ],
-            'name' => 'sometimes|required|string|max:255',
             'tenant_id' => [
                 'nullable',
                 'integer',
                 app(ModelExists::class, ['model' => Tenant::class]),
             ],
+            'name' => 'sometimes|required|string|max:255',
             'protocol' => [
                 'nullable',
                 'string',

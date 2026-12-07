@@ -102,6 +102,15 @@
                         :request="[
                             'url' => route('search', \FluxErp\Models\Tenant::class),
                             'method' => 'POST',
+                            'params' => [
+                                'where' => [
+                                    [
+                                        'is_active',
+                                        '=',
+                                        true,
+                                    ],
+                                ],
+                            ],
                         ]"
                     />
                 @endif

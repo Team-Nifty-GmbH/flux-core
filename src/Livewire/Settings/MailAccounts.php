@@ -271,7 +271,9 @@ class MailAccounts extends MailAccountList
         return array_merge(
             parent::getViewData(),
             [
-                'hasMultipleTenants' => resolve_static(Tenant::class, 'query')->where('is_active', true)->count() > 1,
+                'hasMultipleTenants' => resolve_static(Tenant::class, 'query')
+                    ->where('is_active', true)
+                    ->count() > 1,
             ]
         );
     }
