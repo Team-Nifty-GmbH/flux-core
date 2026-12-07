@@ -7,6 +7,7 @@ use FluxErp\Models\Loan;
 use FluxErp\Models\LoanInstallment;
 use FluxErp\Models\Pivots\LoanInstallmentTransaction;
 use FluxErp\Models\Transaction;
+use Illuminate\Support\Facades\DB;
 
 beforeEach(function (): void {
     $this->loan = Loan::factory()->create([
@@ -55,6 +56,40 @@ test('a chargeback alone never settles an installment', function (): void {
         LoanInstallment::query()->settled()->whereKey($this->first->getKey())->exists()
     )->toBeFalse()
         ->and($this->loan->refresh()->remaining)->toEqual(12000);
+});
+
+test('a partial repayment lowers the remaining principal after the interest', function (): void {
+    LoanInstallmentTransaction::create([
+        'loan_installment_id' => $this->first->getKey(),
+        'transaction_id' => tx(-3060)->getKey(),
+        'amount' => -3060,
+        'is_accepted' => true,
+    ]);
+
+    expect($this->loan->refresh()->remaining)->toEqual(9000)
+        ->and($this->loan->progress)->toEqual(0.25);
+});
+
+test('a partial repayment smaller than the interest leaves the principal open', function (): void {
+    LoanInstallmentTransaction::create([
+        'loan_installment_id' => $this->first->getKey(),
+        'transaction_id' => tx(-40)->getKey(),
+        'amount' => -40,
+        'is_accepted' => true,
+    ]);
+
+    expect($this->loan->refresh()->remaining)->toEqual(12000);
+});
+
+test('a suggested partial repayment does not lower the remaining principal', function (): void {
+    LoanInstallmentTransaction::create([
+        'loan_installment_id' => $this->first->getKey(),
+        'transaction_id' => tx(-3060)->getKey(),
+        'amount' => -3060,
+        'is_accepted' => false,
+    ]);
+
+    expect($this->loan->refresh()->remaining)->toEqual(12000);
 });
 
 test('un-accepting an assignment restores the transaction balance', function (): void {
@@ -116,4 +151,21 @@ test('an overpaying transaction only covers what the installment needs', functio
     ]);
 
     expect($this->loan->refresh()->remaining)->toEqual(6000);
+});
+
+test('the migration recalculates remaining and progress from the partial repayments', function (): void {
+    LoanInstallmentTransaction::create([
+        'loan_installment_id' => $this->first->getKey(),
+        'transaction_id' => tx(-3060)->getKey(),
+        'amount' => -3060,
+        'is_accepted' => true,
+    ]);
+    DB::table('loans')
+        ->where('id', $this->loan->getKey())
+        ->update(['remaining' => 12000, 'progress' => 0]);
+
+    (require __DIR__ . '/../../../database/migrations/2026_11_25_000001_recalculate_remaining_of_loans.php')->up();
+
+    expect($this->loan->refresh()->remaining)->toEqual(9000)
+        ->and($this->loan->progress)->toEqual(0.25);
 });

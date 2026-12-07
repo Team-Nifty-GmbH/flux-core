@@ -22,6 +22,7 @@ use Illuminate\Contracts\View\Factory;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -263,15 +264,12 @@ abstract class FolderTree extends Component
                 resolve_static(Media::class, 'query')
                     ->where('model_type', morph_alias($this->modelType))
                     ->where('model_id', $this->modelId)
-                    ->where('collection_name', 'LIKE', $path . '%')
                     ->where(function (Builder $query) use ($path): void {
-                        $query->where('collection_name', 'LIKE', $path . '.%')
+                        $query->where('collection_name', 'LIKE', $this->escapeLike($path) . '.%')
                             ->orWhere('collection_name', $path);
                     })
                     ->update([
-                        'collection_name' => DB::raw('CONCAT(\'' . $replace
-                            . '\', SUBSTRING(collection_name, ' . strlen($path) + 1 . '))'
-                        ),
+                        'collection_name' => $this->replacePrefix($replace, $path),
                     ]);
 
                 resolve_static(MediaFolder::class, 'query')
@@ -279,11 +277,11 @@ abstract class FolderTree extends Component
                     ->where('mfm.model_type', morph_alias($this->modelType))
                     ->where('mfm.model_id', $this->modelId)
                     ->where(function (Builder $query) use ($path): void {
-                        $query->where('media_folders.parent_collection', 'LIKE', $path . '.%')
+                        $query->where('media_folders.parent_collection', 'LIKE', $this->escapeLike($path) . '.%')
                             ->orWhere('media_folders.parent_collection', $path);
                     })
                     ->each(fn (MediaFolder $folder) => $folder->update([
-                        'parent_collection' => $replace . substr($folder->parent_collection, strlen($path)),
+                        'parent_collection' => $replace . mb_substr($folder->parent_collection, mb_strlen($path)),
                     ]));
             }
 
@@ -363,39 +361,14 @@ abstract class FolderTree extends Component
         return array_merge($media, $updated->only(['name']));
     }
 
-    protected function resolveSubjectPath(array $subject, ?string $subjectPath): ?string
+    protected function buildCollectionName(array $subject, string $targetPath): string
     {
-        $path = $subjectPath ?? data_get($subject, 'collection_name');
-
-        if (is_null($path)) {
-            $this->toast()
-                ->error(__('Move failed'), __('Could not determine source path.'))
-                ->send();
-        }
-
-        return $path;
-    }
-
-    protected function resolveTargetPath(array $target, ?string $targetPath): ?string
-    {
-        $path = $targetPath ?? data_get($target, 'slug') ?? data_get($target, 'collection_name');
-
-        if (is_null($path)) {
-            $this->toast()
-                ->error(__('Move failed'), __('Could not determine target path.'))
-                ->send();
-        }
-
-        return $path;
-    }
-
-    protected function determineNodeType(array $node): string
-    {
-        return match (true) {
-            ! is_null(data_get($node, 'file_name')) => 'media',
-            is_int(data_get($node, 'id')) => 'folder',
-            default => 'collection',
-        };
+        return $targetPath . '.' . Str::of(data_get($subject, 'name') ?? '')
+            ->lower()
+            ->replace('.', '')
+            ->replace('_', ' ')
+            ->snake()
+            ->toString();
     }
 
     protected function canMove(
@@ -411,6 +384,66 @@ abstract class FolderTree extends Component
             && ! ($subjectType === 'folder' && $targetType !== 'folder')
             && ($subjectType === 'media' || ! $this->readOnly(data_get($subject, 'id'), $subjectPath))
             && ! $this->readOnly(data_get($target, 'id'), $targetPath);
+    }
+
+    protected function determineNodeType(array $node): string
+    {
+        return match (true) {
+            ! is_null(data_get($node, 'file_name')) => 'media',
+            is_int(data_get($node, 'id')) => 'folder',
+            default => 'collection',
+        };
+    }
+
+    protected function escapeLike(string $value): string
+    {
+        return addcslashes($value, '%_\\');
+    }
+
+    protected function findMedia(int $mediaId): ?MediaModel
+    {
+        return resolve_static(MediaModel::class, 'query')
+            ->where('model_type', morph_alias($this->modelType))
+            ->where('model_id', $this->modelId)
+            ->whereKey($mediaId)
+            ->first()
+            ?? resolve_static(MediaModel::class, 'query')
+                ->where('model_type', morph_alias(MediaFolder::class))
+                ->whereKey($mediaId)
+                ->first();
+    }
+
+    protected function moveCollection(array $subject, string $subjectPath, string $targetPath): bool
+    {
+        $newCollectionName = $this->buildCollectionName($subject, $targetPath);
+
+        if ($newCollectionName !== $subjectPath) {
+            resolve_static(Media::class, 'query')
+                ->where('model_type', morph_alias($this->modelType))
+                ->where('model_id', $this->modelId)
+                ->where(function (Builder $query) use ($subjectPath): void {
+                    $query->where('collection_name', 'LIKE', $this->escapeLike($subjectPath) . '.%')
+                        ->orWhere('collection_name', $subjectPath);
+                })
+                ->update([
+                    'collection_name' => $this->replacePrefix($newCollectionName, $subjectPath),
+                ]);
+
+            resolve_static(MediaFolder::class, 'query')
+                ->join('media_folder_model AS mfm', 'media_folders.id', '=', 'mfm.media_folder_id')
+                ->where('mfm.model_type', morph_alias($this->modelType))
+                ->where('mfm.model_id', $this->modelId)
+                ->where('media_folders.parent_collection', $subjectPath)
+                ->update([
+                    'parent_collection' => $newCollectionName,
+                ]);
+        }
+
+        $this->toast()
+            ->success(__('Moved successfully'))
+            ->send();
+
+        return true;
     }
 
     protected function moveFolder(array $subject, array $target): bool
@@ -430,38 +463,6 @@ abstract class FolderTree extends Component
             exception_to_notifications($e, $this, form: $this->folder);
 
             return false;
-        }
-
-        $this->toast()
-            ->success(__('Moved successfully'))
-            ->send();
-
-        return true;
-    }
-
-    protected function moveCollection(array $subject, string $subjectPath, string $targetPath): bool
-    {
-        $newCollectionName = $this->buildCollectionName($subject, $targetPath);
-
-        if ($newCollectionName !== $subjectPath) {
-            resolve_static(Media::class, 'query')
-                ->where('model_type', morph_alias($this->modelType))
-                ->where('model_id', $this->modelId)
-                ->where('collection_name', 'like', $subjectPath . '%')
-                ->update([
-                    'collection_name' => DB::raw(
-                        'CONCAT(\'' . $newCollectionName . '\', SUBSTRING(collection_name, ' . (strlen($subjectPath) + 1) . '))'
-                    ),
-                ]);
-
-            resolve_static(MediaFolder::class, 'query')
-                ->join('media_folder_model AS mfm', 'media_folders.id', '=', 'mfm.media_folder_id')
-                ->where('mfm.model_type', morph_alias($this->modelType))
-                ->where('mfm.model_id', $this->modelId)
-                ->where('media_folders.parent_collection', $subjectPath)
-                ->update([
-                    'parent_collection' => $newCollectionName,
-                ]);
         }
 
         $this->toast()
@@ -517,26 +518,37 @@ abstract class FolderTree extends Component
         return true;
     }
 
-    protected function findMedia(int $mediaId): ?MediaModel
+    protected function replacePrefix(string $replace, string $path): QueryBuilder
     {
-        return resolve_static(MediaModel::class, 'query')
-            ->where('model_type', morph_alias($this->modelType))
-            ->where('model_id', $this->modelId)
-            ->whereKey($mediaId)
-            ->first()
-            ?? resolve_static(MediaModel::class, 'query')
-                ->where('model_type', morph_alias(MediaFolder::class))
-                ->whereKey($mediaId)
-                ->first();
+        return DB::query()->selectRaw(
+            'CONCAT(?, SUBSTRING(collection_name, ?))',
+            [$replace, mb_strlen($path) + 1]
+        );
     }
 
-    protected function buildCollectionName(array $subject, string $targetPath): string
+    protected function resolveSubjectPath(array $subject, ?string $subjectPath): ?string
     {
-        return $targetPath . '.' . Str::of(data_get($subject, 'name') ?? '')
-            ->lower()
-            ->replace('.', '')
-            ->replace('_', ' ')
-            ->snake()
-            ->toString();
+        $path = $subjectPath ?? data_get($subject, 'collection_name');
+
+        if (is_null($path)) {
+            $this->toast()
+                ->error(__('Move failed'), __('Could not determine source path.'))
+                ->send();
+        }
+
+        return $path;
+    }
+
+    protected function resolveTargetPath(array $target, ?string $targetPath): ?string
+    {
+        $path = $targetPath ?? data_get($target, 'slug') ?? data_get($target, 'collection_name');
+
+        if (is_null($path)) {
+            $this->toast()
+                ->error(__('Move failed'), __('Could not determine target path.'))
+                ->send();
+        }
+
+        return $path;
     }
 }
