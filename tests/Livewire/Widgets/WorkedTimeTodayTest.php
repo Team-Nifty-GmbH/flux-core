@@ -1,0 +1,99 @@
+<?php
+
+use FluxErp\Livewire\Widgets\WorkedTimeToday;
+use FluxErp\Models\User;
+use FluxErp\Models\WorkTime;
+use Livewire\Livewire;
+
+function wttWorkDay(int $userId, string $startedAt, ?string $endedAt = null): WorkTime
+{
+    return app(WorkTime::class)->create([
+        'user_id' => $userId,
+        'started_at' => $startedAt,
+        'ended_at' => $endedAt,
+        'is_daily_work_time' => true,
+        'is_pause' => false,
+        'is_locked' => ! is_null($endedAt),
+    ]);
+}
+
+function wttPause(WorkTime $workDay, string $startedAt, ?string $endedAt = null): WorkTime
+{
+    return app(WorkTime::class)->create([
+        'user_id' => $workDay->user_id,
+        'parent_id' => $workDay->getKey(),
+        'started_at' => $startedAt,
+        'ended_at' => $endedAt,
+        'is_daily_work_time' => true,
+        'is_pause' => true,
+        'is_locked' => ! is_null($endedAt),
+    ]);
+}
+
+test('renders successfully', function (): void {
+    Livewire::test(WorkedTimeToday::class)
+        ->assertOk();
+});
+
+test('shows nothing worked when not clocked in today', function (): void {
+    $this->travelTo('2026-12-07 12:00:00');
+
+    wttWorkDay($this->user->getKey(), '2026-12-06 08:00:00', '2026-12-06 16:00:00');
+
+    Livewire::test(WorkedTimeToday::class)
+        ->assertSet('workedMs', 0)
+        ->assertSet('isCounting', false)
+        ->assertSet('isPaused', false)
+        ->assertSet('startedAt', null)
+        ->assertSee(__('Not clocked in today'));
+});
+
+test('counts the running work day without pauses', function (): void {
+    $this->travelTo('2026-12-07 12:00:00');
+
+    $workDay = wttWorkDay($this->user->getKey(), '2026-12-07 08:00:00');
+    wttPause($workDay, '2026-12-07 10:00:00', '2026-12-07 10:30:00');
+
+    Livewire::test(WorkedTimeToday::class)
+        ->assertSet('workedMs', (3 * 60 + 30) * 60000)
+        ->assertSet('isCounting', true)
+        ->assertSet('isPaused', false)
+        ->assertSet('startedAt', '8:00 AM');
+});
+
+test('stands still during a running pause', function (): void {
+    $this->travelTo('2026-12-07 12:00:00');
+
+    $workDay = wttWorkDay($this->user->getKey(), '2026-12-07 08:00:00');
+    wttPause($workDay, '2026-12-07 11:00:00');
+
+    Livewire::test(WorkedTimeToday::class)
+        ->assertSet('workedMs', 3 * 60 * 60000)
+        ->assertSet('isCounting', false)
+        ->assertSet('isPaused', true);
+});
+
+test('adds finished work days of today and ignores other users', function (): void {
+    $this->travelTo('2026-12-07 15:00:00');
+
+    $finished = wttWorkDay($this->user->getKey(), '2026-12-07 07:00:00', '2026-12-07 11:00:00');
+    wttPause($finished, '2026-12-07 09:00:00', '2026-12-07 09:15:00');
+    wttWorkDay($this->user->getKey(), '2026-12-07 14:00:00');
+
+    wttWorkDay(User::factory()->create()->getKey(), '2026-12-07 06:00:00');
+
+    Livewire::test(WorkedTimeToday::class)
+        ->assertSet('workedMs', (4 * 60 + 45) * 60000)
+        ->assertSet('isCounting', true)
+        ->assertSet('startedAt', '7:00 AM');
+});
+
+test('counts a shift running since yesterday in full', function (): void {
+    $this->travelTo('2026-12-07 02:00:00');
+
+    wttWorkDay($this->user->getKey(), '2026-12-06 22:00:00');
+
+    Livewire::test(WorkedTimeToday::class)
+        ->assertSet('workedMs', 4 * 60 * 60000)
+        ->assertSet('isCounting', true);
+});
