@@ -167,7 +167,8 @@ class CreatePaymentRun extends FluxAction
                 }
 
                 if ($model->contact_id !== $contactId) {
-                    $errors[$key . '.order_id'][] = 'All orders of a payment run position must belong to the same contact.';
+                    $errors[$key . '.order_id'][] =
+                        'All orders of a payment run position must belong to the same contact.';
                 }
 
                 $balance = bcround((string) $model->balance, 2);
@@ -196,12 +197,13 @@ class CreatePaymentRun extends FluxAction
                 continue;
             }
 
-            $hasMissingExpenseAccount = resolve_static(Order::class, 'query')
-                ->whereKey(array_column($orders, 'order_id'))
-                ->whereDoesntHave('contact', fn ($query) => $query->whereNotNull('expense_ledger_account_id'))
-                ->exists();
+            $orderIds = array_unique(array_column($orders, 'order_id'));
+            $ordersWithExpenseAccount = resolve_static(Order::class, 'query')
+                ->whereKey($orderIds)
+                ->whereHas('contact', fn ($query) => $query->whereNotNull('expense_ledger_account_id'))
+                ->count();
 
-            if ($hasMissingExpenseAccount) {
+            if ($ordersWithExpenseAccount !== count($orderIds)) {
                 $errors['positions.' . $index . '.orders'] = [
                     'Set an expense ledger account on every contact of a fully offset position.',
                 ];

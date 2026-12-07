@@ -518,6 +518,71 @@ test('a position that nets to zero is rejected when one contact has no expense l
     expect(LedgerBooking::query()->count())->toBe(0);
 });
 
+test('a position that nets to zero is rejected when one order has no contact', function (): void {
+    $invoice = createPaymentRunOrder(OrderTypeEnum::Order);
+    $creditNote = createPaymentRunOrder(OrderTypeEnum::Order, null, ['contact_id' => $invoice->contact_id]);
+
+    $clearing = LedgerAccount::factory()->create(['tenant_id' => $this->dbTenant->getKey()]);
+    $creditor = LedgerAccount::factory()->create(['tenant_id' => $this->dbTenant->getKey()]);
+
+    app(AccountingSettings::class)->clearing_ledger_account_id = $clearing->getKey();
+
+    Contact::query()
+        ->whereKey($invoice->contact_id)
+        ->update(['expense_ledger_account_id' => $creditor->getKey()]);
+    Order::query()
+        ->whereKey($creditNote->getKey())
+        ->update(['contact_id' => null]);
+
+    CreatePaymentRun::assertValidationErrors([
+        'payment_run_type_enum' => 'money_transfer',
+        'positions' => [
+            [
+                'contact_id' => $invoice->contact_id,
+                'orders' => [
+                    ['order_id' => $invoice->getKey(), 'amount' => -500],
+                    ['order_id' => $creditNote->getKey(), 'amount' => 500],
+                ],
+            ],
+        ],
+    ], ['positions.0.orders']);
+
+    expect(LedgerBooking::query()->count())->toBe(0);
+});
+
+test('a position that nets to zero is rejected when the contact of one order is deleted', function (): void {
+    $invoice = createPaymentRunOrder(OrderTypeEnum::Order);
+    $creditNote = createPaymentRunOrder(OrderTypeEnum::Order);
+
+    $clearing = LedgerAccount::factory()->create(['tenant_id' => $this->dbTenant->getKey()]);
+    $creditor = LedgerAccount::factory()->create(['tenant_id' => $this->dbTenant->getKey()]);
+
+    app(AccountingSettings::class)->clearing_ledger_account_id = $clearing->getKey();
+
+    Contact::query()
+        ->whereKey([$invoice->contact_id, $creditNote->contact_id])
+        ->update(['expense_ledger_account_id' => $creditor->getKey()]);
+    Contact::query()
+        ->whereKey($creditNote->contact_id)
+        ->first()
+        ->delete();
+
+    CreatePaymentRun::assertValidationErrors([
+        'payment_run_type_enum' => 'money_transfer',
+        'positions' => [
+            [
+                'contact_id' => $invoice->contact_id,
+                'orders' => [
+                    ['order_id' => $invoice->getKey(), 'amount' => -500],
+                    ['order_id' => $creditNote->getKey(), 'amount' => 500],
+                ],
+            ],
+        ],
+    ], ['positions.0.orders']);
+
+    expect(LedgerBooking::query()->count())->toBe(0);
+});
+
 test('deleting or discarding a run leaves the orders of a netted position paid', function (string $action, array $data): void {
     [$run, $invoice, $creditNote] = createNettedPaymentRun($this);
 
