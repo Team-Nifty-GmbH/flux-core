@@ -952,14 +952,24 @@ test('nothing is moved or renamed into a read-only collection', function (): voi
     ]);
     $media = $order->addMedia(UploadedFile::fake()->createWithContent('a.pdf', "%PDF-1.4\n%%EOF"))
         ->toMediaCollection('files');
+    $invoice = $order->addMedia(UploadedFile::fake()->createWithContent('invoice.pdf', "%PDF-1.4\n%%EOF"))
+        ->toMediaCollection('invoice');
+    $this->user->givePermissionTo(Permission::findOrCreate('action.' . DeleteMediaCollection::name(), 'web'));
 
     Livewire::test(OrderAttachments::class, ['modelId' => $order->getKey()])
+        ->call('deleteCollection', Str::uuid()->toString(), 'Invoice')
+        ->assertReturned(false)
+        ->call('moveItem', ['id' => Str::uuid()->toString(), 'name' => 'Invoice', 'slug' => 'INVOICE'], ['id' => Str::uuid()->toString(), 'name' => 'Files', 'slug' => 'files'], 'INVOICE', 'files')
+        ->assertReturned(false)
+        ->call('saveFolder', ['id' => Str::uuid()->toString(), 'name' => 'Archive', 'path' => 'Invoice'])
+        ->assertReturned(false)
         ->call('moveItem', folderTreeMediaNode($media), ['id' => null, 'name' => 'Invoice', 'slug' => 'invoice'], null, 'invoice')
         ->assertReturned(false)
         ->call('saveFolder', ['id' => Str::uuid()->toString(), 'name' => 'Invoice', 'path' => 'files'])
         ->assertReturned(false);
 
-    expect($media->refresh()->collection_name)->toBe('files');
+    expect($media->refresh()->collection_name)->toBe('files')
+        ->and($invoice->fresh()?->collection_name)->toBe('invoice');
 });
 
 test('moving or deleting a collection only touches that collection and its subcollections', function (): void {

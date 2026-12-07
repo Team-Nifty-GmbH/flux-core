@@ -141,7 +141,22 @@ trait InteractsWithMedia
 
     public function hasReadOnlyMedia(string $collectionName): bool
     {
-        if (data_get($this->getMediaCollection(Str::before($collectionName, '.')), 'readOnly') === true) {
+        $isReadOnly = fn (string $name): bool => data_get(
+            $this->getMediaCollection(Str::before($name, '.')),
+            'readOnly'
+        ) === true;
+
+        // the database compares case and accent insensitive, so check the names it actually matches
+        if ($isReadOnly($collectionName)
+            || $this->media()
+                ->where(function (Builder $query) use ($collectionName): void {
+                    $query->where('collection_name', 'LIKE', Helper::escapeLike($collectionName) . '.%')
+                        ->orWhere('collection_name', $collectionName);
+                })
+                ->distinct()
+                ->pluck('collection_name')
+                ->contains($isReadOnly)
+        ) {
             return true;
         }
 
