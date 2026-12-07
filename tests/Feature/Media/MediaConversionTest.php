@@ -2,6 +2,7 @@
 
 use FluxErp\Models\Contact;
 use FluxErp\Models\Media;
+use FluxErp\Support\MediaLibrary\ImageGenerators\Pdf as PdfGenerator;
 
 beforeEach(function (): void {
     config(['media-library.queue_conversions_by_default' => false]);
@@ -25,6 +26,51 @@ beforeEach(function (): void {
         $image = new Imagick();
         $image->newImage(20, 20, 'white');
         $image->writeImage('tiff:' . $path);
+    };
+
+    $this->pdf = function (array $pages): string {
+        $kids = implode(' ', array_map(fn (int $index): string => ($index + 3) . ' 0 R', array_keys($pages)));
+        $objects = array_merge(
+            [
+                '<< /Type /Catalog /Pages 2 0 R >>',
+                '<< /Type /Pages /Kids [' . $kids . '] /Count ' . count($pages) . ' >>',
+            ],
+            array_map(
+                fn (string $page): string => '<< /Type /Page /Parent 2 0 R ' . $page . ' >>',
+                $pages
+            )
+        );
+
+        $pdf = "%PDF-1.6\n";
+        $offsets = [];
+        foreach ($objects as $index => $object) {
+            $offsets[] = strlen($pdf);
+            $pdf .= ($index + 1) . " 0 obj\n" . $object . "\nendobj\n";
+        }
+
+        $xref = strlen($pdf);
+        $pdf .= "xref\n0 " . (count($objects) + 1) . "\n0000000000 65535 f \n";
+        foreach ($offsets as $offset) {
+            $pdf .= sprintf("%010d 00000 n \n", $offset);
+        }
+
+        $pdf .= 'trailer << /Size ' . (count($objects) + 1) . ' /Root 1 0 R >>'
+            . "\nstartxref\n" . $xref . "\n%%EOF\n";
+
+        $path = sys_get_temp_dir() . '/' . uniqid() . '.pdf';
+        file_put_contents($path, $pdf);
+
+        return $path;
+    };
+
+    $this->renderedLongestSide = function (string $path): int {
+        $rendered = app(PdfGenerator::class)->convert($path);
+
+        [$width, $height] = getimagesize($rendered);
+        unlink($rendered);
+        unlink($path);
+
+        return max($width, $height);
     };
 });
 
@@ -126,6 +172,25 @@ test('an svg is stored without thumbnails and never reaches imagick', function (
         ->and($media->exists)->toBeTrue()
         ->and(file_exists($media->getPath()))->toBeTrue()
         ->and($media->hasGeneratedConversion('thumb'))->toBeFalse();
+});
+
+test('a large format pdf is rendered within the render size', function (string $page): void {
+    $longestSide = ($this->renderedLongestSide)(($this->pdf)([$page]));
+
+    expect($longestSide)->toBeLessThanOrEqual(2000)
+        ->and($longestSide)->toBeGreaterThan(1000);
+})->with([
+    'plotter sheet' => '/MediaBox [0 0 4252 8504]',
+    'page scaled by user unit' => '/MediaBox [0 0 4252 8504] /UserUnit 2',
+]);
+
+test('a regular first page keeps its resolution when a later page is large format', function (): void {
+    $longestSide = ($this->renderedLongestSide)(($this->pdf)([
+        '/MediaBox [0 0 595 842]',
+        '/MediaBox [0 0 4252 8504]',
+    ]));
+
+    expect($longestSide)->toBe(1684);
 });
 
 test('a pdf imagick cannot read is stored without thumbnails', function (): void {
