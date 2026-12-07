@@ -9,8 +9,8 @@ return new class() extends Migration
     public function up(): void
     {
         Schema::table('mail_folders', function (Blueprint $table): void {
+            $table->boolean('is_junk')->default(false)->after('is_active');
             $table->boolean('is_trash')->default(false)->after('is_sent');
-            $table->boolean('is_junk')->default(false)->after('is_trash');
         });
     }
 

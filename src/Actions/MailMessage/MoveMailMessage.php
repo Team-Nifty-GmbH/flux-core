@@ -16,11 +16,11 @@ class MoveMailMessage extends FluxAction
 {
     protected ?Communication $message = null;
 
+    protected ?MailFolder $target = null;
+
     protected ?string $remoteId = null;
 
     protected bool $moved = false;
-
-    protected ?MailFolder $target = null;
 
     public static function models(): array
     {
@@ -34,18 +34,14 @@ class MoveMailMessage extends FluxAction
 
     public function performAction(): Communication
     {
-        // The mail server is the source of truth: only once it moved the mail, flux follows.
-        // A retried transaction must not move it a second time.
         if (! $this->moved) {
             $this->remoteId = $this->driver()->moveMessage($this->message, $this->target);
             $this->moved = true;
         }
 
-        // Without a reported id the next sync of the target folder finds the mail by its
-        // message id and stores the new id.
         return UpdateCommunication::make([
-            'id' => $this->message->getKey(),
-            'mail_folder_id' => $this->target->getKey(),
+            'id' => $this->message?->getKey(),
+            'mail_folder_id' => $this->target?->getKey(),
             'message_uid' => $this->remoteId,
             'communication_type_enum' => CommunicationTypeEnum::Mail,
         ])
@@ -60,31 +56,36 @@ class MoveMailMessage extends FluxAction
         $this->message = resolve_static(Communication::class, 'query')
             ->whereKey($this->getData('id'))
             ->with('mailAccount')
-            ->first();
+            ->first(['id', 'mail_account_id', 'mail_folder_id', 'message_uid']);
         $this->target = resolve_static(MailFolder::class, 'query')
             ->whereKey($this->getData('mail_folder_id'))
-            ->first();
+            ->first(['id', 'mail_account_id', 'slug', 'remote_id']);
 
         $errors = [];
 
-        if (! $this->message->mail_account_id
-            || $this->message->mail_account_id !== $this->target->mail_account_id
-        ) {
-            $errors['mail_folder_id'][] = __('The target must be a mail folder of the same mail account.');
-        } elseif ($this->message->mail_folder_id === $this->target->getKey()) {
-            $errors['mail_folder_id'][] = __('The mail is already in this mail folder.');
-        } elseif (! $this->message->mail_folder_id || blank($this->message->message_uid)) {
-            $errors['id'][] = __('The mail is not synced with its mail server yet.');
-        } elseif (! $this->driver() instanceof MovesMailMessages
-            || in_array($this->message->mailAccount->protocol, ['pop3', 'nntp'], true)
-        ) {
-            $errors['id'][] = __('This mail account cannot move mails.');
-        } elseif ($this->message->mailAccount->isSyncPaused()) {
-            $errors['id'][] = __('The mail account is paused after failed logins.');
+        switch (true) {
+            case ! $this->message->mail_account_id
+                || $this->message->mail_account_id !== $this->target->mail_account_id:
+                $errors['mail_folder_id'][] = 'The target must be a mail folder of the same mail account.';
+                break;
+            case $this->message->mail_folder_id === $this->target->getKey():
+                $errors['mail_folder_id'][] = 'The mail is already in this mail folder.';
+                break;
+            case ! $this->message->mail_folder_id || blank($this->message->message_uid):
+                $errors['id'][] = 'The mail is not synced with its mail server yet.';
+                break;
+            case ! $this->driver() instanceof MovesMailMessages
+                || in_array($this->message->mailAccount->protocol, ['pop3', 'nntp'], true):
+                $errors['id'][] = 'This mail account cannot move mails.';
+                break;
+            case $this->message->mailAccount->isSyncPaused():
+                $errors['id'][] = 'The mail account is paused after failed logins.';
+                break;
         }
 
         if ($errors) {
-            throw ValidationException::withMessages($errors)->errorBag('moveMailMessage');
+            throw ValidationException::withMessages($errors)
+                ->errorBag('moveMailMessage');
         }
     }
 

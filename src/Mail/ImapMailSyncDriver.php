@@ -18,6 +18,33 @@ class ImapMailSyncDriver implements MailSyncDriver, MovesMailMessages, ReportsSy
 {
     protected ?Closure $progressCallback = null;
 
+    public function moveMessage(Communication $message, MailFolder $target): ?string
+    {
+        $client = $message->mailAccount->getImapClient()
+            ?? throw new RuntimeException('Mail account ' . $message->mail_account_id . ' is not connected.');
+
+        $source = $message->mailFolder;
+        $status = $client->openFolder($source->slug, true);
+
+        if ($source->uid_validity && (int) data_get($status, 'uidvalidity') !== $source->uid_validity) {
+            throw new RuntimeException('The uids of mail folder ' . $source->getKey() . ' changed, sync it first.');
+        }
+
+        $response = $client->getConnection()
+            ->moveMessage($target->slug, (int) $message->message_uid, null, IMAP::ST_UID)
+            ->validatedData();
+
+        if (! preg_match(
+            '/\[COPYUID \d+ \d+ (\d+)]/i',
+            implode("\n", Arr::flatten(Arr::wrap($response))),
+            $matches
+        )) {
+            throw new RuntimeException('The mail server did not confirm moving mail ' . $message->getKey() . '.');
+        }
+
+        return $matches[1];
+    }
+
     public function syncFolders(MailAccount $account): array
     {
         return $account->syncFolders();
@@ -62,35 +89,6 @@ class ImapMailSyncDriver implements MailSyncDriver, MovesMailMessages, ReportsSy
                 ->validate()
                 ->execute();
         }
-    }
-
-    public function moveMessage(Communication $message, MailFolder $target): ?string
-    {
-        $client = $message->mailAccount->getImapClient()
-            ?? throw new RuntimeException('Mail account ' . $message->mail_account_id . ' is not connected.');
-
-        $source = $message->mailFolder;
-        $status = $client->openFolder($source->slug, true);
-
-        // After a UIDVALIDITY change the stored uid may name another mail.
-        if ($source->uid_validity && (int) data_get($status, 'uidvalidity') !== $source->uid_validity) {
-            throw new RuntimeException('The uids of mail folder ' . $source->getKey() . ' changed, sync it first.');
-        }
-
-        $response = $client->getConnection()
-            ->moveMessage($target->slug, (int) $message->message_uid, null, IMAP::ST_UID)
-            ->validatedData();
-
-        // A UID MOVE of a uid that is gone answers OK as well, only COPYUID proves a mail was moved.
-        if (! preg_match(
-            '/\[COPYUID \d+ \d+ (\d+)]/i',
-            implode("\n", Arr::flatten(Arr::wrap($response))),
-            $matches
-        )) {
-            throw new RuntimeException('The mail server did not confirm moving mail ' . $message->getKey() . '.');
-        }
-
-        return $matches[1];
     }
 
     public function testConnection(MailAccount $account): bool

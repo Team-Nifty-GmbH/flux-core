@@ -16,8 +16,7 @@ class MailFolder extends FluxModel
     protected static function booted(): void
     {
         static::saved(function (MailFolder $mailFolder): void {
-            // A mail account keeps its sent, deleted and junk mails in exactly one folder each.
-            foreach (['is_sent', 'is_trash', 'is_junk'] as $flag) {
+            foreach (['is_junk', 'is_sent', 'is_trash'] as $flag) {
                 if (! $mailFolder->{$flag}
                     || (! $mailFolder->wasChanged($flag) && ! $mailFolder->wasRecentlyCreated)
                 ) {

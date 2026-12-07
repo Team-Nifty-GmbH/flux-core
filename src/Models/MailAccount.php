@@ -342,16 +342,13 @@ class MailAccount extends FluxModel
     }
 
     /**
-     * Deleted and junk mails are moved by name, so unlike the sent folder an existing folder is
-     * marked too, as long as the mail account has no such folder yet. A folder marked by hand wins.
-     *
      * @return array<string, bool>
      */
-    protected function trashAndJunkFlags(Folder $folder): array
+    protected function junkAndTrashFlags(Folder $folder): array
     {
         $names = [
-            'is_trash' => ['Trash', 'Deleted Items', 'Deleted Messages', 'Deleted'],
             'is_junk' => ['Junk', 'Spam', 'Junk E-Mail', 'Junk Email'],
+            'is_trash' => ['Trash', 'Deleted Items', 'Deleted Messages', 'Deleted'],
         ];
 
         return collect($names)
@@ -384,7 +381,7 @@ class MailAccount extends FluxModel
             // selecting it fails. Keep it for the tree, but never sync its messages.
             ...($folder->no_select ? ['is_active' => false] : []),
             ...(! $mailFolder && $this->isNewSentFolder($folder) ? ['is_sent' => true] : []),
-            ...$this->trashAndJunkFlags($folder),
+            ...$this->junkAndTrashFlags($folder),
         ])
             ->validate()
             ->execute();
