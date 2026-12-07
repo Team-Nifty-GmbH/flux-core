@@ -112,6 +112,29 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
                 }
             }
         });
+
+        static::deleted(function (WorkTime $workTime): void {
+            if (! $workTime->employee_id
+                || ! $workTime->is_daily_work_time
+                || ! $workTime->is_locked
+                || resolve_static(EmployeeDay::class, 'query')
+                    ->where('employee_id', $workTime->employee_id)
+                    ->where('date', $workTime->started_at->toDateString())
+                    ->doesntExist()
+            ) {
+                return;
+            }
+
+            try {
+                CloseEmployeeDay::make([
+                    'employee_id' => $workTime->employee_id,
+                    'date' => $workTime->started_at,
+                ])
+                    ->validate()
+                    ->execute();
+            } catch (Throwable) {
+            }
+        });
     }
 
     // Public static methods
