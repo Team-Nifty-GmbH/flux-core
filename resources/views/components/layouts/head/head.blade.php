@@ -34,6 +34,17 @@
     content="{{ config('session.lifetime') * 60 + 1 }}"
 />
 @stack('meta')
+<script>
+    window.translations = @js([
+        'Are you sure?' => __('Are you sure?'),
+        'Cancel' => __('Cancel'),
+        'Confirm' => __('Confirm'),
+        'Could not load PDF' => __('Could not load PDF'),
+        'Download' => __('Download'),
+        'File cannot be previewed' => __('File cannot be previewed'),
+        'Loading...' => __('Loading...'),
+    ]);
+</script>
 <tallstackui:script />
 @stack('scripts')
 {{ $slot }}
