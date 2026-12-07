@@ -3048,6 +3048,7 @@
     "The number of serial numbers must match the amount": "Die Anzahl der Seriennummern muss der Menge entsprechen",
     "The order is already invoiced.": "Der Auftrag ist bereits berechnet.",
     "The order is locked.": "Der Auftrag ist gesperrt.",
+    "The order must be a purchase order.": "Der Auftrag muss ein Einkaufsauftrag sein.",
     "The order must belong to the loan tenant.": "Der Auftrag muss zum Mandanten des Darlehens gehören.",
     "The order must belong to the supplier of the purchase invoice.": "Der Auftrag muss zum Lieferanten der Eingangsrechnung gehören.",
     "The order total will be changed to the payment amount. Continue?": "Der Auftragsgesamtbetrag wird auf den Zahlbetrag geändert. Fortfahren?",
