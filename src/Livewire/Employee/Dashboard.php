@@ -29,6 +29,8 @@ class Dashboard extends BaseDashboard
         'end' => null,
     ];
 
+    protected bool $hasRoleDashboards = false;
+
     public static function getDefaultWidgets(): array
     {
         return static::mapDefaultWidgets(

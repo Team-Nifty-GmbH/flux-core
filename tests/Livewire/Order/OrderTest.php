@@ -19,6 +19,7 @@ use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\Schedule;
+use FluxErp\Models\Tenant;
 use FluxErp\Models\Transaction;
 use FluxErp\Models\VatRate;
 use FluxErp\States\Order\DeliveryState\Delivered;
@@ -414,6 +415,39 @@ test('replicating into a purchase order type clears the delivery address on cont
         ->assertOk()
         ->assertSet('replicateOrder.address_invoice_id', $supplier->invoice_address_id)
         ->assertSet('replicateOrder.address_delivery_id', null);
+});
+
+test('a purchase order takes the purchase payment type of the supplier on contact change', function (): void {
+    $salesPaymentType = PaymentType::factory()
+        ->hasAttached(factory: $this->dbTenant, relationship: 'tenants')
+        ->create(['is_sales' => true]);
+    $purchasePaymentType = PaymentType::factory()
+        ->hasAttached(factory: $this->dbTenant, relationship: 'tenants')
+        ->create(['is_purchase' => true]);
+    $supplier = Contact::factory()->create([
+        'payment_type_id' => $salesPaymentType->getKey(),
+        'purchase_payment_type_id' => $purchasePaymentType->getKey(),
+    ]);
+    $supplierAddress = Address::factory()->create([
+        'contact_id' => $supplier->getKey(),
+    ]);
+    $supplier->update([
+        'invoice_address_id' => $supplierAddress->getKey(),
+        'main_address_id' => $supplierAddress->getKey(),
+    ]);
+
+    $this->order->update([
+        'order_type_id' => OrderType::factory()->create([
+            'order_type_enum' => OrderTypeEnum::Purchase,
+            'is_active' => true,
+        ])->getKey(),
+    ]);
+
+    Livewire::test(OrderView::class, ['id' => $this->order->getKey()])
+        ->set('order.contact_id', $supplier->getKey())
+        ->call('fetchContactData')
+        ->assertOk()
+        ->assertSet('order.payment_type_id', $purchasePaymentType->getKey());
 });
 
 test('get additional model actions', function (): void {
@@ -2120,4 +2154,68 @@ test('documents modal hides the email column without the send mail permission', 
 
     Livewire::test(OrderView::class, ['id' => $this->order->id])
         ->assertSeeHtml('selectedPrintLayouts.email');
+});
+
+test('changing the invoice address of a purchase order takes the purchase payment type of the supplier', function (): void {
+    $salesPaymentType = PaymentType::factory()
+        ->hasAttached(factory: $this->dbTenant, relationship: 'tenants')
+        ->create(['is_sales' => true]);
+    $purchasePaymentType = PaymentType::factory()
+        ->hasAttached(factory: $this->dbTenant, relationship: 'tenants')
+        ->create(['is_purchase' => true]);
+    $supplier = Contact::factory()->create([
+        'payment_type_id' => $salesPaymentType->getKey(),
+        'purchase_payment_type_id' => $purchasePaymentType->getKey(),
+    ]);
+    $supplierAddress = Address::factory()->create([
+        'contact_id' => $supplier->getKey(),
+    ]);
+
+    $this->order->update([
+        'order_type_id' => OrderType::factory()->create([
+            'order_type_enum' => OrderTypeEnum::Purchase,
+            'is_active' => true,
+        ])->getKey(),
+    ]);
+
+    Livewire::test(OrderView::class, ['id' => $this->order->getKey()])
+        ->set('order.address_invoice_id', $supplierAddress->getKey())
+        ->assertOk()
+        ->assertSet('order.payment_type_id', $purchasePaymentType->getKey());
+});
+
+test('replicate order types are limited to the tenant of the order', function (): void {
+    $otherTenant = Tenant::factory()->create();
+
+    OrderType::factory()
+        ->count(10)
+        ->hasAttached(factory: $otherTenant, relationship: 'tenants')
+        ->create(['is_active' => true, 'is_hidden' => false]);
+
+    $refund = OrderType::factory()
+        ->hasAttached(factory: $this->dbTenant, relationship: 'tenants')
+        ->create([
+            'order_type_enum' => OrderTypeEnum::Refund,
+            'is_active' => true,
+            'is_hidden' => false,
+        ]);
+
+    $hidden = OrderType::factory()
+        ->hasAttached(factory: $this->dbTenant, relationship: 'tenants')
+        ->create(['is_active' => true, 'is_hidden' => true]);
+
+    Livewire::test(OrderView::class, ['id' => $this->order->id])
+        ->assertViewHas(
+            'orderTypes',
+            function (array $orderTypes) use ($refund, $hidden, $otherTenant): bool {
+                $ids = array_column($orderTypes, 'id');
+
+                return in_array($refund->getKey(), $ids)
+                    && ! in_array($hidden->getKey(), $ids)
+                    && OrderType::query()
+                        ->whereKey($ids)
+                        ->whereRelation('tenants', 'tenant_id', $otherTenant->getKey())
+                        ->doesntExist();
+            }
+        );
 });
