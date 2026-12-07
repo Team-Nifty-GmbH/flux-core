@@ -34,6 +34,8 @@ class CreatePaymentRun extends FluxAction
 
     public function performAction(): Model
     {
+        $this->validateData();
+
         $positions = Arr::pull($this->data, 'positions');
 
         $paymentRun = app(PaymentRun::class, ['attributes' => $this->data]);
@@ -162,6 +164,7 @@ class CreatePaymentRun extends FluxAction
         $positions = $this->getData('positions') ?? [];
         $models = resolve_static(Order::class, 'query')
             ->whereKey(data_get($positions, '*.orders.*.order_id') ?? [])
+            ->lockForUpdate()
             ->get(['id', 'contact_id', 'balance', 'payment_state'])
             ->keyBy(fn (Order $order) => $order->getKey());
 

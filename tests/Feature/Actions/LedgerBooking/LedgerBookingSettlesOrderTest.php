@@ -183,3 +183,22 @@ test('moving the source recalculates the order it left and the one it reached', 
         ->and((float) $to->refresh()->balance)->toBe(0.0)
         ->and($to->payment_state)->toBeInstanceOf(Paid::class);
 });
+
+test('moving the source to an order of the other direction settles it towards its open balance', function (): void {
+    $from = ($this->createOrder)(OrderTypeEnum::Purchase, -1190);
+    $to = ($this->createOrder)(OrderTypeEnum::Order, 1190);
+
+    $booking = ($this->book)($from, 1190);
+
+    UpdateLedgerBooking::make([
+        'id' => $booking->getKey(),
+        'source_type' => $to->getMorphClass(),
+        'source_id' => $to->getKey(),
+    ])
+        ->validate()
+        ->execute();
+
+    expect((float) $from->refresh()->balance)->toBe(-1190.0)
+        ->and((float) $to->refresh()->balance)->toBe(0.0)
+        ->and($to->payment_state)->toBeInstanceOf(Paid::class);
+});
