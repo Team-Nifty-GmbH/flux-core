@@ -7,6 +7,7 @@ use FluxErp\Models\Media;
 use FluxErp\Models\MediaFolder;
 use FluxErp\Rulesets\Media\DeleteMediaCollectionRuleset;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\ValidationException;
 
 class DeleteMediaCollection extends FluxAction
 {
@@ -42,5 +43,19 @@ class DeleteMediaCollection extends FluxAction
             ->each(fn (MediaFolder $folder) => $folder->delete());
 
         return $deleted;
+    }
+
+    protected function validateData(): void
+    {
+        parent::validateData();
+
+        if (morph_to($this->getData('model_type'), $this->getData('model_id'))
+            ->hasReadOnlyMedia($this->getData('collection_name'))
+        ) {
+            throw ValidationException::withMessages([
+                'collection_name' => ['The media collection is read-only and cannot be modified.'],
+            ])
+                ->errorBag('deleteMediaCollection');
+        }
     }
 }

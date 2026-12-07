@@ -10,6 +10,7 @@ use FluxErp\Traits\Model\ResolvesRelationsThroughContainer;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
+use Illuminate\Support\Str;
 use Spatie\MediaLibrary\MediaCollections\Models\Media as BaseMedia;
 
 class Media extends BaseMedia
@@ -90,7 +91,10 @@ class Media extends BaseMedia
 
     public function isReadOnly(): bool
     {
-        return data_get($this->getCollection(), 'readOnly') === true
+        return data_get(
+            $this->model?->getMediaCollection(Str::before($this->collection_name ?? '', '.')),
+            'readOnly'
+        ) === true
             || ($this->model instanceof MediaFolder && $this->model->isReadOnly());
     }
 

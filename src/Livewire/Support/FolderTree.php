@@ -13,6 +13,7 @@ use FluxErp\Livewire\Forms\MediaFolderForm;
 use FluxErp\Models\Media;
 use FluxErp\Models\Media as MediaModel;
 use FluxErp\Models\MediaFolder;
+use FluxErp\Models\Pivots\MediaFolderModel;
 use FluxErp\Traits\Livewire\Actions;
 use FluxErp\Traits\Livewire\BindsModelRecord;
 use FluxErp\Traits\Livewire\LoadsMediaTree;
@@ -163,10 +164,10 @@ abstract class FolderTree extends Component
         $baseCollection = str_contains($collectionName, '.') ?
             explode('.', $collectionName)[0] : $collectionName;
 
-        return resolve_static(MediaFolder::class, 'query')
+        return (is_int($id) && resolve_static(MediaFolder::class, 'query')
             ->whereKey($id)
             ->where('max_files', 1)
-            ->exists()
+            ->exists())
             ?: (
                 data_get(
                     resolve_static($this->modelType, 'query')
@@ -224,10 +225,11 @@ abstract class FolderTree extends Component
 
         // in case there is no rule for the folder - $baseCollection
         // enable upload
-        return resolve_static(MediaFolder::class, 'query')
+        // collection ids are uuid strings, only integer ids are folders
+        return (is_int($id) && resolve_static(MediaFolder::class, 'query')
             ->whereKey($id)
             ->first()
-            ?->isReadOnly()
+            ?->isReadOnly())
             ?: (
                 data_get(
                     resolve_static($this->modelType, 'query')
@@ -258,6 +260,14 @@ abstract class FolderTree extends Component
                 ->toString();
             $path = data_get($attributes, 'path') ?? '';
             $replace = Str::replaceLast(Str::afterLast($path, '.'), $attributes['slug'], $path);
+
+            if ($path !== $replace && $this->collectionIsReadOnly($path)) {
+                $this->toast()
+                    ->error(__('This operation is not allowed.'))
+                    ->send();
+
+                return false;
+            }
 
             if ($path !== $replace) {
                 resolve_static(Media::class, 'query')
@@ -410,6 +420,7 @@ abstract class FolderTree extends Component
             && $targetType !== 'media'
             && ! ($subjectType === 'folder' && $targetType !== 'folder')
             && ($subjectType === 'media' || ! $this->readOnly(data_get($subject, 'id'), $subjectPath))
+            && ($subjectType !== 'collection' || ! $this->collectionIsReadOnly($subjectPath))
             && ! $this->readOnly(data_get($target, 'id'), $targetPath);
     }
 
@@ -483,7 +494,7 @@ abstract class FolderTree extends Component
 
         $media = $this->findMedia(data_get($subject, 'id'));
 
-        if (! $media) {
+        if (! $media || ! $targetModel || ($targetType === 'folder' && ! $this->isTreeFolder($targetModel))) {
             $this->toast()
                 ->error(__('Move failed'), __('Media not found.'))
                 ->send();
@@ -517,17 +528,35 @@ abstract class FolderTree extends Component
         return true;
     }
 
+    protected function collectionIsReadOnly(string $path): bool
+    {
+        return resolve_static($this->modelType, 'query')
+            ->whereKey($this->modelId)
+            ->first()
+            ?->hasReadOnlyMedia($path) ?? true;
+    }
+
     protected function findMedia(int $mediaId): ?MediaModel
     {
-        return resolve_static(MediaModel::class, 'query')
-            ->where('model_type', morph_alias($this->modelType))
-            ->where('model_id', $this->modelId)
-            ->whereKey($mediaId)
-            ->first()
-            ?? resolve_static(MediaModel::class, 'query')
-                ->where('model_type', morph_alias(MediaFolder::class))
-                ->whereKey($mediaId)
-                ->first();
+        $media = resolve_static(MediaModel::class, 'query')->whereKey($mediaId)->first();
+
+        return match (true) {
+            $media?->model_type === morph_alias($this->modelType)
+                && (int) $media->model_id === (int) $this->modelId,
+            $media?->model_type === morph_alias(MediaFolder::class)
+                && $this->isTreeFolder($media->model) => $media,
+            default => null,
+        };
+    }
+
+    protected function isTreeFolder(?MediaFolder $folder): bool
+    {
+        return $folder
+            && resolve_static(MediaFolderModel::class, 'query')
+                ->whereIntegerInRaw('media_folder_id', array_merge([$folder->getKey()], $folder->ancestorKeys()))
+                ->where('model_type', morph_alias($this->modelType))
+                ->where('model_id', $this->modelId)
+                ->exists();
     }
 
     protected function buildCollectionName(array $subject, string $targetPath): string

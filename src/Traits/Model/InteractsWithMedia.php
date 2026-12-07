@@ -138,6 +138,23 @@ trait InteractsWithMedia
         return $this->morphToMany(MediaFolder::class, 'model', 'media_folder_model');
     }
 
+    public function hasReadOnlyMedia(string $collectionName): bool
+    {
+        if (data_get($this->getMediaCollection(Str::before($collectionName, '.')), 'readOnly') === true) {
+            return true;
+        }
+
+        return $this->mediaFolders()
+            ->where(function (Builder $query) use ($collectionName): void {
+                $query->where('parent_collection', 'LIKE', $collectionName . '.%')
+                    ->orWhere('parent_collection', $collectionName);
+            })
+            ->get(['media_folders.id', 'media_folders.is_readonly'])
+            ->contains(fn (MediaFolder $folder): bool => $folder->is_readonly
+                || $folder->getAllDescendantsQuery()->where('is_readonly', true)->exists()
+            );
+    }
+
     /**
      * @throws InvalidManipulation
      */
