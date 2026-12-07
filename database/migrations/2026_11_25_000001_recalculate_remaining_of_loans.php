@@ -25,8 +25,8 @@ return new class() extends Migration
                     GROUP BY loan_installment_id
                 ) AS coverage ON coverage.loan_installment_id = loan_installments.id
                 WHERE loan_installments.loan_id = loans.id
-                  AND loan_installments.deleted_at IS NULL
                   AND loan_installments.is_paid = 0
+                  AND loan_installments.deleted_at IS NULL
                   AND COALESCE(coverage.amount, 0)
                       < ROUND(loan_installments.principal_amount + loan_installments.interest_amount, 2)
             ), 2)
@@ -39,8 +39,5 @@ return new class() extends Migration
         SQL);
     }
 
-    public function down(): void
-    {
-        //
-    }
+    public function down(): void {}
 };
