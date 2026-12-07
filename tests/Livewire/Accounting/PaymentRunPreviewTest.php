@@ -231,6 +231,36 @@ test('a capped credit note grows back once the payable is raised again', functio
         ->toBe('200.00');
 });
 
+test('an amount the bc functions cannot read leaves the row unchanged', function (string $amount): void {
+    $invoice = createPaymentRunOrder($this->purchaseType, '-1000.00');
+
+    session(['payment_run_preview_orders' => [$invoice->getKey()]]);
+    session(['payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer]);
+
+    $component = Livewire::test(PaymentRunPreview::class);
+
+    $component->set('groups.0.orders.0.amount', $amount)
+        ->call('applyAmount', $component->get('groups')[0]['key'], $invoice->getKey(), $amount)
+        ->assertOk()
+        ->assertSet('groups.0.amount', '-1000.00')
+        ->assertSet('groups.0.orders.0.amount', '-1000.00');
+})->with(['1e3', 'abc']);
+
+test('an amount the bc functions cannot read creates no payment run', function (): void {
+    $invoice = createPaymentRunOrder($this->purchaseType, '-1000.00');
+
+    session(['payment_run_preview_orders' => [$invoice->getKey()]]);
+    session(['payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer]);
+
+    Livewire::test(PaymentRunPreview::class)
+        ->set('groups.0.orders.0.amount', '1e3')
+        ->call('createPaymentRun')
+        ->assertOk()
+        ->assertNoRedirect();
+
+    expect(PaymentRun::query()->count())->toBe(0);
+});
+
 test('removing a suggested credit note raises the transfer again', function (): void {
     $invoice = createPaymentRunOrder($this->purchaseType, '-1000.00');
     $creditNote = createPaymentRunOrder($this->refundType, '200.00', ['contact_id' => $invoice->contact_id]);

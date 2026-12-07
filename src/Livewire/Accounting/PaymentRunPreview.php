@@ -8,6 +8,7 @@ use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Enums\PaymentRunTypeEnum;
 use FluxErp\Enums\SepaMandateTypeEnum;
 use FluxErp\Models\Order;
+use FluxErp\Rules\Numeric;
 use FluxErp\States\Order\PaymentState\Open as OrderOpen;
 use FluxErp\States\PaymentRun\Open;
 use FluxErp\Support\PaymentRunPositionBuilder;
@@ -15,6 +16,7 @@ use FluxErp\Traits\Livewire\Actions;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Renderless;
@@ -84,6 +86,12 @@ class PaymentRunPreview extends Component
     #[Renderless]
     public function applyAmount(string $groupKey, int $orderId, string $amount): void
     {
+        if (Validator::make(['amount' => $amount ?: 0], ['amount' => app(Numeric::class)])->fails()) {
+            $this->applyBalance($groupKey, $orderId);
+
+            return;
+        }
+
         $this->setRowAmount($groupKey, $orderId, fn (): string => bcround($amount ?: 0, 2));
     }
 
@@ -119,6 +127,14 @@ class PaymentRunPreview extends Component
     public function createPaymentRun(): void
     {
         $paymentRunTypeEnum = PaymentRunTypeEnum::from($this->paymentRunTypeEnum);
+
+        try {
+            Validator::validate($this->groups, ['*.orders.*.amount' => ['nullable', app(Numeric::class)]]);
+        } catch (ValidationException $e) {
+            exception_to_notifications($e, $this);
+
+            return;
+        }
 
         $positions = collect($this->groups)
             ->map(fn (array $group) => [
