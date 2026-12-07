@@ -361,39 +361,14 @@ abstract class FolderTree extends Component
         return array_merge($media, $updated->only(['name']));
     }
 
-    protected function resolveSubjectPath(array $subject, ?string $subjectPath): ?string
+    protected function buildCollectionName(array $subject, string $targetPath): string
     {
-        $path = $subjectPath ?? data_get($subject, 'collection_name');
-
-        if (is_null($path)) {
-            $this->toast()
-                ->error(__('Move failed'), __('Could not determine source path.'))
-                ->send();
-        }
-
-        return $path;
-    }
-
-    protected function resolveTargetPath(array $target, ?string $targetPath): ?string
-    {
-        $path = $targetPath ?? data_get($target, 'slug') ?? data_get($target, 'collection_name');
-
-        if (is_null($path)) {
-            $this->toast()
-                ->error(__('Move failed'), __('Could not determine target path.'))
-                ->send();
-        }
-
-        return $path;
-    }
-
-    protected function determineNodeType(array $node): string
-    {
-        return match (true) {
-            ! is_null(data_get($node, 'file_name')) => 'media',
-            is_int(data_get($node, 'id')) => 'folder',
-            default => 'collection',
-        };
+        return $targetPath . '.' . Str::of(data_get($subject, 'name') ?? '')
+            ->lower()
+            ->replace('.', '')
+            ->replace('_', ' ')
+            ->snake()
+            ->toString();
     }
 
     protected function canMove(
@@ -411,30 +386,31 @@ abstract class FolderTree extends Component
             && ! $this->readOnly(data_get($target, 'id'), $targetPath);
     }
 
-    protected function moveFolder(array $subject, array $target): bool
+    protected function determineNodeType(array $node): string
     {
-        try {
-            UpdateMediaFolder::make([
-                'id' => data_get($subject, 'id'),
-                'parent_id' => is_int($parentId = data_get($target, 'id')) ? $parentId : null,
-                'parent_collection' => data_get($target, 'slug'),
-                'model_type' => morph_alias($this->modelType),
-                'model_id' => $this->modelId,
-            ])
-                ->checkPermission()
-                ->validate()
-                ->execute();
-        } catch (UnauthorizedException|ValidationException $e) {
-            exception_to_notifications($e, $this, form: $this->folder);
+        return match (true) {
+            ! is_null(data_get($node, 'file_name')) => 'media',
+            is_int(data_get($node, 'id')) => 'folder',
+            default => 'collection',
+        };
+    }
 
-            return false;
-        }
+    protected function escapeLike(string $value): string
+    {
+        return addcslashes($value, '%_\\');
+    }
 
-        $this->toast()
-            ->success(__('Moved successfully'))
-            ->send();
-
-        return true;
+    protected function findMedia(int $mediaId): ?MediaModel
+    {
+        return resolve_static(MediaModel::class, 'query')
+            ->where('model_type', morph_alias($this->modelType))
+            ->where('model_id', $this->modelId)
+            ->whereKey($mediaId)
+            ->first()
+            ?? resolve_static(MediaModel::class, 'query')
+                ->where('model_type', morph_alias(MediaFolder::class))
+                ->whereKey($mediaId)
+                ->first();
     }
 
     protected function moveCollection(array $subject, string $subjectPath, string $targetPath): bool
@@ -461,6 +437,32 @@ abstract class FolderTree extends Component
                 ->update([
                     'parent_collection' => $newCollectionName,
                 ]);
+        }
+
+        $this->toast()
+            ->success(__('Moved successfully'))
+            ->send();
+
+        return true;
+    }
+
+    protected function moveFolder(array $subject, array $target): bool
+    {
+        try {
+            UpdateMediaFolder::make([
+                'id' => data_get($subject, 'id'),
+                'parent_id' => is_int($parentId = data_get($target, 'id')) ? $parentId : null,
+                'parent_collection' => data_get($target, 'slug'),
+                'model_type' => morph_alias($this->modelType),
+                'model_id' => $this->modelId,
+            ])
+                ->checkPermission()
+                ->validate()
+                ->execute();
+        } catch (UnauthorizedException|ValidationException $e) {
+            exception_to_notifications($e, $this, form: $this->folder);
+
+            return false;
         }
 
         $this->toast()
@@ -508,24 +510,6 @@ abstract class FolderTree extends Component
         return true;
     }
 
-    protected function findMedia(int $mediaId): ?MediaModel
-    {
-        return resolve_static(MediaModel::class, 'query')
-            ->where('model_type', morph_alias($this->modelType))
-            ->where('model_id', $this->modelId)
-            ->whereKey($mediaId)
-            ->first()
-            ?? resolve_static(MediaModel::class, 'query')
-                ->where('model_type', morph_alias(MediaFolder::class))
-                ->whereKey($mediaId)
-                ->first();
-    }
-
-    protected function escapeLike(string $value): string
-    {
-        return addcslashes($value, '%_\\');
-    }
-
     protected function replacePrefix(string $replace, string $path): QueryBuilder
     {
         return DB::query()->selectRaw(
@@ -534,13 +518,29 @@ abstract class FolderTree extends Component
         );
     }
 
-    protected function buildCollectionName(array $subject, string $targetPath): string
+    protected function resolveSubjectPath(array $subject, ?string $subjectPath): ?string
     {
-        return $targetPath . '.' . Str::of(data_get($subject, 'name') ?? '')
-            ->lower()
-            ->replace('.', '')
-            ->replace('_', ' ')
-            ->snake()
-            ->toString();
+        $path = $subjectPath ?? data_get($subject, 'collection_name');
+
+        if (is_null($path)) {
+            $this->toast()
+                ->error(__('Move failed'), __('Could not determine source path.'))
+                ->send();
+        }
+
+        return $path;
+    }
+
+    protected function resolveTargetPath(array $target, ?string $targetPath): ?string
+    {
+        $path = $targetPath ?? data_get($target, 'slug') ?? data_get($target, 'collection_name');
+
+        if (is_null($path)) {
+            $this->toast()
+                ->error(__('Move failed'), __('Could not determine target path.'))
+                ->send();
+        }
+
+        return $path;
     }
 }
