@@ -109,8 +109,6 @@ test('keeps a finished night shift that ended today', function (): void {
 });
 
 test('starts today at midnight in the timezone of the user', function (): void {
-    config(['app.timezone' => 'UTC']);
-    date_default_timezone_set('UTC');
     $this->user->update(['timezone' => 'Europe/Berlin']);
     $this->travelTo('2026-12-07 10:00:00');
 
