@@ -306,8 +306,12 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
                 ->validate()
                 ->execute();
 
-            // A future day only existed for an absence request, closed without one it books its target hours as minus hours
-            if ($employeeDay->date->isFuture() && $employeeDay->absenceRequests()->doesntExist()) {
+            // A future day only exists for its absence requests.
+            // Closed without any, it would book its target hours as minus hours.
+            if ($employeeDay->date->isFuture()
+                && $employeeDay->absenceRequests()->doesntExist()
+                && $employeeDay->workTimes()->doesntExist()
+            ) {
                 DeleteEmployeeDay::make(['id' => $employeeDay->getKey()])
                     ->validate()
                     ->execute();
