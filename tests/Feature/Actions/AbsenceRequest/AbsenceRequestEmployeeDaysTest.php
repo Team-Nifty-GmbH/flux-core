@@ -3,6 +3,8 @@
 use FluxErp\Actions\AbsenceRequest\ApproveAbsenceRequest;
 use FluxErp\Actions\AbsenceRequest\CreateAbsenceRequest;
 use FluxErp\Actions\AbsenceRequest\DeleteAbsenceRequest;
+use FluxErp\Actions\AbsenceRequest\RejectAbsenceRequest;
+use FluxErp\Actions\AbsenceRequest\RevokeAbsenceRequest;
 use FluxErp\Actions\AbsenceType\CreateAbsenceType;
 use FluxErp\Actions\Employee\CreateEmployee;
 use FluxErp\Actions\WorkTimeModel\CreateWorkTimeModel;
@@ -84,3 +86,20 @@ test('deleting an approved future vacation request books no minus hours', functi
     expect($this->employee->employeeDays()->whereDate('date', '>=', $monday)->exists())->toBeFalse()
         ->and(bccomp($this->employee->refresh()->getCurrentOvertimeBalance(), 0))->toBe(0);
 });
+
+test('withdrawing an approved future vacation request books no minus hours', function (string $action): void {
+    $monday = now()->addWeeks(2)->startOfWeek();
+    $absenceRequestId = ($this->approveVacation)($monday);
+
+    expect($this->employee->employeeDays()->whereDate('date', '>=', $monday)->exists())->toBeTrue();
+
+    $action::make(['id' => $absenceRequestId])->validate()->execute();
+
+    expect($this->employee->employeeDays()->whereDate('date', '>=', $monday)->exists())->toBeFalse()
+        ->and(bccomp($this->employee->refresh()->getCurrentOvertimeBalance(), 0))->toBe(0)
+        ->and(bccomp($this->employee->getUsedVacationDays($monday->copy()->startOfYear(), $monday->copy()->endOfYear()), 0))
+        ->toBe(0);
+})->with([
+    'revoke' => RevokeAbsenceRequest::class,
+    'reject' => RejectAbsenceRequest::class,
+]);

@@ -20,6 +20,7 @@ use FluxErp\Traits\Model\Trackable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Spatie\MediaLibrary\HasMedia;
 use TeamNiftyGmbH\DataTable\Contracts\InteractsWithDataTables;
@@ -69,15 +70,7 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
 
             $absenceRequest->stateChangeComment = null;
 
-            $employeeDays = $absenceRequest->employeeDays()->pluck('date', 'id');
-            foreach ($employeeDays as $date) {
-                CloseEmployeeDay::make([
-                    'employee_id' => $absenceRequest->employee_id,
-                    'date' => $date,
-                ])
-                    ->validate()
-                    ->execute();
-            }
+            $employeeDays = $absenceRequest->recloseEmployeeDays();
 
             if ($absenceRequest->state === AbsenceRequestStateEnum::Approved) {
                 $current = $absenceRequest->start_date->copy();
@@ -99,21 +92,7 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
         });
 
         static::deleted(function (AbsenceRequest $absenceRequest): void {
-            foreach ($absenceRequest->employeeDays()->pluck('date') as $date) {
-                $employeeDay = CloseEmployeeDay::make([
-                    'employee_id' => $absenceRequest->employee_id,
-                    'date' => $date,
-                ])
-                    ->validate()
-                    ->execute();
-
-                // A future day only existed for this request, closing it would book its target hours as minus hours
-                if ($employeeDay->date->isFuture() && $employeeDay->absenceRequests()->doesntExist()) {
-                    DeleteEmployeeDay::make(['id' => $employeeDay->getKey()])
-                        ->validate()
-                        ->execute();
-                }
-            }
+            $absenceRequest->recloseEmployeeDays();
         });
     }
 
@@ -314,6 +293,28 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
                     );
             })
             ->exists();
+    }
+
+    public function recloseEmployeeDays(): Collection
+    {
+        $employeeDays = $this->employeeDays()->pluck('date', 'id');
+        foreach ($employeeDays as $date) {
+            $employeeDay = CloseEmployeeDay::make([
+                'employee_id' => $this->employee_id,
+                'date' => $date,
+            ])
+                ->validate()
+                ->execute();
+
+            // A future day only existed for an absence request, closed without one it books its target hours as minus hours
+            if ($employeeDay->date->isFuture() && $employeeDay->absenceRequests()->doesntExist()) {
+                DeleteEmployeeDay::make(['id' => $employeeDay->getKey()])
+                    ->validate()
+                    ->execute();
+            }
+        }
+
+        return $employeeDays;
     }
 
     // Protected methods
