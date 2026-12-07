@@ -28,7 +28,7 @@ class Employees extends BaseEmployeeList
 
     public array $payrollRecordsPeriod = [];
 
-    public array $timeframe = [];
+    public ?array $timeframe = null;
 
     public bool $isSelectable = true;
 

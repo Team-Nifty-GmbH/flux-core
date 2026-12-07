@@ -260,3 +260,89 @@ test('update order rejects a payment discount above 100 percent', function (): v
         'payment_discount_percent' => 3,
     ], 'payment_discount_percent');
 });
+
+test('create order takes the payment type of the contact that matches the order type', function (OrderTypeEnum $orderTypeEnum, bool $usesPurchasePaymentType): void {
+    $purchasePaymentType = PaymentType::factory()
+        ->hasAttached($this->dbTenant, relationship: 'tenants')
+        ->create(['is_purchase' => true]);
+    $this->contact->update([
+        'payment_type_id' => $this->paymentType->getKey(),
+        'purchase_payment_type_id' => $purchasePaymentType->getKey(),
+    ]);
+
+    $order = CreateOrder::make([
+        'contact_id' => $this->contact->getKey(),
+        'address_invoice_id' => $this->address->getKey(),
+        'order_type_id' => OrderType::factory()
+            ->create(['order_type_enum' => $orderTypeEnum, 'is_active' => true])
+            ->getKey(),
+        'price_list_id' => $this->priceList->getKey(),
+        'currency_id' => $this->currency->getKey(),
+        'tenant_id' => $this->dbTenant->getKey(),
+        'language_id' => $this->defaultLanguage->getKey(),
+    ])->validate()->execute();
+
+    expect($order->payment_type_id)->toBe(
+        $usesPurchasePaymentType ? $purchasePaymentType->getKey() : $this->paymentType->getKey()
+    );
+})->with([
+    [OrderTypeEnum::Purchase, true],
+    [OrderTypeEnum::PurchaseRefund, true],
+    [OrderTypeEnum::PurchaseSubscription, true],
+    [OrderTypeEnum::Order, false],
+]);
+
+test('create purchase order falls back to the sales payment type of the contact', function (): void {
+    $this->contact->update([
+        'payment_type_id' => $this->paymentType->getKey(),
+        'purchase_payment_type_id' => null,
+    ]);
+
+    $order = CreateOrder::make([
+        'contact_id' => $this->contact->getKey(),
+        'address_invoice_id' => $this->address->getKey(),
+        'order_type_id' => OrderType::factory()
+            ->create(['order_type_enum' => OrderTypeEnum::Purchase, 'is_active' => true])
+            ->getKey(),
+        'price_list_id' => $this->priceList->getKey(),
+        'currency_id' => $this->currency->getKey(),
+        'tenant_id' => $this->dbTenant->getKey(),
+        'language_id' => $this->defaultLanguage->getKey(),
+    ])->validate()->execute();
+
+    expect($order->payment_type_id)->toBe($this->paymentType->getKey());
+});
+
+test('changing the invoice address of a purchase order takes the purchase payment type of the contact', function (): void {
+    $purchasePaymentType = PaymentType::factory()
+        ->hasAttached($this->dbTenant, relationship: 'tenants')
+        ->create(['is_purchase' => true]);
+    $supplier = Contact::factory()->create([
+        'payment_type_id' => $this->paymentType->getKey(),
+        'purchase_payment_type_id' => $purchasePaymentType->getKey(),
+    ]);
+    $supplierAddress = Address::factory()->create([
+        'contact_id' => $supplier->getKey(),
+        'is_main_address' => true,
+        'is_invoice_address' => true,
+    ]);
+    $order = CreateOrder::make([
+        'contact_id' => $this->contact->getKey(),
+        'address_invoice_id' => $this->address->getKey(),
+        'order_type_id' => OrderType::factory()
+            ->create(['order_type_enum' => OrderTypeEnum::Purchase, 'is_active' => true])
+            ->getKey(),
+        'payment_type_id' => $this->paymentType->getKey(),
+        'price_list_id' => $this->priceList->getKey(),
+        'currency_id' => $this->currency->getKey(),
+        'tenant_id' => $this->dbTenant->getKey(),
+        'language_id' => $this->defaultLanguage->getKey(),
+    ])->validate()->execute();
+
+    $order->update([
+        'contact_id' => $supplier->getKey(),
+        'address_invoice_id' => $supplierAddress->getKey(),
+    ]);
+
+    expect($order->refresh()->payment_type_id)->toBe($purchasePaymentType->getKey());
+});

@@ -653,3 +653,67 @@ test('an invoice is not assigned when pending suggestions exceed the transaction
 
     expect(OrderTransaction::query()->where('order_id', $invoice->getKey())->exists())->toBeFalse();
 });
+
+test('saving an attachment does not touch media of another record', function (string $owner): void {
+    $transaction = Transaction::factory()->create([
+        'bank_connection_id' => BankConnection::factory()->create()->getKey(),
+    ]);
+    $foreign = match ($owner) {
+        'contact' => Contact::factory()->create()
+            ->addMedia(UploadedFile::fake()->image('keep.png'))
+            ->toMediaCollection('attachment'),
+        'transaction' => Transaction::factory()->create(['bank_connection_id' => $transaction->bank_connection_id])
+            ->addMedia(UploadedFile::fake()->image('keep.png'))
+            ->toMediaCollection('attachment'),
+        'collection' => $transaction->addMedia(UploadedFile::fake()->image('keep.png'))
+            ->toMediaCollection('default'),
+    };
+
+    Livewire::test(TransactionAssignments::class)
+        ->call('attachmentModal', $transaction)
+        ->set('attachment.stagedFiles', [['id' => $foreign->getKey(), 'shouldDelete' => true]])
+        ->call('saveAttachment')
+        ->assertReturned(false);
+
+    expect($foreign->fresh())->not->toBeNull();
+})->with([
+    'another model' => 'contact',
+    'another transaction' => 'transaction',
+    'another collection' => 'collection',
+]);
+
+test('saving an attachment ignores a media id that is not an integer', function (): void {
+    $transaction = Transaction::factory()->create([
+        'bank_connection_id' => BankConnection::factory()->create()->getKey(),
+    ]);
+    $foreign = Contact::factory()->create()
+        ->addMedia(UploadedFile::fake()->image('keep.png'))
+        ->toMediaCollection('attachment');
+    $foreign->newQuery()->whereKey($foreign->getKey())->update(['id' => 1]);
+    $foreign = $foreign->newQuery()->whereKey(1)->firstOrFail();
+    $own = $transaction->addMedia(UploadedFile::fake()->image('own.png'))->toMediaCollection('attachment');
+
+    Livewire::test(TransactionAssignments::class)
+        ->call('attachmentModal', $transaction)
+        ->set('attachment.stagedFiles', [['id' => [$own->getKey()], 'shouldDelete' => true]])
+        ->call('saveAttachment');
+
+    expect($foreign->fresh())->not->toBeNull()
+        ->and($own->fresh())->not->toBeNull();
+});
+
+test('an attachment of the transaction can be deleted', function (): void {
+    $transaction = Transaction::factory()->create([
+        'bank_connection_id' => BankConnection::factory()->create()->getKey(),
+    ]);
+    $own = $transaction->addMedia(UploadedFile::fake()->image('old.png'))->toMediaCollection('attachment');
+
+    Livewire::test(TransactionAssignments::class)
+        ->call('attachmentModal', $transaction)
+        ->assertSet('attachment.stagedFiles.0.id', $own->getKey())
+        ->set('attachment.stagedFiles.0.shouldDelete', true)
+        ->call('saveAttachment')
+        ->assertHasNoErrors();
+
+    expect($own->fresh())->toBeNull();
+});
