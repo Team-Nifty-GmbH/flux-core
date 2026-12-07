@@ -29,7 +29,10 @@ class MailSettingsForm extends SettingsForm
 
     public static function mailerOptions(): array
     {
-        return array_values(array_diff(array_keys(config('mail.mailers')), ['array', 'failover', 'log', 'roundrobin']));
+        return array_values(array_diff(
+            array_keys(config('mail.mailers')),
+            ['array', 'failover', 'log', 'roundrobin']
+        ));
     }
 
     public function getSettingsClass(): string
