@@ -325,7 +325,7 @@ test('chart.js is available globally with the treemap and time scale registered'
     JS))->toBe(['treemap', 'time']);
 });
 
-test('native chart.js charts use the app font', function (): void {
+test('native chart.js charts use the app font and theme neutral colors', function (): void {
     $page = chartGallery();
 
     expect($page->script(<<<'JS'
@@ -336,7 +336,11 @@ test('native chart.js charts use the app font', function (): void {
                 options: { animation: false },
             });
 
-            return chart.scales.x._resolveTickFontOptions(0).family === getComputedStyle(document.body).fontFamily;
+            return [
+                chart.scales.x._resolveTickFontOptions(0).family === getComputedStyle(document.body).fontFamily,
+                chart.scales.x.options.ticks.color,
+                chart.scales.y.options.grid.color,
+            ];
         }
-    JS))->toBeTrue();
+    JS))->toBe([true, '#9ca3af', 'rgba(156, 163, 175, 0.25)']);
 });

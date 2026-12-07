@@ -3,6 +3,8 @@ import ApexCharts from './apex-chart-adapter.js';
 import colors from 'tailwindcss/colors';
 
 Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+Chart.defaults.color = '#9ca3af';
+Chart.defaults.borderColor = 'rgba(156, 163, 175, 0.25)';
 
 window.colors = colors;
 window.Chart = Chart;
