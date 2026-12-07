@@ -76,7 +76,11 @@ class Notification extends DatabaseNotification
                     '#</?(p|div|li|h[1-6]|tr|table|ul|ol|dl|dt|dd|blockquote|pre|section|article|figure|figcaption|address|hr)\b[^>]*>#',
                 ],
                 [' ', '<br>$0'],
-                RichTextSanitizer::sanitize(data_get($this->data, 'description') ?? '')
+                resolve_static(
+                    RichTextSanitizer::class,
+                    'sanitize',
+                    ['html' => data_get($this->data, 'description') ?? '']
+                )
             ));
         $description = trim(preg_replace(
             ['#\s*(?:<br />\s*)++#', '#^<br />|<br />$#'],
