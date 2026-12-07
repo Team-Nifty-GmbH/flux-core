@@ -21,6 +21,7 @@ use Livewire\Component;
 use Livewire\WithPagination;
 use Meilisearch\Contracts\HybridSearchOptions;
 use Meilisearch\Contracts\SearchQuery;
+use ReflectionMethod;
 
 class SearchBar extends Component
 {
@@ -174,10 +175,18 @@ class SearchBar extends Component
         $this->skipRender();
     }
 
+    protected function filterByDetailRoutePermission(array $models): array
+    {
+        return array_values(array_filter(
+            $models,
+            fn (string $model): bool => user_can_view_model_detail($model)
+        ));
+    }
+
     /**
      * The matching ids per model from one Meilisearch multi search instead of one request per
-     * model. With semantic search the query is embedded here once; otherwise every index calls the
-     * embedder again, one after another.
+     * model. With semantic search the query is embedded here once per scoutQueryVector
+     * implementation; otherwise every index calls the embedder again, one after another.
      */
     protected function searchMeilisearchIds(): array
     {
@@ -186,30 +195,30 @@ class SearchBar extends Component
             $this->searchModel
         );
 
-        $vector = array_filter(
-            $builders,
-            fn (Builder $builder) => data_get($builder->options, 'hybrid')
-        )
-            ? resolve_static(
-                Arr::first($this->searchModel),
-                'scoutQueryVector',
-                ['query' => $this->search]
-            )
-            : null;
-
-        $queries = array_map(function (Builder $builder) use ($vector): SearchQuery {
-            $query = (new SearchQuery())
+        $vectors = [];
+        $queries = array_map(function (Builder $builder) use (&$vectors): SearchQuery {
+            $query = new SearchQuery()
                 ->setIndexUid($builder->index ?: $builder->model->searchableAs())
                 ->setQuery($builder->query)
                 ->setLimit(20)
                 ->setAttributesToRetrieve([$builder->model->getScoutKeyName()]);
 
+            if (! $hybrid = data_get($builder->options, 'hybrid')) {
+                return $query;
+            }
+
+            $method = new ReflectionMethod($builder->model, 'scoutQueryVector');
+            $implementation = $method->getFileName() . ':' . $method->getStartLine();
+            if (! array_key_exists($implementation, $vectors)) {
+                $vectors[$implementation] = $builder->model::scoutQueryVector($this->search);
+            }
+
             // Without a vector the search stays keyword only, Meilisearch would otherwise embed the
             // query per index.
-            if ($vector && $hybrid = data_get($builder->options, 'hybrid')) {
+            if ($vector = $vectors[$implementation]) {
                 $query->setVector($vector)
                     ->setHybrid(
-                        (new HybridSearchOptions())
+                        new HybridSearchOptions()
                             ->setEmbedder(data_get($hybrid, 'embedder'))
                             ->setSemanticRatio(data_get($hybrid, 'semanticRatio'))
                     )
@@ -226,9 +235,8 @@ class SearchBar extends Component
                 app(EngineManager::class)
                     ->engine()
                     ->multiSearch($queries),
-                'results',
-                []
-            );
+                'results'
+            ) ?? [];
         } catch (Exception) {
             return [];
         }
@@ -236,19 +244,11 @@ class SearchBar extends Component
         $ids = [];
         foreach ($builders as $index => $builder) {
             $ids[get_class($builder->model)] = Arr::pluck(
-                data_get($results, $index . '.hits', []),
+                data_get($results, $index . '.hits') ?? [],
                 $builder->model->getScoutKeyName()
             );
         }
 
         return $ids;
-    }
-
-    protected function filterByDetailRoutePermission(array $models): array
-    {
-        return array_values(array_filter(
-            $models,
-            fn (string $model): bool => user_can_view_model_detail($model)
-        ));
     }
 }

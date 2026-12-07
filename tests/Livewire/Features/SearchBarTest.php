@@ -5,6 +5,8 @@ use FluxErp\Models\Contact;
 use FluxErp\Models\Order;
 use FluxErp\Models\Permission;
 use FluxErp\Settings\SearchSettings;
+use FluxErp\Traits\Model\HasParentMorphClass;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Laravel\Scout\EngineManager;
 use Livewire\Livewire;
@@ -179,3 +181,49 @@ test('keeps the relevance order of the hits', function (): void {
     expect(array_column(data_get($component->get('return'), Contact::class), 'id'))
         ->toBe([$older->getKey(), $newer->getKey()]);
 });
+
+test('asks every model with its own query vector for that vector', function (): void {
+    $this->user->assignRole(Role::findOrCreate('Super Admin'));
+    $contact = Contact::factory()->create();
+    SearchSettings::fake([
+        'semantic_search_enabled' => true,
+        'embedder_url' => 'https://embedder.test/v1/embeddings',
+        'embedder_api_key' => null,
+        'embedder_model' => 'test-embed',
+        'semantic_ratio' => 0.5,
+    ]);
+    Http::fake(['embedder.test/*' => Http::response(['data' => [['embedding' => [0.1, 0.2]]]])]);
+    app()->bind(Contact::class, SearchBarOwnVectorContact::class);
+
+    $sent = [];
+    fakeMeilisearchMultiSearch($contact->getKey(), function (array $queries) use (&$sent): void {
+        $sent = array_column(
+            array_map(fn (SearchQuery $query) => $query->toArray(), $queries),
+            'vector',
+            'indexUid'
+        );
+    });
+
+    Livewire::test(SearchBar::class)
+        ->set('search', 'Patrick');
+
+    $contactIndex = (new Contact())->searchableAs();
+
+    Http::assertSentCount(1);
+    expect($sent)
+        ->toHaveKey($contactIndex, [0.9, 0.8])
+        ->and(array_values(array_unique(array_map('json_encode', Arr::except($sent, $contactIndex)))))
+        ->toBe([json_encode([0.1, 0.2])]);
+});
+
+class SearchBarOwnVectorContact extends Contact
+{
+    use HasParentMorphClass;
+
+    protected $table = 'contacts';
+
+    public static function scoutQueryVector(string $query): ?array
+    {
+        return [0.9, 0.8];
+    }
+}
