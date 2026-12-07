@@ -353,4 +353,4 @@ test('uploading into a read-only collection spelled differently is refused', fun
 
     expect($errors)->toHaveKey('collection_name')
         ->and(Media::query()->count())->toBe(0);
-})->with(['invoice.archive', 'Invoice', 'invoice ', 'ínvoice']);
+})->with(['invoice.archive', 'Invoice', 'invoice ', 'ínvoice', 'ｉnvoice', "in\u{200B}voice"]);

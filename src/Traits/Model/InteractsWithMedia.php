@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
+use Normalizer;
 use Spatie\Image\Enums\Fit;
 use Spatie\Image\Exceptions\InvalidManipulation;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
@@ -142,7 +143,13 @@ trait InteractsWithMedia
     public function isReadOnlyMediaCollection(string $collectionName): bool
     {
         // compare the base collection the way the database does: ignoring case, accents and padding
-        $normalize = fn (string $name): string => Str::of($name)->before('.')->ascii()->lower()->trim()->toString();
+        $normalize = fn (string $name): string => Str::of(Normalizer::normalize($name, Normalizer::FORM_KC) ?: $name)
+            ->replaceMatches('/\p{C}/u', '')
+            ->before('.')
+            ->ascii()
+            ->lower()
+            ->trim()
+            ->toString();
 
         return $this->getRegisteredMediaCollections()
             ->contains(fn (object $collection): bool => data_get($collection, 'readOnly') === true
