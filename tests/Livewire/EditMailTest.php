@@ -4,6 +4,7 @@ use FluxErp\Livewire\EditMail;
 use FluxErp\Models\Contact;
 use FluxErp\Models\EmailTemplate;
 use FluxErp\Models\Order;
+use FluxErp\Tests\Fixtures\WakeupProbe;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
@@ -114,3 +115,20 @@ test('does not accept template settings from the client', function (string $prop
         ['templateModelType', 'contact'],
     ])
     ->throws(CannotUpdateLockedPropertyException::class);
+
+test('does not restore objects from client supplied mail parameters', function (): void {
+    WakeupProbe::$wokeUp = false;
+
+    Livewire::actingAs($this->user)
+        ->test(EditMail::class)
+        ->call('createMany', [[
+            'to' => ['test@example.com'],
+            'subject' => 'Subject',
+            'html_body' => '<p>Body</p>',
+            'blade_parameters_serialized' => true,
+            'blade_parameters' => serialize(new WakeupProbe()),
+        ]])
+        ->assertSet('mailMessage.subject', 'Subject');
+
+    expect(WakeupProbe::$wokeUp)->toBeFalse();
+});

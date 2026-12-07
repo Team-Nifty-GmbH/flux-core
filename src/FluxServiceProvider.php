@@ -4,6 +4,7 @@ namespace FluxErp;
 
 use FluxErp\Actions\Passkey\StorePasskeyAction;
 use FluxErp\Assets\AssetManager;
+use FluxErp\Console\Commands\SettingsClearCacheCommand;
 use FluxErp\Facades\ProductType;
 use FluxErp\Helpers\Composer;
 use FluxErp\Helpers\Livewire\Features\SupportFormObjects;
@@ -73,6 +74,7 @@ use Spatie\LaravelIgnition\FlareMiddleware\AddQueries;
 use Spatie\LaravelPasskeys\Http\Controllers\AuthenticateUsingPasskeyController as BaseAuthenticateUsingPasskeyController;
 use Spatie\MediaLibrary\Conversions\ImageGenerators\Image as BaseImageGenerator;
 use Spatie\MediaLibrary\Conversions\ImageGenerators\Pdf as BasePdfGenerator;
+use Spatie\MediaLibrary\Conversions\ImageGenerators\Svg as BaseSvgGenerator;
 use Spatie\MediaLibrary\MediaCollections\Models\Observers\MediaObserver;
 use Spatie\Permission\Middleware\RoleMiddleware;
 use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
@@ -109,7 +111,8 @@ class FluxServiceProvider extends ServiceProvider
 
         if ($this->app->runningInConsole()) {
             $this->optimizes('flux:optimize', 'flux:optimize-clear', 'flux');
-            $this->optimizes('settings:discover', 'settings:clear-cache', 'flux-settings');
+            // By class: a flux-commands.php cached by an older version does not register the command yet.
+            $this->optimizes('settings:discover', SettingsClearCacheCommand::class, 'flux-settings');
         }
 
         $this->bootRoutes();
@@ -370,14 +373,15 @@ class FluxServiceProvider extends ServiceProvider
             config(['activitylog.activitymodel' => resolve_static(Activity::class, 'class')]);
             config(['media-library.media_downloader' => MediaLibraryDownloader::class]);
             config([
-                'media-library.image_generators' => array_map(
+                // SVGs are untrusted markup, never hand them to ImageMagick
+                'media-library.image_generators' => array_values(array_map(
                     fn (mixed $generator): mixed => match ($generator) {
                         BaseImageGenerator::class => ImageGenerator::class,
                         BasePdfGenerator::class => PdfGenerator::class,
                         default => $generator,
                     },
-                    config('media-library.image_generators', [])
-                ),
+                    array_diff(config('media-library.image_generators', []), [BaseSvgGenerator::class])
+                )),
             ]);
             config(['two-factor.recovery.enabled' => false]);
             config(['passkeys.models.authenticatable' => resolve_static(User::class, 'class')]);
@@ -385,6 +389,14 @@ class FluxServiceProvider extends ServiceProvider
             config(['imap.decoding.decoder.header' => resolve_static(ImapHeaderDecoder::class, 'class')]);
 
             resolve_static(Media::class, 'class')::observe(MediaObserver::class);
+
+            if (! config('logging.channels.deprecations')) {
+                config([
+                    'logging.channels.deprecations' => config(
+                        'logging.channels.' . (config('logging.deprecations.channel') ?? 'null')
+                    ),
+                ]);
+            }
         });
         $this->mergeConfigFrom(__DIR__ . '/../config/flux.php', 'flux');
         $this->mergeConfigFrom(__DIR__ . '/../config/notifications.php', 'notifications');

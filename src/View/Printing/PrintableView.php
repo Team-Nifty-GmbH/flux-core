@@ -133,7 +133,7 @@ abstract class PrintableView extends Component implements Responsable
 
         $this->pdf = PdfFacade::loadHTML($html)
             ->setOption('isFontSubsettingEnabled', true)
-            ->setOption('isPhpEnabled', true)
+            ->setOption('isPhpEnabled', $this->isPhpEnabled())
             ->setOption('isRemoteEnabled', true)
             ->setOption('defaultMediaType', 'print')
             ->setPaper($this->getPaperSize(), $this->getPaperOrientation());
@@ -223,11 +223,6 @@ abstract class PrintableView extends Component implements Responsable
         return $this->streamPDF();
     }
 
-    protected function getCollectionName(): string
-    {
-        return Str::kebab(class_basename($this));
-    }
-
     protected function allowedRemoteHosts(): array
     {
         return config('dompdf.options.allowed_remote_hosts') ?: array_filter([
@@ -257,6 +252,20 @@ abstract class PrintableView extends Component implements Responsable
         }
 
         return 'data:' . File::mimeType($path) . ';base64,' . base64_encode(file_get_contents($path));
+    }
+
+    protected function flushSharedData(): void
+    {
+        foreach (array_keys($this->sharedPrintData ?? []) as $key) {
+            View::share($key, null);
+        }
+
+        $this->sharedPrintData = [];
+    }
+
+    protected function getCollectionName(): string
+    {
+        return Str::kebab(class_basename($this));
     }
 
     protected function getPageCss(): array
@@ -311,13 +320,10 @@ abstract class PrintableView extends Component implements Responsable
         $this->imagick?->destroy();
     }
 
-    protected function flushSharedData(): void
+    // Inline PHP of print templates (e.g. page numbers in custom layouts)
+    protected function isPhpEnabled(): bool
     {
-        foreach (array_keys($this->sharedPrintData ?? []) as $key) {
-            View::share($key, null);
-        }
-
-        $this->sharedPrintData = [];
+        return true;
     }
 
     protected function renderFooter(): bool

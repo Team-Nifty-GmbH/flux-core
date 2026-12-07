@@ -209,6 +209,43 @@ test('update employee refuses a user of another tenant', function (): void {
     ], ['user_id']);
 });
 
+test('update employee moves it to another tenant', function (): void {
+    $employee = ($this->createEmployee)();
+    $tenant = Tenant::factory()->create();
+
+    $updated = UpdateEmployee::make([
+        'id' => $employee->getKey(),
+        'tenant_id' => $tenant->getKey(),
+    ])->validate()->execute();
+
+    expect($updated->tenant_id)->toBe($tenant->getKey());
+});
+
+test('update employee refuses a tenant its linked user does not belong to', function (): void {
+    $user = User::factory()->create(['is_active' => true]);
+    $user->tenants()->attach($this->dbTenant->getKey());
+    $employee = ($this->createEmployee)(['user_id' => $user->getKey()]);
+    $tenant = Tenant::factory()->create();
+
+    UpdateEmployee::assertValidationErrors([
+        'id' => $employee->getKey(),
+        'tenant_id' => $tenant->getKey(),
+    ], 'user_id');
+
+    expect($employee->refresh()->tenant_id)->toBe($this->dbTenant->getKey());
+
+    $user->tenants()->attach($tenant->getKey());
+
+    $updated = UpdateEmployee::make([
+        'id' => $employee->getKey(),
+        'tenant_id' => $tenant->getKey(),
+    ])->validate()->execute();
+
+    expect($updated)
+        ->tenant_id->toBe($tenant->getKey())
+        ->user_id->toBe($user->getKey());
+});
+
 test('deleting an employee frees its user and keeps the work times with it', function (): void {
     $user = User::factory()->create(['is_active' => true]);
     $user->tenants()->attach($this->dbTenant->getKey());

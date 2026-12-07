@@ -127,8 +127,7 @@ abstract class Comments extends Component
             $refresher = app(MentionPillRefresher::class);
 
             $data = $comments->getCollection()->map(function ($comment) use ($refresher): Comment {
-                $comment->is_current_user = $comment->getRawOriginal('created_by')
-                    === auth()->user()?->getMorphClass() . ':' . auth()->id();
+                $comment->is_current_user = $this->isCurrentUser($comment);
 
                 $this->refreshMentionPills($comment, $refresher);
 
@@ -193,8 +192,7 @@ abstract class Comments extends Component
 
         return $comments
             ->map(function (Comment $comment) use ($refresher): Comment {
-                $comment->is_current_user = $comment->getRawOriginal('created_by')
-                    === auth()->user()?->getMorphClass() . ':' . auth()->id();
+                $comment->is_current_user = $this->isCurrentUser($comment);
 
                 $this->refreshMentionPills($comment, $refresher);
 
@@ -239,9 +237,10 @@ abstract class Comments extends Component
             return null;
         }
 
-        $this->commentForm->getActionResult()->load('media:id,name,model_type,model_id,disk');
-        $comment = $this->commentForm->getActionResult()->toArray();
+        $result = $this->commentForm->getActionResult()->load('media:id,name,model_type,model_id,disk');
+        $comment = $result->toArray();
         $comment['user']['avatar_url'] = Auth::user()?->getAvatarUrl();
+        $comment['is_current_user'] = $this->isCurrentUser($result);
 
         return $comment;
     }
@@ -289,6 +288,12 @@ abstract class Comments extends Component
             'comment' => $comment->comment,
             'edited_at' => $comment->edited_at,
         ];
+    }
+
+    protected function isCurrentUser(Comment $comment): bool
+    {
+        return $comment->getRawOriginal('created_by')
+            === auth()->user()?->getMorphClass() . ':' . auth()->id();
     }
 
     protected function modelAnswersCustomer(): bool

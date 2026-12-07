@@ -49,6 +49,7 @@ class CommunicationView extends PrintableView
             );
     }
 
+    // The mail body is content from outside: no resources from local or own hosts
     protected function allowedRemoteHosts(): array
     {
         return [
@@ -91,6 +92,12 @@ class CommunicationView extends PrintableView
         }
 
         return $document->body?->innerHTML ?? '';
+    }
+
+    // The mail body is content from outside and not a print template
+    protected function isPhpEnabled(): bool
+    {
+        return false;
     }
 
     protected function isRasterImage(string $dataUri): bool

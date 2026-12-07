@@ -1,0 +1,16 @@
+# Type label derived from the branch prefix.
+# "improvement" and "breaking change" are set by hand.
+feature:
+  - head-branch: ['^feat/', '^feature/']
+bugfix:
+  - head-branch: ['^fix/', '^bugfix/', '^hotfix/']
+performance:
+  - head-branch: ['^perf/']
+refactor:
+  - head-branch: ['^refactor/']
+documentation:
+  - head-branch: ['^docs/']
+tests:
+  - head-branch: ['^tests?/']
+ci:
+  - head-branch: ['^ci/']
