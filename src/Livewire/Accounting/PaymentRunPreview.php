@@ -262,7 +262,9 @@ class PaymentRunPreview extends Component
         data_set(
             $this->orders,
             Str::before($key, '.') . '.awv_hint',
-            PaymentRun::exceedsAwvThreshold(is_numeric($value) ? $value : 0)
+            PaymentRun::exceedsAwvThreshold(
+                Validator::make(['amount' => $value], ['amount' => app(Numeric::class)])->passes() ? $value : 0
+            )
         );
     }
 
