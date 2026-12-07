@@ -80,7 +80,7 @@ class Media extends BaseMedia
     // Public methods
     public function getCollection(): ?MediaCollection
     {
-        return $this->model->getMediaCollection($this->collection_name);
+        return $this->model?->getMediaCollection($this->collection_name);
     }
 
     public function getPath(string $conversionName = ''): string
