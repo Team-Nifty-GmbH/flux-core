@@ -3,6 +3,7 @@
 namespace FluxErp\Actions\Media;
 
 use FluxErp\Actions\FluxAction;
+use FluxErp\Helpers\Helper;
 use FluxErp\Models\Media;
 use FluxErp\Models\MediaFolder;
 use FluxErp\Rulesets\Media\DeleteMediaCollectionRuleset;
@@ -27,7 +28,7 @@ class DeleteMediaCollection extends FluxAction
             ->where('model_type', $this->getData('model_type'))
             ->where('model_id', $this->getData('model_id'))
             ->where(function (Builder $query): void {
-                $query->where('collection_name', 'LIKE', $this->getData('collection_name') . '.%')
+                $query->where('collection_name', 'LIKE', Helper::escapeLike($this->getData('collection_name')) . '.%')
                     ->orWhere('collection_name', $this->getData('collection_name'));
             })
             ->delete();
@@ -37,7 +38,11 @@ class DeleteMediaCollection extends FluxAction
             ->where('mfm.model_type', $this->getData('model_type'))
             ->where('mfm.model_id', $this->getData('model_id'))
             ->where(function (Builder $query): void {
-                $query->where('media_folders.parent_collection', 'LIKE', $this->getData('collection_name') . '.%')
+                $query->where(
+                    'media_folders.parent_collection',
+                    'LIKE',
+                    Helper::escapeLike($this->getData('collection_name')) . '.%'
+                )
                     ->orWhere('media_folders.parent_collection', $this->getData('collection_name'));
             })
             ->each(fn (MediaFolder $folder) => $folder->delete());

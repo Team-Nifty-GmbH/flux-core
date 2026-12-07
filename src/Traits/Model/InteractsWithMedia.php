@@ -2,6 +2,7 @@
 
 namespace FluxErp\Traits\Model;
 
+use FluxErp\Helpers\Helper;
 use FluxErp\Models\Media as FluxMedia;
 use FluxErp\Models\MediaFolder;
 use FluxErp\Models\Scopes\FamilyTreeScope;
@@ -146,7 +147,7 @@ trait InteractsWithMedia
 
         return $this->mediaFolders()
             ->where(function (Builder $query) use ($collectionName): void {
-                $query->where('parent_collection', 'LIKE', $collectionName . '.%')
+                $query->where('parent_collection', 'LIKE', Helper::escapeLike($collectionName) . '.%')
                     ->orWhere('parent_collection', $collectionName);
             })
             ->get(['media_folders.id', 'media_folders.is_readonly'])

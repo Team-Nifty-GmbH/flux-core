@@ -340,3 +340,17 @@ test('moving media into a writable collection works', function (): void {
 
     expect($media->fresh()->collection_name)->toBe('other');
 });
+
+test('uploading into a path below a read-only collection is refused', function (): void {
+    $order = readOnlyTestOrder();
+
+    $errors = readOnlyErrors(fn () => UploadMedia::make([
+        'model_type' => morph_alias(Order::class),
+        'model_id' => $order->getKey(),
+        'collection_name' => 'invoice.archive',
+        'media' => UploadedFile::fake()->createWithContent('a.pdf', "%PDF-1.4\n%%EOF"),
+    ])->validate()->execute());
+
+    expect($errors)->toHaveKey('collection_name')
+        ->and(Media::query()->count())->toBe(0);
+});

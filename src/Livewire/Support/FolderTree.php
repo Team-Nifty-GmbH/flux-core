@@ -9,6 +9,7 @@ use FluxErp\Actions\Media\DeleteMediaCollection;
 use FluxErp\Actions\Media\UpdateMedia;
 use FluxErp\Actions\MediaFolder\DeleteMediaFolder;
 use FluxErp\Actions\MediaFolder\UpdateMediaFolder;
+use FluxErp\Helpers\Helper;
 use FluxErp\Livewire\Forms\MediaFolderForm;
 use FluxErp\Models\Media;
 use FluxErp\Models\Media as MediaModel;
@@ -59,6 +60,10 @@ abstract class FolderTree extends Component
 
     public function blockFile(int $mediaId): bool
     {
+        if (! $this->findMedia($mediaId)) {
+            return false;
+        }
+
         try {
             BlockFile::make(['media_id' => $mediaId])
                 ->checkPermission()
@@ -75,6 +80,10 @@ abstract class FolderTree extends Component
 
     public function delete(MediaModel $media): bool
     {
+        if (! $this->findMedia($media->getKey())) {
+            return false;
+        }
+
         try {
             DeleteMedia::make($media->toArray())
                 ->checkPermission()
@@ -215,10 +224,6 @@ abstract class FolderTree extends Component
     #[Renderless]
     public function readOnly(int|string|null $id, string $collectionName): bool
     {
-        if (is_null($id)) {
-            return false;
-        }
-
         // get the base collection name - ignore subfolders
         $baseCollection = str_contains($collectionName, '.') ?
             explode('.', $collectionName)[0] : $collectionName;
@@ -261,7 +266,7 @@ abstract class FolderTree extends Component
             $path = data_get($attributes, 'path') ?? '';
             $replace = Str::replaceLast(Str::afterLast($path, '.'), $attributes['slug'], $path);
 
-            if ($path !== $replace && $this->collectionIsReadOnly($path)) {
+            if ($path !== $replace && ($this->collectionIsReadOnly($path) || $this->collectionIsReadOnly($replace))) {
                 $this->toast()
                     ->error(__('This operation is not allowed.'))
                     ->send();
@@ -273,14 +278,13 @@ abstract class FolderTree extends Component
                 resolve_static(Media::class, 'query')
                     ->where('model_type', morph_alias($this->modelType))
                     ->where('model_id', $this->modelId)
-                    ->where('collection_name', 'LIKE', $path . '%')
                     ->where(function (Builder $query) use ($path): void {
-                        $query->where('collection_name', 'LIKE', $path . '.%')
+                        $query->where('collection_name', 'LIKE', Helper::escapeLike($path) . '.%')
                             ->orWhere('collection_name', $path);
                     })
                     ->update([
-                        'collection_name' => DB::raw('CONCAT(\'' . $replace
-                            . '\', SUBSTRING(collection_name, ' . strlen($path) + 1 . '))'
+                        'collection_name' => DB::raw('CONCAT(' . DB::getPdo()->quote($replace)
+                            . ', SUBSTRING(collection_name, ' . (strlen($path) + 1) . '))'
                         ),
                     ]);
 
@@ -289,7 +293,7 @@ abstract class FolderTree extends Component
                     ->where('mfm.model_type', morph_alias($this->modelType))
                     ->where('mfm.model_id', $this->modelId)
                     ->where(function (Builder $query) use ($path): void {
-                        $query->where('media_folders.parent_collection', 'LIKE', $path . '.%')
+                        $query->where('media_folders.parent_collection', 'LIKE', Helper::escapeLike($path) . '.%')
                             ->orWhere('media_folders.parent_collection', $path);
                     })
                     ->each(fn (MediaFolder $folder) => $folder->update([
@@ -458,10 +462,14 @@ abstract class FolderTree extends Component
             resolve_static(Media::class, 'query')
                 ->where('model_type', morph_alias($this->modelType))
                 ->where('model_id', $this->modelId)
-                ->where('collection_name', 'like', $subjectPath . '%')
+                ->where(function (Builder $query) use ($subjectPath): void {
+                    $query->where('collection_name', 'LIKE', Helper::escapeLike($subjectPath) . '.%')
+                        ->orWhere('collection_name', $subjectPath);
+                })
                 ->update([
                     'collection_name' => DB::raw(
-                        'CONCAT(\'' . $newCollectionName . '\', SUBSTRING(collection_name, ' . (strlen($subjectPath) + 1) . '))'
+                        'CONCAT(' . DB::getPdo()->quote($newCollectionName)
+                        . ', SUBSTRING(collection_name, ' . (strlen($subjectPath) + 1) . '))'
                     ),
                 ]);
 

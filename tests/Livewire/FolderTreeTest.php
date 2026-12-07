@@ -1,8 +1,19 @@
 <?php
 
+use FluxErp\Actions\BlockedFile\BlockFile;
+use FluxErp\Actions\Media\DeleteMedia;
+use FluxErp\Actions\Media\DeleteMediaCollection;
+use FluxErp\Livewire\Order\Attachments as OrderAttachments;
+use FluxErp\Models\Address;
+use FluxErp\Models\Contact;
+use FluxErp\Models\Currency;
 use FluxErp\Models\Media;
 use FluxErp\Models\MediaFolder;
+use FluxErp\Models\Order;
+use FluxErp\Models\OrderType;
+use FluxErp\Models\PaymentType;
 use FluxErp\Models\Permission;
+use FluxErp\Models\PriceList;
 use FluxErp\Models\Product;
 use FluxErp\Tests\Livewire\FolderTreeReadonlyTestClass;
 use FluxErp\Tests\Livewire\FolderTreeTestClass;
@@ -897,4 +908,86 @@ test('a collection holding only writable folders can be renamed', function (): v
         ->assertReturned(fn (mixed $returned): bool => data_get($returned, 'slug') === 'renamed');
 
     expect($folder->refresh()->parent_collection)->toBe('renamed');
+});
+
+test('media of another record cannot be deleted or blocked through this tree', function (): void {
+    Storage::fake('local');
+    $this->user->givePermissionTo([
+        Permission::findOrCreate('action.' . DeleteMedia::name(), 'web'),
+        Permission::findOrCreate('action.' . BlockFile::name(), 'web'),
+    ]);
+
+    $media = Product::factory()->create()
+        ->addMedia(UploadedFile::fake()->image('test.jpg'))
+        ->toMediaCollection('images');
+    $ownMedia = $this->product->addMedia(UploadedFile::fake()->image('own.jpg'))->toMediaCollection('images');
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call('delete', $media->getKey())
+        ->assertReturned(false)
+        ->call('blockFile', $media->getKey())
+        ->assertReturned(false)
+        ->call('delete', $ownMedia->getKey())
+        ->assertReturned(true);
+
+    expect(Media::query()->whereKey($media->getKey())->exists())->toBeTrue()
+        ->and(Media::query()->whereKey($ownMedia->getKey())->exists())->toBeFalse();
+});
+
+test('nothing is moved or renamed into a read-only collection', function (): void {
+    Storage::fake('local');
+    $contact = Contact::factory()->create();
+    $order = Order::factory()->create([
+        'order_type_id' => OrderType::factory()->create()->getKey(),
+        'address_invoice_id' => Address::factory()->create(['contact_id' => $contact->getKey()])->getKey(),
+        'contact_id' => $contact->getKey(),
+        'payment_type_id' => PaymentType::factory()
+            ->hasAttached($this->dbTenant, relationship: 'tenants')
+            ->create()
+            ->getKey(),
+        'price_list_id' => PriceList::factory()->create()->getKey(),
+        'tenant_id' => $this->dbTenant->getKey(),
+        'currency_id' => Currency::factory()->create()->getKey(),
+        'language_id' => $this->defaultLanguage->getKey(),
+    ]);
+    $media = $order->addMedia(UploadedFile::fake()->createWithContent('a.pdf', "%PDF-1.4\n%%EOF"))
+        ->toMediaCollection('files');
+
+    Livewire::test(OrderAttachments::class, ['modelId' => $order->getKey()])
+        ->call('moveItem', folderTreeMediaNode($media), ['id' => null, 'name' => 'Invoice', 'slug' => 'invoice'], null, 'invoice')
+        ->assertReturned(false)
+        ->call('saveFolder', ['id' => Str::uuid()->toString(), 'name' => 'Invoice', 'path' => 'files'])
+        ->assertReturned(false);
+
+    expect($media->refresh()->collection_name)->toBe('files');
+});
+
+test('moving or deleting a collection only touches that collection and its subcollections', function (): void {
+    Storage::fake('local');
+    $this->user->givePermissionTo(Permission::findOrCreate('action.' . DeleteMediaCollection::name(), 'web'));
+
+    $images = $this->product->addMedia(UploadedFile::fake()->image('a.jpg'))->toMediaCollection('images');
+    $nested = $this->product->addMedia(UploadedFile::fake()->image('b.jpg'))->toMediaCollection('images.sub');
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call('moveItem', ['id' => Str::uuid()->toString(), 'name' => 'Ima', 'slug' => 'ima'], ['id' => Str::uuid()->toString(), 'name' => 'Files', 'slug' => 'files'], 'ima', 'files')
+        ->call('deleteCollection', Str::uuid()->toString(), 'image_')
+        ->call('deleteCollection', Str::uuid()->toString(), '%');
+
+    expect($images->fresh()?->collection_name)->toBe('images')
+        ->and($nested->fresh()?->collection_name)->toBe('images.sub');
+});
+
+test('a collection can be renamed to a name with a quote', function (): void {
+    Storage::fake('local');
+    $media = $this->product->addMedia(UploadedFile::fake()->image('a.jpg'))->toMediaCollection('files.sub');
+    $folder = MediaFolder::create(['name' => 'Docs', 'parent_collection' => 'files']);
+    $this->product->mediaFolders()->attach($folder->getKey());
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call('saveFolder', ['id' => Str::uuid()->toString(), 'name' => "Bob's", 'path' => 'files'])
+        ->assertReturned(fn (mixed $returned): bool => data_get($returned, 'slug') === "bob's");
+
+    expect($media->refresh()->collection_name)->toBe("bob's.sub")
+        ->and($folder->refresh()->parent_collection)->toBe("bob's");
 });
