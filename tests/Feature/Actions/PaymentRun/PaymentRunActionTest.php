@@ -23,6 +23,7 @@ use FluxErp\States\Order\PaymentState\InPayment;
 use FluxErp\States\Order\PaymentState\Open;
 use FluxErp\States\Order\PaymentState\Paid;
 use FluxErp\States\Order\PaymentState\PartialPaid;
+use Illuminate\Validation\ValidationException;
 
 function createOrderForPaymentRun(object $testContext): array
 {
@@ -581,6 +582,60 @@ test('a position that nets to zero is rejected when the contact of one order is 
     ], ['positions.0.orders']);
 
     expect(LedgerBooking::query()->count())->toBe(0);
+});
+
+test('a payment run validated before its orders were offset elsewhere books nothing twice', function (): void {
+    $invoice = createPaymentRunOrder(OrderTypeEnum::Purchase, '-500.00');
+    $creditNote = createPaymentRunOrder(
+        OrderTypeEnum::PurchaseRefund,
+        '500.00',
+        ['contact_id' => $invoice->contact_id]
+    );
+
+    $clearing = LedgerAccount::factory()->create(['tenant_id' => $this->dbTenant->getKey()]);
+    $creditor = LedgerAccount::factory()->create(['tenant_id' => $this->dbTenant->getKey()]);
+
+    app(AccountingSettings::class)->clearing_ledger_account_id = $clearing->getKey();
+
+    Contact::query()
+        ->whereKey($invoice->contact_id)
+        ->update(['expense_ledger_account_id' => $creditor->getKey()]);
+
+    $data = [
+        'payment_run_type_enum' => 'money_transfer',
+        'positions' => [
+            [
+                'contact_id' => $invoice->contact_id,
+                'iban' => 'DE89370400440532013000',
+                'orders' => [
+                    ['order_id' => $invoice->getKey(), 'amount' => -500],
+                    ['order_id' => $creditNote->getKey(), 'amount' => 500],
+                ],
+            ],
+        ],
+    ];
+
+    $late = CreatePaymentRun::make($data)->validate();
+    CreatePaymentRun::make($data)->validate()->execute();
+
+    expect(fn () => $late->execute())->toThrow(ValidationException::class)
+        ->and(LedgerBooking::query()->count())->toBe(2)
+        ->and($invoice->fresh()->balance)->toEqual('0.00');
+});
+
+test('a later overpayment does not turn the offset of a netted invoice around', function (): void {
+    [, $invoice] = createNettedPaymentRun($this);
+
+    OrderTransaction::query()->create([
+        'order_id' => $invoice->getKey(),
+        'transaction_id' => Transaction::factory()
+            ->create(['amount' => -600, 'contact_bank_connection_id' => null])
+            ->getKey(),
+        'amount' => -600,
+        'is_accepted' => true,
+    ]);
+
+    expect($invoice->fresh()->totalPaid())->toEqual('-1100.000000000');
 });
 
 test('deleting or discarding a run leaves the orders of a netted position paid', function (string $action, array $data): void {
