@@ -114,3 +114,26 @@ test('the resolution of a pdf preview follows the size of the rendered page', fu
 
     expect($width * $height)->toBeLessThanOrEqual(100_000);
 });
+
+test('a pdf is not rendered when the configured resolution is not positive', function (): void {
+    config(['flux.media.max_image_pixels' => 0]);
+
+    $path = sys_get_temp_dir() . '/' . uniqid() . '_page.pdf';
+    $image = new Imagick();
+    $image->newImage(100, 100, 'white');
+    $image->setImageFormat('pdf');
+    $image->writeImage($path);
+
+    $generator = new class() extends FluxErp\Support\MediaLibrary\ImageGenerators\Pdf
+    {
+        protected int $resolution = -1;
+    };
+
+    Illuminate\Support\Facades\Log::spy();
+
+    expect($generator->convert($path))->toBe('');
+
+    Illuminate\Support\Facades\Log::shouldHaveReceived('warning')
+        ->with('Skipped media conversion: pdf page exceeds the pixel limit', Mockery::any())
+        ->once();
+});

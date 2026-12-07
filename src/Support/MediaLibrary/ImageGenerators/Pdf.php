@@ -22,7 +22,7 @@ class Pdf extends BasePdf
         try {
             $resolution = $this->resolutionWithinPixelLimit($file, $page);
 
-            if (! $resolution) {
+            if ($resolution <= 0) {
                 Log::warning('Skipped media conversion: pdf page exceeds the pixel limit', [
                     'file' => basename($file),
                     'page' => $page,
@@ -47,7 +47,7 @@ class Pdf extends BasePdf
         return $imageFile;
     }
 
-    protected function resolutionWithinPixelLimit(string $file, int $page): ?int
+    protected function resolutionWithinPixelLimit(string $file, int $page): int
     {
         $maxPixels = (int) config('flux.media.max_image_pixels');
 
@@ -69,6 +69,6 @@ class Pdf extends BasePdf
             $resolution--;
         }
 
-        return $resolution ?: null;
+        return $resolution;
     }
 }
