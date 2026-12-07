@@ -133,7 +133,11 @@ class Trend extends Metric
             ])
             ->toArray();
 
-        $periods = collect(CarbonPeriod::create($startingDate, '1 ' . $this->unit, $endingDate))
+        $periods = collect(CarbonPeriod::create(
+            $this->getTrendPeriodStart($startingDate, $this->unit),
+            '1 ' . $this->unit,
+            $endingDate
+        ))
             ->mapWithKeys(fn (CarbonInterface $date) => [
                 $date->format($this->getFormat()) => 0,
             ])
