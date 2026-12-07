@@ -94,7 +94,7 @@ class Loan extends FluxModel implements HasMedia, InteractsWithDataTables
         $this->remaining = bcround(
             (string) $this->installments()
                 ->unsettled()
-                ->sum(DB::raw(LoanInstallment::openPrincipalSql())),
+                ->sum(DB::raw(resolve_static(LoanInstallment::class, 'openPrincipalSql'))),
             2
         );
 

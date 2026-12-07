@@ -166,7 +166,7 @@ class ExtraRepaymentScheduler
         return $this->normalize(
             $this->loan->installments()
                 ->whereKey($open->modelKeys())
-                ->sum(DB::raw(LoanInstallment::openPrincipalSql()))
+                ->sum(DB::raw(resolve_static(LoanInstallment::class, 'openPrincipalSql')))
         );
     }
 
