@@ -25,7 +25,7 @@ class Employees extends BaseEmployeeList
     #[DataTableForm]
     public EmployeeForm $employeeForm;
 
-    public array $timeframe = [];
+    public ?array $timeframe = null;
 
     public bool $isSelectable = true;
 

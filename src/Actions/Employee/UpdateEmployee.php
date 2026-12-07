@@ -43,8 +43,14 @@ class UpdateEmployee extends FluxAction
             ->whereKey($this->getData('id'))
             ->first(['id', 'employee_department_id', 'location_id', 'tenant_id', 'user_id']);
 
-        if ($this->getData('user_id') !== $employee->user_id) {
-            $this->validateUserLink($employee->tenant_id, 'updateEmployee');
+        $tenantId = (int) ($this->getData('tenant_id') ?? $employee->tenant_id);
+        $userId = array_key_exists('user_id', $this->getData()) ? $this->getData('user_id') : $employee->user_id;
+
+        if (
+            $userId
+            && ($userId !== $employee->user_id || $tenantId !== $employee->tenant_id)
+        ) {
+            $this->validateUserLink($tenantId, 'updateEmployee', $userId);
         }
 
         if (

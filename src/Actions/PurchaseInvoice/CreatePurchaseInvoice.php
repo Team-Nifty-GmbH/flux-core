@@ -12,6 +12,7 @@ use FluxErp\Models\Order;
 use FluxErp\Models\PurchaseInvoice;
 use FluxErp\Models\Tag;
 use FluxErp\Models\Tenant;
+use FluxErp\Rules\MediaSource;
 use FluxErp\Rulesets\PurchaseInvoice\CreatePurchaseInvoiceRuleset;
 use FluxErp\Traits\Action\HasSharedFileDefaults;
 use Illuminate\Support\Arr;
@@ -125,7 +126,7 @@ class CreatePurchaseInvoice extends FluxAction implements HandlesSharedFiles
         $errors = [];
         $media = data_get($this->data, 'media');
         $filePath = match (true) {
-            is_string($media) && is_file($media) => $media,
+            resolve_static(MediaSource::class, 'isStagedPath', ['path' => $media]) => $media,
             is_a($media, SplFileInfo::class) => $media->getRealPath(),
             (bool) data_get($media, 'id') => resolve_static(Media::class, 'query')
                 ->whereKey(data_get($media, 'id'))

@@ -51,6 +51,12 @@ class Media extends BaseMedia
     {
         static::addGlobalScope(app(ExcludeDocumentsScope::class));
 
+        static::creating(function (Media $media): void {
+            if ($media->disk !== 'public') {
+                $media->conversions_disk = $media->disk;
+            }
+        });
+
         static::deleting(function (Media $media): void {
             if ($media->isLocked()) {
                 throw ValidationException::withMessages([

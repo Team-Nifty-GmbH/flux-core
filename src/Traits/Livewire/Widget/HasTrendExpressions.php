@@ -2,10 +2,21 @@
 
 namespace FluxErp\Traits\Livewire\Widget;
 
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use InvalidArgumentException;
 
 trait HasTrendExpressions
 {
+    protected function getTrendPeriodStart(CarbonInterface $date, string $unit): CarbonImmutable
+    {
+        $date = CarbonImmutable::instance($date);
+
+        return $unit === 'week'
+            ? $date->startOfWeek(CarbonInterface::MONDAY)
+            : $date->startOf($unit);
+    }
+
     protected function getTrendExpression(string $driver, string $dateColumn, string $unit): string
     {
         return match ($driver) {
