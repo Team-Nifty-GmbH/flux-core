@@ -5,8 +5,8 @@ namespace FluxErp\Rules;
 use Closure;
 use Illuminate\Contracts\Validation\DataAwareRule;
 use Illuminate\Contracts\Validation\ValidationRule;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
+use SplFileInfo;
 
 class MediaUploadType implements DataAwareRule, ValidationRule
 {
@@ -21,6 +21,14 @@ class MediaUploadType implements DataAwareRule, ValidationRule
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
+        if (! is_null($value) && ! is_string($value)
+            || ! in_array(strtolower($value ?? ''), ['', 'base64', 'url', 'string', 'stream'], true)
+        ) {
+            $fail(':input is not a valid :attribute.')->translate();
+
+            return;
+        }
+
         $method = 'addMediaFrom' . ucfirst(strtolower($value ?? ''));
 
         $model = $this->data['model_type'] ?? null;
@@ -42,12 +50,12 @@ class MediaUploadType implements DataAwareRule, ValidationRule
         }
 
         $valid = match (strtolower($value ?? '')) {
-            'base64' => (bool) base64_decode($this->data['media']),
+            'base64' => is_string($this->data['media'] ?? null) && base64_decode($this->data['media']),
             'url' => Str::isUrl($this->data['media']),
             'string' => is_string($this->data['media']),
             'stream' => is_resource($this->data['media']),
-            default => ($this->data['media'] ?? null) instanceof UploadedFile
-                || (is_string($this->data['media'] ?? null) && file_exists($this->data['media'] ?? null)),
+            default => ($this->data['media'] ?? null) instanceof SplFileInfo
+                || resolve_static(MediaSource::class, 'isStagedPath', ['path' => $this->data['media'] ?? null]),
         };
 
         if (! $valid) {

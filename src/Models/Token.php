@@ -33,6 +33,16 @@ class Token extends FluxAuthenticatable
     }
 
     // Public methods
+    public function getAvatarUrl(): ?string
+    {
+        return null;
+    }
+
+    public function getLabel(): ?string
+    {
+        return $this->name;
+    }
+
     public function hasExceededMaxUsage(): bool
     {
         $maxUsageLimit = $this->max_uses;
