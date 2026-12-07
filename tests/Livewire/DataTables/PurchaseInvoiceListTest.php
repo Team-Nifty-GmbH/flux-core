@@ -199,6 +199,30 @@ test('selecting a contact takes the account data of its bank connection and rese
         ->assertSet('purchaseInvoiceForm.bank_country_id', null);
 });
 
+test('only active purchase order types can be chosen', function (): void {
+    $active = OrderType::factory()->create([
+        'order_type_enum' => OrderTypeEnum::Purchase,
+        'is_active' => true,
+    ]);
+    $inactive = OrderType::factory()->create([
+        'order_type_enum' => OrderTypeEnum::Purchase,
+        'is_active' => false,
+    ]);
+    $sales = OrderType::factory()->create([
+        'order_type_enum' => OrderTypeEnum::Order,
+        'is_active' => true,
+    ]);
+
+    $orderTypeIds = data_get(
+        Livewire::test(PurchaseInvoiceList::class)->viewData('orderTypes'),
+        '*.id'
+    );
+
+    expect($orderTypeIds)->toContain($active->getKey())
+        ->and($orderTypeIds)->not->toContain($inactive->getKey())
+        ->and($orderTypeIds)->not->toContain($sales->getKey());
+});
+
 test('a bulk upload reports a file that is too big and keeps uploading the others', function (): void {
     config(['media-library.max_file_size' => 50 * 1024]);
 

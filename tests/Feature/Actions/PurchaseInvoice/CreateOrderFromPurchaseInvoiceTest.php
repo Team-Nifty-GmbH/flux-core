@@ -426,3 +426,102 @@ test('an iban invoice with a bank country but no bank code creates the order', f
         ->and(ContactBankConnection::query()->where('contact_id', $this->contact->getKey())->sole()->iban)
         ->toBe('DE89370400440532013000');
 });
+
+test('a sales order type is refused', function (): void {
+    $purchaseInvoice = ($this->createPurchaseInvoice)();
+    $salesOrderType = OrderType::factory()->create([
+        'order_type_enum' => OrderTypeEnum::Order,
+        'is_active' => true,
+    ]);
+    $countBefore = Order::query()->count();
+
+    expect(fn () => CreateOrderFromPurchaseInvoice::make([
+        'id' => $purchaseInvoice->getKey(),
+        'order_type_id' => $salesOrderType->getKey(),
+    ])->validate()->execute())
+        ->toThrow(ValidationException::class, 'The selected Order Type ID is invalid.');
+
+    expect(Order::query()->count())->toBe($countBefore)
+        ->and($purchaseInvoice->refresh()->order_id)->toBeNull();
+});
+
+test('an inactive purchase order type is refused', function (): void {
+    $purchaseInvoice = ($this->createPurchaseInvoice)();
+    $this->orderType->update(['is_active' => false]);
+    $countBefore = Order::query()->count();
+
+    expect(fn () => CreateOrderFromPurchaseInvoice::make(['id' => $purchaseInvoice->getKey()])
+        ->validate()
+        ->execute())
+        ->toThrow(ValidationException::class, 'The selected Order Type ID is invalid.');
+
+    expect(Order::query()->count())->toBe($countBefore)
+        ->and($purchaseInvoice->refresh()->order_id)->toBeNull();
+});
+
+test('every purchase order type is accepted', function (OrderTypeEnum $orderTypeEnum): void {
+    $purchaseInvoice = ($this->createPurchaseInvoice)();
+    $orderType = OrderType::factory()->create([
+        'order_type_enum' => $orderTypeEnum,
+        'is_active' => true,
+    ]);
+
+    $order = CreateOrderFromPurchaseInvoice::make([
+        'id' => $purchaseInvoice->getKey(),
+        'order_type_id' => $orderType->getKey(),
+    ])
+        ->validate()
+        ->execute();
+
+    expect($order->order_type_id)->toBe($orderType->getKey())
+        ->and($purchaseInvoice->refresh()->order_id)->toBe($order->getKey());
+})->with([
+    OrderTypeEnum::Purchase,
+    OrderTypeEnum::PurchaseRefund,
+    OrderTypeEnum::PurchaseSubscription,
+]);
+
+test('a chosen order with a sales order type cannot be chosen', function (): void {
+    $purchaseInvoice = ($this->createPurchaseInvoice)();
+    $existing = ($this->createOrder)(119, [
+        'order_type_id' => OrderType::factory()->create([
+            'order_type_enum' => OrderTypeEnum::Order,
+            'is_active' => true,
+        ])->getKey(),
+    ]);
+
+    expect(fn () => CreateOrderFromPurchaseInvoice::make([
+        'id' => $purchaseInvoice->getKey(),
+        'order_id' => $existing->getKey(),
+    ])->validate()->execute())
+        ->toThrow(ValidationException::class, 'The order must be a purchase order.');
+
+    expect($existing->refresh()->invoice_number)->toBeNull()
+        ->and($purchaseInvoice->refresh()->order_id)->toBeNull();
+});
+
+test('every failed check of a chosen order is reported at once', function (): void {
+    $purchaseInvoice = ($this->createPurchaseInvoice)();
+    $existing = ($this->createOrder)(119, [
+        'order_type_id' => OrderType::factory()->create([
+            'order_type_enum' => OrderTypeEnum::Order,
+            'is_active' => true,
+        ])->getKey(),
+        'invoice_number' => 'RE-1',
+    ]);
+
+    try {
+        CreateOrderFromPurchaseInvoice::make([
+            'id' => $purchaseInvoice->getKey(),
+            'order_id' => $existing->getKey(),
+        ])->validate()->execute();
+    } catch (ValidationException $e) {
+        $messages = data_get($e->errors(), 'order_id');
+    }
+
+    expect($messages ?? [])->toBe([
+        'The order must be a purchase order.',
+        'The order is already invoiced.',
+    ])
+        ->and($purchaseInvoice->refresh()->order_id)->toBeNull();
+});

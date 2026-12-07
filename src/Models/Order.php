@@ -892,7 +892,7 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
 
         $variableCosts = 0;
         $variableCosts = bcadd($variableCosts, $this->commissions()->sum('commission'));
-        $variableCosts = bcadd($variableCosts, $this->workTimes()->sum('total_cost'));
+        $variableCosts = bcadd($variableCosts, $this->workTimes()->where('is_locked', true)->sum('total_cost'));
         $variableCosts = bcadd($variableCosts, $this->projects()->sum('total_cost'));
         $this->total_cost = $variableCosts;
 

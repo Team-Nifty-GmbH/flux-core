@@ -435,6 +435,7 @@ class PurchaseInvoiceList extends BaseDataTable
                     ->toArray(),
                 'orderTypes' => resolve_static(OrderType::class, 'query')
                     ->whereIn('order_type_enum', $purchaseOrderTypes)
+                    ->where('is_active', true)
                     ->ordered()
                     ->get(['id', 'name'])
                     ->toArray(),
