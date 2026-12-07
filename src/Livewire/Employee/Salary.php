@@ -7,6 +7,7 @@ use FluxErp\Livewire\DataTables\SalaryComponentList;
 use FluxErp\Livewire\Forms\EmployeeSalaryForm;
 use FluxErp\Livewire\Forms\SalaryComponentForm;
 use FluxErp\Models\Employee;
+use FluxErp\Models\SalaryComponent;
 use FluxErp\Models\WageType;
 use FluxErp\Support\Livewire\Attributes\DataTableForm;
 use FluxErp\Traits\Livewire\DataTable\DataTableHasFormEdit;
@@ -22,13 +23,14 @@ class Salary extends SalaryComponentList
 {
     use DataTableHasFormEdit {
         DataTableHasFormEdit::delete as baseDelete;
+        DataTableHasFormEdit::edit as baseEdit;
         DataTableHasFormEdit::save as baseSave;
     }
 
     #[Locked]
     public array $costs = [];
 
-    #[Modelable]
+    #[Locked, Modelable]
     public ?int $employeeId = null;
 
     public EmployeeSalaryForm $employeeSalaryForm;
@@ -59,10 +61,20 @@ class Salary extends SalaryComponentList
     #[Renderless]
     public function delete(string|int $id): bool
     {
+        $this->ensureSalaryComponentOfEmployee($id);
+
         $deleted = $this->baseDelete($id);
         $this->calculateCosts();
 
         return $deleted;
+    }
+
+    #[Renderless]
+    public function edit(string|int|null $id = null): void
+    {
+        $this->ensureSalaryComponentOfEmployee($id);
+
+        $this->baseEdit($id);
     }
 
     #[Renderless]
@@ -104,6 +116,18 @@ class Salary extends SalaryComponentList
         $this->costs = array_map(
             fn (string $value): string => Number::currency((float) $value),
             $employee->getMonthlyPersonnelCosts()
+        );
+    }
+
+    protected function ensureSalaryComponentOfEmployee(string|int|null $id): void
+    {
+        abort_if(
+            ! is_null($id)
+            && ! resolve_static(SalaryComponent::class, 'query')
+                ->whereKey($id)
+                ->where('employee_id', $this->employeeId)
+                ->exists(),
+            404
         );
     }
 

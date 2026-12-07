@@ -8,8 +8,11 @@ use FluxErp\Livewire\Employee\Salary;
 use FluxErp\Models\Activity;
 use FluxErp\Models\Employee;
 use FluxErp\Models\Permission;
+use FluxErp\Models\SalaryComponent;
 use FluxErp\Models\WageType;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Number;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -150,4 +153,84 @@ test('salary tab requires its tab permission', function (): void {
 
     Livewire::test(Salary::class, ['employeeId' => $this->employee->getKey()])
         ->assertForbidden();
+});
+
+test('salary tab only edits and deletes components of its own employee', function (): void {
+    $otherEmployee = app(Employee::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'firstname' => 'Other',
+        'lastname' => 'Employee',
+        'is_active' => true,
+        'employment_date' => now()->subYear()->format('Y-m-d'),
+        'salary_type' => SalaryTypeEnum::Monthly,
+        'base_salary' => 3000,
+    ]);
+    $otherComponent = app(SalaryComponent::class)->create([
+        'employee_id' => $otherEmployee->getKey(),
+        'name' => 'Other Allowance',
+        'amount' => 100,
+        'payment_interval' => PaymentIntervalEnum::Monthly,
+    ]);
+
+    $salaryTab = fn () => Livewire::test(Salary::class, ['employeeId' => $this->employee->getKey()]);
+
+    $salaryTab()
+        ->call('edit', $otherComponent->getKey())
+        ->assertNotFound();
+    $salaryTab()
+        ->call('delete', $otherComponent->getKey())
+        ->assertNotFound();
+
+    $this->assertDatabaseHas('salary_components', [
+        'id' => $otherComponent->getKey(),
+        'employee_id' => $otherEmployee->getKey(),
+        'name' => 'Other Allowance',
+        'deleted_at' => null,
+    ]);
+});
+
+test('salary tab keeps its employee', function (): void {
+    Livewire::test(Salary::class, ['employeeId' => $this->employee->getKey()])
+        ->set('employeeId', $this->employee->getKey() + 1);
+})->throws(CannotUpdateLockedPropertyException::class);
+
+test('salary logged before it was hidden is removed from the activity log', function (): void {
+    $changes = json_encode([
+        'attributes' => ['base_salary' => 9000, 'hourly_rate' => null, 'lastname' => 'Employee'],
+        'old' => ['base_salary' => 8000, 'hourly_rate' => null, 'lastname' => 'Before'],
+    ]);
+    $activityId = DB::table('activity_log')->insertGetId([
+        'log_name' => 'model_events',
+        'description' => 'updated',
+        'event' => 'updated',
+        'subject_type' => $this->employee->getMorphClass(),
+        'subject_id' => $this->employee->getKey(),
+        'attribute_changes' => $changes,
+        'properties' => $changes,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $filterBySalary = fn () => Livewire::test(EmployeeList::class)
+        ->set('userFilters', [[[
+            'column' => 'activities_as_subject.attribute_changes',
+            'operator' => 'like',
+            'value' => '%base_salary%',
+        ]]])
+        ->call('loadData');
+
+    expect(data_get($filterBySalary()->instance()->getDataForTesting(), 'data'))->not->toBeEmpty();
+
+    (require __DIR__ . '/../../../database/migrations/2026_11_03_000003_remove_salary_from_employee_activity_log_table.php')
+        ->up();
+
+    $row = DB::table('activity_log')->where('id', $activityId)->first();
+    foreach (['attribute_changes', 'properties'] as $column) {
+        expect(json_decode($row->{$column}, true))->toEqual([
+            'attributes' => ['lastname' => 'Employee'],
+            'old' => ['lastname' => 'Before'],
+        ]);
+    }
+
+    expect(data_get($filterBySalary()->instance()->getDataForTesting(), 'data'))->toBeEmpty();
 });
