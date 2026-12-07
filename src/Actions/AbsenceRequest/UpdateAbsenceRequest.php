@@ -6,6 +6,7 @@ use FluxErp\Actions\FluxAction;
 use FluxErp\Enums\AbsenceRequestDayPartEnum;
 use FluxErp\Models\AbsenceRequest;
 use FluxErp\Models\Employee;
+use FluxErp\Models\User;
 use FluxErp\Notifications\AbsenceRequest\AbsenceRequestSubstituteAssignedNotification;
 use FluxErp\Notifications\AbsenceRequest\AbsenceRequestSubstituteUnassignedNotification;
 use FluxErp\Rulesets\AbsenceRequest\UpdateAbsenceRequestRuleset;
@@ -177,7 +178,7 @@ class UpdateAbsenceRequest extends FluxAction
             ->with('user')
             ->get()
             ->pluck('user')
-            ->filter(fn ($user) => $user && $user->getKey() !== $authId);
+            ->filter(fn (?User $user): bool => $user?->is_active && $user->getKey() !== $authId);
 
         if ($users->isNotEmpty()) {
             Notification::send($users, $notification::make($absenceRequest));

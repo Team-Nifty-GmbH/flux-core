@@ -90,15 +90,15 @@ class CreateOrder extends FluxAction
                 ->first();
         }
 
+        $isPurchase = (bool) resolve_static(OrderType::class, 'query')
+            ->whereKey($this->getData('order_type_id'))
+            ->value('order_type_enum')
+            ?->isPurchase();
+
         if (data_get($this->data, 'address_delivery')) {
             // Custom address_delivery provided - use its id if present, otherwise null (custom address)
             $this->data['address_delivery_id'] = data_get($this->data, 'address_delivery.id');
-        } elseif (is_null($this->getData('address_delivery_id'))
-            && ! resolve_static(OrderType::class, 'query')
-                ->whereKey($this->getData('order_type_id'))
-                ->value('order_type_enum')
-                ?->isPurchase()
-        ) {
+        } elseif (is_null($this->getData('address_delivery_id')) && ! $isPurchase) {
             $this->data['address_delivery_id'] = $contact->delivery_address_id ?? $addressInvoice?->getKey();
         }
 
@@ -110,7 +110,7 @@ class CreateOrder extends FluxAction
         $this->data['header'] ??= $contact->header;
         $this->data['footer'] ??= $contact->footer;
         $this->data['payment_type_id'] = $this->data['payment_type_id']
-            ?? $contact->payment_type_id
+            ?? $contact->getPaymentTypeId($isPurchase)
             ?? resolve_static(PaymentType::class, 'default')?->getKey();
         $this->data['tenant_id'] ??= $contact->getTenantId();
 

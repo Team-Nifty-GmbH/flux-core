@@ -16,7 +16,10 @@ class UserTenantScope implements Scope
 {
     public function apply(Builder $builder, Model $model): void
     {
-        if (! Auth::hasUser() || ! ($user = Auth::user()) instanceof User) {
+        if (! Auth::hasUser()
+            || ! ($user = Auth::user()) instanceof User
+            || is_null($user->getKey())
+        ) {
             return;
         }
 

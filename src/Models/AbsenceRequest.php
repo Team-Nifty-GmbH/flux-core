@@ -159,12 +159,15 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
         $current = ($date ?? $this->start_date)->copy();
         while ($current->lte($date ?? $this->end_date)) {
             if ($this->employee->isWorkDay($current)) {
-                $dayPartFraction = $this->getDayPartFractionByTime($current) ?? $dayPartFraction;
+                $fraction = $this->withoutHalfDayHoliday(
+                    $current,
+                    $this->getDayPartFractionByTime($current) ?? $dayPartFraction
+                );
 
                 // Apply the deduction rate to get the actual days affected
                 $totalDays = bcadd(
                     $totalDays,
-                    bcround(bcmul($dayPartFraction, $deductionRate), 2)
+                    bcround(bcmul($fraction, $deductionRate), 2)
                 );
             }
 
@@ -189,12 +192,15 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
         while ($current->lte($date ?? $this->end_date)) {
             if ($this->employee->isWorkDay($current)) {
                 $dailyHours = $this->employee->getWorkTimeModel($current)->getDailyWorkHours($current);
-                $dayPartFraction = $this->getDayPartFractionByTime($current) ?? $dayPartFraction;
+                $fraction = $this->withoutHalfDayHoliday(
+                    $current,
+                    $this->getDayPartFractionByTime($current) ?? $dayPartFraction
+                );
 
                 $totalHours = bcadd(
                     $totalHours,
                     bcmul(
-                        bcmul($dailyHours, $dayPartFraction),
+                        bcmul($dailyHours, $fraction),
                         $deductionRate
                     )
                 );
@@ -319,5 +325,24 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
         }
 
         return null;
+    }
+
+    protected function withoutHalfDayHoliday(Carbon $date, string|int|float $fraction): string|int|float
+    {
+        $holiday = resolve_static(Holiday::class, 'query')
+            ->isHoliday($date, $this->employee->location_id)
+            ->where('is_half_day', true)
+            ->first(['id', 'day_part']);
+
+        if (! $holiday) {
+            return $fraction;
+        }
+
+        // The half covered by the holiday is no work time, so it can't be taken off
+        if ($this->day_part?->value === $holiday->day_part?->value) {
+            return 0;
+        }
+
+        return bccomp($fraction, '0.5', 2) === 1 ? '0.5' : $fraction;
     }
 }
