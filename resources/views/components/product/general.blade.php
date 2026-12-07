@@ -605,7 +605,7 @@
                             </div>
                         </x-slot:sub-value>
                         <x-slot:actions>
-                            @foreach (resolve_static(\FluxErp\Models\Pivots\ProductSupplier::class, 'formFields') as $field => $definition)
+                            @foreach ($this->supplierFields() as $field => $definition)
                             @switch (data_get($definition, 'type'))
                             @case ('unit')
                             <div

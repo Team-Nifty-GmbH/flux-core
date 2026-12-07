@@ -14,6 +14,7 @@ use FluxErp\Models\ProductCrossSelling;
 use FluxErp\Models\ProductProperty;
 use FluxErp\Models\Tag;
 use FluxErp\Models\VatRate;
+use FluxErp\Tests\Livewire\Product\ProductRelabeledSupplierTestClass;
 use Illuminate\Support\Facades\Session;
 use Livewire\Livewire;
 
@@ -320,20 +321,8 @@ test('the packaging ean field reaches the supplier block', function (): void {
         ->assertSeeHtml('supplier.packaging_ean');
 });
 
-test('the supplier block renders the fields the pivot model declares', function (): void {
-    $relabeled = new class() extends ProductSupplier
-    {
-        public static function formFields(): array
-        {
-            return array_merge(
-                parent::formFields(),
-                ['note' => ['label' => 'Remark for the buyer']]
-            );
-        }
-    };
-    app()->bind(ProductSupplier::class, $relabeled::class);
-
-    $component = Livewire::test(Product::class, ['id' => $this->product->id])
+test('the supplier block renders the fields the component declares', function (): void {
+    $component = Livewire::test(ProductRelabeledSupplierTestClass::class, ['id' => $this->product->id])
         ->assertOk()
         ->assertSee('Remark for the buyer');
 
