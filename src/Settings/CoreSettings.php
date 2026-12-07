@@ -2,6 +2,9 @@
 
 namespace FluxErp\Settings;
 
+use FluxErp\Enums\TimeFrameEnum;
+use Illuminate\Validation\Rule;
+
 class CoreSettings extends FluxSettings
 {
     public bool $formal_salutation;
@@ -10,10 +13,29 @@ class CoreSettings extends FluxSettings
 
     public array $customer_comment_models;
 
+    public string $dashboard_time_frame;
+
     public ?string $license_key;
 
     public static function group(): string
     {
         return 'flux';
+    }
+
+    public static function rules(): array
+    {
+        return [
+            'dashboard_time_frame' => [
+                'sometimes',
+                'required',
+                'string',
+                Rule::in(
+                    array_diff(
+                        resolve_static(TimeFrameEnum::class, 'values'),
+                        [TimeFrameEnum::Custom]
+                    )
+                ),
+            ],
+        ];
     }
 }

@@ -9,7 +9,9 @@ use FluxErp\Actions\Order\CreateOrder;
 use FluxErp\Actions\Order\UpdateOrder;
 use FluxErp\Actions\OrderPosition\CreateOrderPosition;
 use FluxErp\Actions\OrderPosition\DeleteOrderPosition;
+use FluxErp\Models\Contact;
 use FluxErp\Models\ContactBankConnection;
+use FluxErp\Models\Currency;
 use FluxErp\Models\Order;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PurchaseInvoice;
@@ -114,6 +116,14 @@ class CreateOrderFromPurchaseInvoice extends FluxAction
             ->first();
         $this->data = array_merge($this->purchaseInvoice?->toArray() ?? [], $this->data);
         $this->data['invoice_date'] ??= now()->toDateString();
+
+        if (! $this->getData('currency_id') && $contactId = $this->getData('contact_id')) {
+            $this->data['currency_id'] = resolve_static(Contact::class, 'query')
+                ->whereKey($contactId)
+                ->value('currency_id');
+        }
+
+        $this->data['currency_id'] ??= resolve_static(Currency::class, 'default')?->getKey();
 
         // the invoice states the cash discount, without one on it the order must not take
         // the defaults of contact or payment type, which may even exceed the payment target
