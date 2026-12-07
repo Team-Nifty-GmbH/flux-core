@@ -231,6 +231,19 @@ test('a capped credit note grows back once the payable is raised again', functio
         ->toBe('200.00');
 });
 
+test('an amount the bc functions cannot read leaves the row unchanged', function (string $amount): void {
+    $invoice = createPaymentRunOrder($this->purchaseType, '-1000.00');
+
+    session(['payment_run_preview_orders' => [$invoice->getKey()]]);
+    session(['payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer]);
+
+    $component = Livewire::test(PaymentRunPreview::class);
+
+    $component->call('applyAmount', $component->get('groups')[0]['key'], $invoice->getKey(), $amount)
+        ->assertOk()
+        ->assertSet('groups.0.amount', '-1000.00');
+})->with(['1e3', 'abc']);
+
 test('removing a suggested credit note raises the transfer again', function (): void {
     $invoice = createPaymentRunOrder($this->purchaseType, '-1000.00');
     $creditNote = createPaymentRunOrder($this->refundType, '200.00', ['contact_id' => $invoice->contact_id]);
