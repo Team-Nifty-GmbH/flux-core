@@ -87,6 +87,8 @@ class PaymentRunPreview extends Component
     public function applyAmount(string $groupKey, int $orderId, string $amount): void
     {
         if (Validator::make(['amount' => $amount ?: 0], ['amount' => app(Numeric::class)])->fails()) {
+            $this->applyBalance($groupKey, $orderId);
+
             return;
         }
 
@@ -125,6 +127,14 @@ class PaymentRunPreview extends Component
     public function createPaymentRun(): void
     {
         $paymentRunTypeEnum = PaymentRunTypeEnum::from($this->paymentRunTypeEnum);
+
+        try {
+            Validator::validate($this->groups, ['*.orders.*.amount' => ['nullable', app(Numeric::class)]]);
+        } catch (ValidationException $e) {
+            exception_to_notifications($e, $this);
+
+            return;
+        }
 
         $positions = collect($this->groups)
             ->map(fn (array $group) => [
