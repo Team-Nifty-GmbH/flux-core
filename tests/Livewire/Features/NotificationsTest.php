@@ -287,3 +287,39 @@ test('notification toasts keep the text of formatted descriptions', function ():
     expect(html_entity_decode(data_get($toast, 'params.description')))
         ->toBe('Order 4711 is done, @Max<br />Second line<br />one<br />two<br />A B<br />end');
 });
+
+test('accept notify without a notification id does nothing', function (): void {
+    $notification = createNotification($this->user, ['accept' => ['url' => 'https://example.com/own']]);
+
+    Livewire::actingAs($this->user)
+        ->test(Notifications::class)
+        ->call('acceptNotify', null)
+        ->assertOk()
+        ->assertNoRedirect();
+
+    expect($notification->refresh()->read_at)->toBeNull();
+});
+
+test('mark as read without a notification id does nothing', function (): void {
+    $notification = createNotification($this->user);
+
+    Livewire::actingAs($this->user)
+        ->test(Notifications::class)
+        ->call('markAsRead', null)
+        ->assertOk();
+
+    expect($notification->refresh()->read_at)->toBeNull();
+});
+
+test('accept notify and mark as read without any argument do nothing', function (): void {
+    $notification = createNotification($this->user, ['accept' => ['url' => 'https://example.com/own']]);
+
+    Livewire::actingAs($this->user)
+        ->test(Notifications::class)
+        ->call('acceptNotify')
+        ->call('markAsRead')
+        ->assertOk()
+        ->assertNoRedirect();
+
+    expect($notification->refresh()->read_at)->toBeNull();
+});
