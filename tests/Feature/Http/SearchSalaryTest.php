@@ -233,3 +233,32 @@ test('logged changes are dropped when the subject type is not loaded', function 
 
     expect($activity->attribute_changes->toArray())->toBe(['custom' => 'kept']);
 });
+
+test('logged changes are dropped when the search selects no subject type', function (): void {
+    DB::table('activity_log')->insert([
+        'log_name' => 'model_events',
+        'description' => 'updated',
+        'subject_type' => $this->employee->getMorphClass(),
+        'subject_id' => $this->employee->getKey(),
+        'event' => 'updated',
+        'attribute_changes' => json_encode([
+            'attributes' => ['base_salary' => 9000],
+            'old' => ['base_salary' => 2000],
+            'custom' => 'kept',
+        ]),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $response = $this->post(route('search', Activity::class), [
+        'search' => '',
+        'searchFields' => ['log_name'],
+        'where' => [['subject_id', '=', $this->employee->getKey()]],
+        'select' => ['id', 'attribute_changes'],
+    ])
+        ->assertOk();
+
+    expect($response->getContent())
+        ->toContain('kept')
+        ->not->toContain('base_salary');
+});
