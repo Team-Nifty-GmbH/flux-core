@@ -55,18 +55,18 @@ class PersonnelCostsByDepartmentChart extends BarChart
                 'hourly_rate',
                 'employer_contribution_rate',
             ])
-            ->groupBy(
-                fn (Employee $employee): string => $employee->employeeDepartment?->name
-                    ?? __('No Department')
-            )
-            ->map(fn (Collection $employees): float => (float) $employees->reduce(
-                fn (string $carry, Employee $employee): string => bcadd(
-                    $carry,
-                    $employee->getMonthlyPersonnelCosts()['total']
+            ->groupBy('employeeDepartment.id')
+            ->map(fn (Collection $employees): array => [
+                'name' => $employees->first()->employeeDepartment?->name ?? __('No Department'),
+                'total' => (float) $employees->reduce(
+                    fn (string $carry, Employee $employee): string => bcadd(
+                        $carry,
+                        $employee->getMonthlyPersonnelCosts()['total']
+                    ),
+                    '0'
                 ),
-                '0'
-            ))
-            ->sortDesc();
+            ])
+            ->sortByDesc('total');
 
         if ($departments->isEmpty()) {
             $this->series = [];
@@ -76,15 +76,17 @@ class PersonnelCostsByDepartmentChart extends BarChart
         }
 
         $this->xaxis = [
-            'categories' => $departments->keys()->toArray(),
+            'categories' => $departments
+                ->pluck('name')
+                ->toArray(),
         ];
 
         $this->series = [
             [
                 'name' => __('Personnel Costs'),
                 'data' => $departments
+                    ->pluck('total')
                     ->map(fn (float $total): float => round($total, 2))
-                    ->values()
                     ->toArray(),
                 'color' => ChartColorEnum::Blue,
             ],
