@@ -248,3 +248,39 @@ test('shows the toast when the user is already on the accept url', function (): 
             fn (string $event, array $params): bool => str_contains(data_get($params, 'title', ''), 'Import finished')
         );
 });
+
+test('accept notify without a notification id does nothing', function (): void {
+    $notification = createNotification($this->user, ['accept' => ['url' => 'https://example.com/own']]);
+
+    Livewire::actingAs($this->user)
+        ->test(Notifications::class)
+        ->call('acceptNotify', null)
+        ->assertOk()
+        ->assertNoRedirect();
+
+    expect($notification->refresh()->read_at)->toBeNull();
+});
+
+test('mark as read without a notification id does nothing', function (): void {
+    $notification = createNotification($this->user);
+
+    Livewire::actingAs($this->user)
+        ->test(Notifications::class)
+        ->call('markAsRead', null)
+        ->assertOk();
+
+    expect($notification->refresh()->read_at)->toBeNull();
+});
+
+test('accept notify and mark as read without any argument do nothing', function (): void {
+    $notification = createNotification($this->user, ['accept' => ['url' => 'https://example.com/own']]);
+
+    Livewire::actingAs($this->user)
+        ->test(Notifications::class)
+        ->call('acceptNotify')
+        ->call('markAsRead')
+        ->assertOk()
+        ->assertNoRedirect();
+
+    expect($notification->refresh()->read_at)->toBeNull();
+});
