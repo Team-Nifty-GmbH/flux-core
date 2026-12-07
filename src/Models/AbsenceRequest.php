@@ -298,33 +298,47 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
     public function recloseEmployeeDays(): Collection
     {
         $employeeDays = $this->employeeDays()->pluck('date', 'id');
-        foreach ($employeeDays as $date) {
-            // CloseEmployeeDay refuses days outside the employment, they are left as they are
-            if (resolve_static(Employee::class, 'query')
-                ->whereKey($this->employee_id)
-                ->employed($date)
-                ->doesntExist()
+        if ($employeeDays->isEmpty()) {
+            return $employeeDays;
+        }
+
+        $employee = resolve_static(Employee::class, 'query')
+            ->withTrashed()
+            ->whereKey($this->employee_id)
+            ->first();
+        $approvedAbsenceRequests = resolve_static(AbsenceRequest::class, 'query')
+            ->where('employee_id', $this->employee_id)
+            ->where('state', AbsenceRequestStateEnum::Approved)
+            ->whereDate('start_date', '<=', $employeeDays->max())
+            ->whereDate('end_date', '>=', $employeeDays->min())
+            ->get(['id', 'start_date', 'end_date']);
+
+        foreach ($employeeDays as $employeeDayId => $date) {
+            // A future day without an approved absence request is closed again when it comes
+            if (! $employee?->isEmployed($date)
+                || (
+                    $date->isFuture()
+                    && $approvedAbsenceRequests->doesntContain(
+                        fn (AbsenceRequest $absenceRequest) => $date->between(
+                            $absenceRequest->start_date,
+                            $absenceRequest->end_date
+                        )
+                    )
+                )
             ) {
+                DeleteEmployeeDay::make(['id' => $employeeDayId])
+                    ->validate()
+                    ->execute();
+
                 continue;
             }
 
-            $employeeDay = CloseEmployeeDay::make([
+            CloseEmployeeDay::make([
                 'employee_id' => $this->employee_id,
                 'date' => $date,
             ])
                 ->validate()
                 ->execute();
-
-            // A future day only exists for its absence requests.
-            // Closed without any, it would book its target hours as minus hours.
-            if ($employeeDay->date->isFuture()
-                && $employeeDay->absenceRequests()->doesntExist()
-                && $employeeDay->workTimes()->doesntExist()
-            ) {
-                DeleteEmployeeDay::make(['id' => $employeeDay->getKey()])
-                    ->validate()
-                    ->execute();
-            }
         }
 
         return $employeeDays;
