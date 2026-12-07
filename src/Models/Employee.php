@@ -406,10 +406,7 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
 
     public function isEmployed(CarbonInterface $date): bool
     {
-        return ! $this->trashed()
-            && $this->is_active
-            && $this->workTimeModelHistory->isNotEmpty()
-            && (! $this->employment_date || $this->employment_date->lte($date))
+        return (! $this->employment_date || $this->employment_date->lte($date))
             && (! $this->termination_date || $this->termination_date->gte($date));
     }
 

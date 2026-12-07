@@ -305,7 +305,13 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
         $employee = resolve_static(Employee::class, 'query')
             ->withTrashed()
             ->whereKey($this->employee_id)
-            ->first();
+            ->first(['id', 'employment_date', 'termination_date', 'is_active', 'deleted_at']);
+
+        // The days of an inactive or archived employee stay as they are
+        if (! $employee || $employee->trashed() || ! $employee->is_active) {
+            return $employeeDays;
+        }
+
         $approvedAbsenceRequests = resolve_static(AbsenceRequest::class, 'query')
             ->where('employee_id', $this->employee_id)
             ->where('state', AbsenceRequestStateEnum::Approved)
@@ -315,7 +321,7 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
 
         foreach ($employeeDays as $employeeDayId => $date) {
             // A future day without an approved absence request is closed again when it comes
-            if (! $employee?->isEmployed($date)
+            if (! $employee->isEmployed($date)
                 || (
                     $date->isFuture()
                     && $approvedAbsenceRequests->doesntContain(

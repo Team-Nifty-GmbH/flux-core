@@ -11,7 +11,6 @@ use FluxErp\Actions\WorkTimeModel\CreateWorkTimeModel;
 use FluxErp\Enums\AbsenceRequestDayPartEnum;
 use FluxErp\Enums\AbsenceRequestStateEnum;
 use FluxErp\Models\AbsenceRequest;
-use FluxErp\Models\EmployeeDay;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
 
@@ -106,12 +105,24 @@ test('withdrawing an approved future vacation request books no minus hours', fun
     'reject' => RejectAbsenceRequest::class,
 ]);
 
-test('an approved request of an employee no longer employed is deleted with its days', function (string $leave): void {
+test('an approved request of an employee no longer employed is deleted with its days', function (): void {
     $monday = now()->subMonth()->startOfWeek();
     $absenceRequestId = ($this->approveVacation)($monday);
 
+    $this->employee->update(['termination_date' => $monday->copy()->subDay()]);
+
+    DeleteAbsenceRequest::make(['id' => $absenceRequestId])->validate()->execute();
+
+    expect(resolve_static(AbsenceRequest::class, 'query')->whereKey($absenceRequestId)->exists())->toBeFalse()
+        ->and($this->employee->employeeDays()->exists())->toBeFalse();
+});
+
+test('deleting an approved request leaves the days of an inactive or archived employee untouched', function (string $leave): void {
+    $monday = now()->subMonth()->startOfWeek();
+    $absenceRequestId = ($this->approveVacation)($monday);
+    $vacationDaysUsed = $this->employee->employeeDays()->sum('vacation_days_used');
+
     match ($leave) {
-        'terminated' => $this->employee->update(['termination_date' => $monday->copy()->subDay()]),
         'inactive' => $this->employee->update(['is_active' => false]),
         'archived' => $this->employee->delete(),
     };
@@ -119,10 +130,6 @@ test('an approved request of an employee no longer employed is deleted with its 
     DeleteAbsenceRequest::make(['id' => $absenceRequestId])->validate()->execute();
 
     expect(resolve_static(AbsenceRequest::class, 'query')->whereKey($absenceRequestId)->exists())->toBeFalse()
-        ->and(
-            resolve_static(EmployeeDay::class, 'query')
-                ->where('employee_id', $this->employee->getKey())
-                ->exists()
-        )
-        ->toBeFalse();
-})->with(['terminated', 'inactive', 'archived']);
+        ->and(bccomp($vacationDaysUsed, 0))->toBe(1)
+        ->and($this->employee->employeeDays()->sum('vacation_days_used'))->toEqual($vacationDaysUsed);
+})->with(['inactive', 'archived']);
