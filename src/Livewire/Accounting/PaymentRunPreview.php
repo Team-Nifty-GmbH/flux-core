@@ -9,10 +9,12 @@ use FluxErp\Enums\SepaMandateTypeEnum;
 use FluxErp\Models\Currency;
 use FluxErp\Models\Order;
 use FluxErp\Models\PaymentRun;
+use FluxErp\Rules\Numeric;
 use FluxErp\States\PaymentRun\Open;
 use FluxErp\Traits\Livewire\Actions;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
@@ -159,6 +161,14 @@ class PaymentRunPreview extends Component
     #[Renderless]
     public function createPaymentRun(): void
     {
+        try {
+            Validator::validate($this->orders, ['*.amount' => ['required', app(Numeric::class)]]);
+        } catch (ValidationException $e) {
+            exception_to_notifications($e, $this);
+
+            return;
+        }
+
         $paymentRunTypeEnum = PaymentRunTypeEnum::from($this->paymentRunTypeEnum);
 
         // payability and the foreign split are decided here, never from the client payload
