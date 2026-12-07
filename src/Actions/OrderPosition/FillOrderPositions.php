@@ -7,6 +7,7 @@ use FluxErp\Actions\Product\CalculateProductConfigurationPrice;
 use FluxErp\Models\Order;
 use FluxErp\Models\OrderPosition;
 use FluxErp\Models\Product;
+use FluxErp\Rules\ModelExists;
 use FluxErp\Rules\Numeric;
 use FluxErp\Rulesets\OrderPosition\CreateOrderPositionRuleset;
 use FluxErp\Rulesets\OrderPosition\FillOrderPositionsRuleset;
@@ -95,7 +96,19 @@ class FillOrderPositions extends FluxAction
         ];
 
         $createRules = array_merge(resolve_static(CreateOrderPositionRuleset::class, 'getRules'), $rules);
-        $updateRules = array_merge(resolve_static(UpdateOrderPositionRuleset::class, 'getRules'), $rules);
+        $updateRules = array_merge(
+            resolve_static(UpdateOrderPositionRuleset::class, 'getRules'),
+            $rules,
+            [
+                'id' => [
+                    'sometimes',
+                    'required',
+                    'integer',
+                    app(ModelExists::class, ['model' => OrderPosition::class])
+                        ->where('order_id', $this->getData('order_id')),
+                ],
+            ]
+        );
         unset($createRules['parent_id'], $updateRules['parent_id']);
 
         $errors = [];
@@ -142,12 +155,15 @@ class FillOrderPositions extends FluxAction
         if (is_int($data['id'] ?? false)) {
             $orderPosition = resolve_static(OrderPosition::class, 'query')
                 ->whereKey($data['id'])
-                ->first();
+                ->where('order_id', $this->getData('order_id'))
+                ->firstOrFail();
 
             $orderPosition->fill($data);
         } else {
             $orderPosition = app(OrderPosition::class, ['attributes' => $data]);
         }
+
+        $orderPosition->order_id = $this->getData('order_id');
 
         // If parentId !== null, set parent_id
         if ($parentId) {
@@ -280,6 +296,13 @@ class FillOrderPositions extends FluxAction
         foreach ($bundlePositions as $key => $bundlePosition) {
             // Bundle positions must have a product_id, an amount and no prices
             $validator = Validator::make($bundlePosition, [
+                'id' => [
+                    'nullable',
+                    'integer',
+                    app(ModelExists::class, ['model' => OrderPosition::class])
+                        ->where('order_id', $this->getData('order_id')),
+                ],
+                'order_id' => 'nullable|integer|size:' . $this->getData('order_id'),
                 'product_id' => 'required|integer|exists:products,id,deleted_at,NULL',
                 'amount' => [
                     'required',

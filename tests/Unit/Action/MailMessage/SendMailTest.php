@@ -160,8 +160,8 @@ test('send mail with all validated keys', function (): void {
         'text_body' => 'Override Text Body',
         'html_body' => '<p>Override HTML Body</p>',
         'attachments' => [
-            ['path' => '/tmp/test1.pdf', 'name' => 'test1.pdf'],
-            ['path' => '/tmp/test2.pdf', 'name' => 'test2.pdf'],
+            ['path' => tempnam(sys_get_temp_dir(), 'flux_mail_'), 'name' => 'test1.pdf'],
+            ['path' => tempnam(sys_get_temp_dir(), 'flux_mail_'), 'name' => 'test2.pdf'],
         ],
         'blade_parameters' => ['name' => 'John Doe', 'company' => 'Test Company'],
         'blade_parameters_serialized' => false,
@@ -174,7 +174,8 @@ test('send mail with all validated keys', function (): void {
     expect($result['message'])->toEqual(__('Email(s) sent successfully!'));
 
     Mail::assertQueued(GenericMail::class, function ($mail) {
-        return $mail->hasTo('test@example.com')
+        return collect($mail->attachments())->map->as->all() === ['test1.pdf', 'test2.pdf']
+            && $mail->hasTo('test@example.com')
             && $mail->hasTo('test2@example.com')
             && $mail->hasCc('cc1@example.com')
             && $mail->hasCc('cc2@example.com')
@@ -197,7 +198,7 @@ test('send mail with attachments', function (): void {
         'text_body' => 'See attached files',
         'html_body' => '<p>See attached files</p>',
         'attachments' => [
-            ['path' => '/tmp/test.pdf', 'name' => 'test.pdf'],
+            ['path' => tempnam(sys_get_temp_dir(), 'flux_mail_'), 'name' => 'test.pdf'],
             ['id' => 123],
         ],
         'blade_parameters_serialized' => false,
@@ -208,7 +209,10 @@ test('send mail with attachments', function (): void {
 
     expect($result['success'])->toBeTrue();
 
-    Mail::assertSent(GenericMail::class);
+    Mail::assertSent(
+        GenericMail::class,
+        fn (GenericMail $mail) => collect($mail->attachments())->map->as->all() === ['test.pdf']
+    );
 });
 
 test('send mail with blade parameters', function (): void {
@@ -665,4 +669,71 @@ test('refuses mail parameters that can not be restored', function (): void {
     )->toThrow(ValidationException::class, 'The blade parameters must be null, an array or a serialized closure.');
 
     Mail::assertNothingSent();
+});
+
+test('a reply threads with the mail it answers', function (): void {
+    $sent = null;
+    Illuminate\Support\Facades\Event::listen(
+        Illuminate\Mail\Events\MessageSent::class,
+        function (Illuminate\Mail\Events\MessageSent $event) use (&$sent): void {
+            $sent = $event->message;
+        }
+    );
+
+    $answered = FluxErp\Models\Communication::factory()->create([
+        'communication_type_enum' => 'mail',
+        'message_id' => '<anfrage-4711@finanzamt.example>',
+    ]);
+
+    SendMail::make([
+        'to' => ['steuer@finanzamt.example'],
+        'subject' => 'Re: Rückfrage',
+        'html_body' => '<p>Antwort</p>',
+        'reply_to_communication_id' => $answered->getKey(),
+    ])
+        ->validate()
+        ->execute();
+
+    $headers = $sent->getHeaders();
+
+    expect($sent)->not->toBeNull()
+        ->and($headers->get('In-Reply-To')?->getBodyAsString())->toBe('<anfrage-4711@finanzamt.example>')
+        ->and($headers->get('References')?->getBodyAsString())->toBe('<anfrage-4711@finanzamt.example>');
+});
+
+test('a mail that answers nothing carries no reply headers', function (): void {
+    $sent = null;
+    Illuminate\Support\Facades\Event::listen(
+        Illuminate\Mail\Events\MessageSent::class,
+        function (Illuminate\Mail\Events\MessageSent $event) use (&$sent): void {
+            $sent = $event->message;
+        }
+    );
+
+    SendMail::make([
+        'to' => ['steuer@finanzamt.example'],
+        'subject' => 'Neue Frage',
+        'html_body' => '<p>Frage</p>',
+    ])
+        ->validate()
+        ->execute();
+
+    $headers = $sent->getHeaders();
+
+    expect($sent)->not->toBeNull()
+        ->and($headers->has('In-Reply-To'))->toBeFalse()
+        ->and($headers->has('References'))->toBeFalse();
+});
+
+test('a reply refuses a communication that is no mail', function (): void {
+    $call = FluxErp\Models\Communication::factory()->create(['communication_type_enum' => 'phone-call']);
+
+    expect(fn () => SendMail::make([
+        'to' => ['steuer@finanzamt.example'],
+        'subject' => 'Re: Anruf',
+        'html_body' => '<p>Antwort</p>',
+        'reply_to_communication_id' => $call->getKey(),
+    ])
+        ->validate()
+    )->toThrow(ValidationException::class, 'reply to communication id');
 });

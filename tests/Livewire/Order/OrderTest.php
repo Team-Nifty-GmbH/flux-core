@@ -19,6 +19,7 @@ use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\Schedule;
+use FluxErp\Models\Tenant;
 use FluxErp\Models\Transaction;
 use FluxErp\Models\VatRate;
 use FluxErp\States\Order\DeliveryState\Delivered;
@@ -2181,4 +2182,40 @@ test('changing the invoice address of a purchase order takes the purchase paymen
         ->set('order.address_invoice_id', $supplierAddress->getKey())
         ->assertOk()
         ->assertSet('order.payment_type_id', $purchasePaymentType->getKey());
+});
+
+test('replicate order types are limited to the tenant of the order', function (): void {
+    $otherTenant = Tenant::factory()->create();
+
+    OrderType::factory()
+        ->count(10)
+        ->hasAttached(factory: $otherTenant, relationship: 'tenants')
+        ->create(['is_active' => true, 'is_hidden' => false]);
+
+    $refund = OrderType::factory()
+        ->hasAttached(factory: $this->dbTenant, relationship: 'tenants')
+        ->create([
+            'order_type_enum' => OrderTypeEnum::Refund,
+            'is_active' => true,
+            'is_hidden' => false,
+        ]);
+
+    $hidden = OrderType::factory()
+        ->hasAttached(factory: $this->dbTenant, relationship: 'tenants')
+        ->create(['is_active' => true, 'is_hidden' => true]);
+
+    Livewire::test(OrderView::class, ['id' => $this->order->id])
+        ->assertViewHas(
+            'orderTypes',
+            function (array $orderTypes) use ($refund, $hidden, $otherTenant): bool {
+                $ids = array_column($orderTypes, 'id');
+
+                return in_array($refund->getKey(), $ids)
+                    && ! in_array($hidden->getKey(), $ids)
+                    && OrderType::query()
+                        ->whereKey($ids)
+                        ->whereRelation('tenants', 'tenant_id', $otherTenant->getKey())
+                        ->doesntExist();
+            }
+        );
 });

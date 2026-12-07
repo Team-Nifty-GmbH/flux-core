@@ -9,6 +9,7 @@ use FluxErp\Mail\GenericMail;
 use FluxErp\Models\Communication;
 use FluxErp\Models\EmailTemplate;
 use FluxErp\Models\MailAccount;
+use FluxErp\Rules\MediaSource;
 use FluxErp\Rulesets\MailMessage\SendMailRuleset;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
@@ -235,6 +236,20 @@ class SendMail extends DispatchableFluxAction
 
             if ($template) {
                 $this->applyTemplate($template);
+            }
+        }
+
+        // a path is attached as it is, so it may only point at a staged upload
+        foreach ($this->getData('attachments') ?? [] as $key => $attachment) {
+            $path = is_array($attachment) ? data_get($attachment, 'path') : $attachment;
+
+            if ((is_string($path) || (is_array($attachment) && array_key_exists('path', $attachment)))
+                && ! resolve_static(MediaSource::class, 'isStagedPath', ['path' => $path])
+            ) {
+                throw ValidationException::withMessages([
+                    'attachments.' . $key . '.path' => ['The attachment is not a valid file.'],
+                ])
+                    ->errorBag('sendMail');
             }
         }
 

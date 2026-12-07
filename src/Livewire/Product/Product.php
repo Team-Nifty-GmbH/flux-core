@@ -559,6 +559,33 @@ class Product extends Component
         JS);
     }
 
+    public function supplierFields(): array
+    {
+        return [
+            'supplier_product_number' => ['label' => 'Supplier product number'],
+            'supplier_product_name' => ['label' => 'Supplier product name'],
+            'manufacturer_product_number' => ['label' => 'Manufacturer product number'],
+            'packaging_amount' => [
+                'label' => 'Amount per Packaging',
+                'type' => 'number',
+                'step' => '0.01',
+            ],
+            'packaging_unit_id' => ['label' => 'Packaging Unit', 'type' => 'unit'],
+            'items_per_packaging' => [
+                'label' => 'Items per Packaging',
+                'type' => 'number',
+                'step' => '1',
+            ],
+            'packaging_ean' => ['label' => 'Packaging EAN'],
+            'purchase_price' => [
+                'label' => 'Purchase Price',
+                'type' => 'number',
+                'step' => '0.01',
+            ],
+            'note' => ['label' => 'Note'],
+        ];
+    }
+
     #[Computed]
     public function vatRates(): array
     {

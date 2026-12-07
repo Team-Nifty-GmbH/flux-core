@@ -9,7 +9,9 @@ use FluxErp\Actions\Order\CreateOrder;
 use FluxErp\Actions\Order\UpdateOrder;
 use FluxErp\Actions\OrderPosition\CreateOrderPosition;
 use FluxErp\Actions\OrderPosition\DeleteOrderPosition;
+use FluxErp\Models\Contact;
 use FluxErp\Models\ContactBankConnection;
+use FluxErp\Models\Currency;
 use FluxErp\Models\Order;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PurchaseInvoice;
@@ -115,6 +117,14 @@ class CreateOrderFromPurchaseInvoice extends FluxAction
         $this->data = array_merge($this->purchaseInvoice?->toArray() ?? [], $this->data);
         $this->data['invoice_date'] ??= now()->toDateString();
 
+        if (! $this->getData('currency_id') && $contactId = $this->getData('contact_id')) {
+            $this->data['currency_id'] = resolve_static(Contact::class, 'query')
+                ->whereKey($contactId)
+                ->value('currency_id');
+        }
+
+        $this->data['currency_id'] ??= resolve_static(Currency::class, 'default')?->getKey();
+
         // the invoice states the cash discount, without one on it the order must not take
         // the defaults of contact or payment type, which may even exceed the payment target
         $this->data['payment_discount_target'] ??= 0;
@@ -153,23 +163,30 @@ class CreateOrderFromPurchaseInvoice extends FluxAction
     {
         $order = resolve_static(Order::class, 'query')
             ->whereKey($orderId)
-            ->first(['id', 'tenant_id', 'contact_id', 'invoice_number', 'is_locked']);
+            ->with('orderType:id,order_type_enum')
+            ->first(['id', 'contact_id', 'order_type_id', 'tenant_id', 'invoice_number', 'is_locked']);
+
+        $errors = [];
 
         if ($order->tenant_id !== $this->getData('tenant_id')
             || $order->contact_id !== $this->getData('contact_id')
         ) {
-            return ['order_id' => ['The order must belong to the supplier of the purchase invoice.']];
+            $errors[] = 'The order must belong to the supplier of the purchase invoice.';
+        }
+
+        if (! $order->orderType?->order_type_enum?->isPurchase()) {
+            $errors[] = 'The order must be a purchase order.';
         }
 
         if (! blank($order->invoice_number)) {
-            return ['order_id' => ['The order is already invoiced.']];
+            $errors[] = 'The order is already invoiced.';
         }
 
         if ($order->is_locked) {
-            return ['order_id' => ['The order is locked.']];
+            $errors[] = 'The order is locked.';
         }
 
-        return [];
+        return $errors ? ['order_id' => $errors] : [];
     }
 
     protected function validateData(): void
