@@ -102,3 +102,14 @@ test('leaves no purchase invoice behind when its file cannot be stored', functio
 
     expect(PurchaseInvoice::withTrashed()->exists())->toBeFalse();
 });
+
+test('leaves the activity causer as it was after looking up the sender', function (): void {
+    attachInvoiceToMail($this->mail);
+    $agent = FluxErp\Models\User::factory()->create();
+    $resolver = app(Spatie\Activitylog\Support\CauserResolver::class);
+    $resolver->setCauser($agent);
+
+    CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey()])->validate()->execute();
+
+    expect($resolver->resolve()?->is($agent))->toBeTrue();
+});

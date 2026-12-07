@@ -10,6 +10,7 @@ use FluxErp\Rulesets\MailMessage\CreatePurchaseInvoiceFromMailRuleset;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
+use Spatie\Activitylog\Support\CauserResolver;
 
 class CreatePurchaseInvoiceFromMail extends FluxAction
 {
@@ -29,14 +30,16 @@ class CreatePurchaseInvoiceFromMail extends FluxAction
             ->whereKey($this->getData('id'))
             ->first();
 
-        // The subscriber skips files that are no invoice (inline or small images) and
-        // files it cannot store, so nothing created is a refusal, not an empty result.
-        return app(CreateMailExecutedSubscriber::class)
-            ->findAddress($message)
-            ->createPurchaseInvoice($message)
+        return app(CauserResolver::class)->withCauser(
+            null,
+            fn () => app(CreateMailExecutedSubscriber::class)
+                ->findAddress($message)
+                ->createPurchaseInvoice($message)
+        )
             ?? throw ValidationException::withMessages([
-                'id' => [__('No attachment of the mail could be stored as a purchase invoice.')],
-            ])->errorBag('createPurchaseInvoiceFromMail');
+                'id' => ['No attachment of the mail could be stored as a purchase invoice.'],
+            ])
+                ->errorBag('createPurchaseInvoiceFromMail');
     }
 
     protected function validateData(): void
@@ -45,12 +48,12 @@ class CreatePurchaseInvoiceFromMail extends FluxAction
 
         $message = resolve_static(Communication::class, 'query')
             ->whereKey($this->getData('id'))
-            ->first();
+            ->first(['id']);
 
         $errors = [];
 
         if (! $message->getMedia('attachments')->count()) {
-            $errors['id'][] = __('The mail has no attachment.');
+            $errors['id'][] = 'The mail has no attachment.';
         } elseif (resolve_static(PurchaseInvoice::class, 'query')
             ->whereHas(
                 'communications',
@@ -58,11 +61,12 @@ class CreatePurchaseInvoiceFromMail extends FluxAction
             )
             ->exists()
         ) {
-            $errors['id'][] = __('The mail already has a purchase invoice.');
+            $errors['id'][] = 'The mail already has a purchase invoice.';
         }
 
         if ($errors) {
-            throw ValidationException::withMessages($errors)->errorBag('createPurchaseInvoiceFromMail');
+            throw ValidationException::withMessages($errors)
+                ->errorBag('createPurchaseInvoiceFromMail');
         }
     }
 }

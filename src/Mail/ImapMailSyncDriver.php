@@ -27,6 +27,23 @@ class ImapMailSyncDriver implements DeletesMailMessages, FlagsMailMessages, Mail
 {
     protected ?Closure $progressCallback = null;
 
+    public function moveMessage(Communication $message, MailFolder $target): ?string
+    {
+        $response = $this->openMessageFolder($message)
+            ->moveMessage($target->slug, (int) $message->message_uid, null, IMAP::ST_UID)
+            ->validatedData();
+
+        if (! preg_match(
+            '/\[COPYUID \d+ \d+ (\d+)]/i',
+            implode("\n", Arr::flatten(Arr::wrap($response))),
+            $matches
+        )) {
+            throw new RuntimeException('The mail server did not confirm moving mail ' . $message->getKey() . '.');
+        }
+
+        return $matches[1];
+    }
+
     public function syncFolders(MailAccount $account): array
     {
         return $account->syncFolders();
@@ -73,24 +90,6 @@ class ImapMailSyncDriver implements DeletesMailMessages, FlagsMailMessages, Mail
                 ->validate()
                 ->execute();
         }
-    }
-
-    public function moveMessage(Communication $message, MailFolder $target): ?string
-    {
-        $response = $this->openMessageFolder($message)
-            ->moveMessage($target->slug, (int) $message->message_uid, null, IMAP::ST_UID)
-            ->validatedData();
-
-        // A UID MOVE of a uid that is gone answers OK as well, only COPYUID proves a mail was moved.
-        if (! preg_match(
-            '/\[COPYUID \d+ \d+ (\d+)]/i',
-            implode("\n", Arr::flatten(Arr::wrap($response))),
-            $matches
-        )) {
-            throw new RuntimeException('The mail server did not confirm moving mail ' . $message->getKey() . '.');
-        }
-
-        return $matches[1];
     }
 
     public function setMessageFlags(Communication $message, array $flags): void

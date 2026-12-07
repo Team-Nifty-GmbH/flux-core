@@ -134,6 +134,14 @@ class CreatePurchaseInvoice extends FluxAction implements HandlesSharedFiles
             default => null,
         };
 
+        $acceptedMimeTypes = app(PurchaseInvoice::class)
+            ->getMediaCollection('purchase_invoice')
+            ->acceptsMimeTypes;
+
+        if ($filePath && ! in_array(mime_content_type($filePath), $acceptedMimeTypes, true)) {
+            $errors['media'] = ['media is no valid file'];
+        }
+
         try {
             $this->data['hash'] = $filePath ? md5_file($filePath) : null;
 
