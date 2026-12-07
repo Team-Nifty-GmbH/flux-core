@@ -165,28 +165,30 @@ class UpdateContact extends DispatchableFluxAction implements SupportsBulkExecut
 
         $expenseLedgerAccountId = $this->getData('expense_ledger_account_id');
         $tenants = $this->getData('tenants');
-        $isExpenseLedgerAccountChanged = $expenseLedgerAccountId
+        $hasExpenseLedgerAccountChanged = $expenseLedgerAccountId
             && (int) $expenseLedgerAccountId !== resolve_static(Contact::class, 'query')
                 ->whereKey($this->getData('id'))
                 ->value('expense_ledger_account_id');
 
-        if ($expenseLedgerAccountId && ($isExpenseLedgerAccountChanged || ! is_null($tenants))) {
+        if ($expenseLedgerAccountId && ($hasExpenseLedgerAccountChanged || ! is_null($tenants))) {
             $storedTenants = resolve_static(ContactTenant::class, 'query')
                 ->where('contact_id', $this->getData('id'))
                 ->pluck('tenant_id')
                 ->toArray();
             $tenants ??= $storedTenants;
-            $isTenantsChanged = array_diff($tenants, $storedTenants) || array_diff($storedTenants, $tenants);
+            $hasTenantsChanged = array_diff($tenants, $storedTenants) || array_diff($storedTenants, $tenants);
 
             if ($tenants
-                && ($isExpenseLedgerAccountChanged || $isTenantsChanged)
+                && ($hasExpenseLedgerAccountChanged || $hasTenantsChanged)
                 && resolve_static(LedgerAccount::class, 'query')
                     ->whereKey($expenseLedgerAccountId)
                     ->whereIntegerInRaw('tenant_id', $tenants)
                     ->doesntExist()
             ) {
                 $errors += [
-                    'expense_ledger_account_id' => ['The expense ledger account must belong to a tenant of the contact.'],
+                    'expense_ledger_account_id' => [
+                        'The expense ledger account must belong to a tenant of the contact.',
+                    ],
                 ];
             }
         }

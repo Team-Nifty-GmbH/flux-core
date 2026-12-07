@@ -180,7 +180,8 @@ class CreatePaymentRun extends FluxAction
                 }
 
                 if ($model->contact_id !== $contactId) {
-                    $errors[$key . '.order_id'][] = 'All orders of a payment run position must belong to the same contact.';
+                    $errors[$key . '.order_id'][] =
+                        'All orders of a payment run position must belong to the same contact.';
                 }
 
                 $balance = bcround((string) $model->balance, 2);
