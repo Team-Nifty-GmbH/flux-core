@@ -3,6 +3,7 @@
 namespace FluxErp\Livewire\Widgets;
 
 use FluxErp\Livewire\Dashboard\Dashboard;
+use FluxErp\Models\User;
 use FluxErp\Models\WorkTime;
 use FluxErp\Traits\Livewire\Widget\Widgetable;
 use Illuminate\Contracts\View\View;
@@ -17,6 +18,8 @@ class WorkedTimeToday extends Component
     public bool $isCounting = false;
 
     public bool $isPaused = false;
+
+    public int $loadedAt = 0;
 
     public ?string $startedAt = null;
 
@@ -46,6 +49,7 @@ class WorkedTimeToday extends Component
     public function loadData(): void
     {
         $timezone = auth()->user()?->timezone ?? config('app.timezone');
+        $startOfToday = now($timezone)->startOfDay()->setTimezone(config('app.timezone'));
 
         $workDays = resolve_static(WorkTime::class, 'query')
             ->where('user_id', auth()->id())
@@ -53,11 +57,7 @@ class WorkedTimeToday extends Component
             ->where('is_pause', false)
             ->where(fn (Builder $query) => $query
                 ->where('is_locked', false)
-                ->orWhere(
-                    'started_at',
-                    '>=',
-                    now($timezone)->startOfDay()->setTimezone(config('app.timezone'))
-                )
+                ->orWhere('ended_at', '>=', $startOfToday)
             )
             ->with(['children' => fn ($query) => $query->where('is_pause', true)])
             ->orderBy('started_at')
@@ -69,7 +69,8 @@ class WorkedTimeToday extends Component
         $this->isPaused = (bool) $running?->children->contains(
             fn (WorkTime $pause): bool => is_null($pause->ended_at)
         );
-        $this->isCounting = $running && ! $this->isPaused;
+        $this->isCounting = $running && is_null($running->ended_at) && ! $this->isPaused;
+        $this->loadedAt = now()->getTimestampMs();
         $this->startedAt = $workDays->first()?->started_at
             ->locale(app()->getLocale())
             ->timezone($timezone)
@@ -84,7 +85,7 @@ class WorkedTimeToday extends Component
     protected function liveUpdates(): array
     {
         return [
-            $this->modelChannel(WorkTime::class) => [
+            $this->modelChannel(User::class, auth()->id()) => [
                 WorkTime::class => ['dailyUpdated', 'deleted'],
             ],
         ];

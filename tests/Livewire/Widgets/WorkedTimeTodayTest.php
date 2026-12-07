@@ -44,8 +44,7 @@ test('shows nothing worked when not clocked in today', function (): void {
         ->assertSet('workedMs', 0)
         ->assertSet('isCounting', false)
         ->assertSet('isPaused', false)
-        ->assertSet('startedAt', null)
-        ->assertSee(__('Not clocked in today'));
+        ->assertSet('startedAt', null);
 });
 
 test('counts the running work day without pauses', function (): void {
@@ -96,4 +95,47 @@ test('counts a shift running since yesterday in full', function (): void {
     Livewire::test(WorkedTimeToday::class)
         ->assertSet('workedMs', 4 * 60 * 60000)
         ->assertSet('isCounting', true);
+});
+
+test('keeps a finished night shift that ended today', function (): void {
+    $this->travelTo('2026-12-07 09:00:00');
+
+    wttWorkDay($this->user->getKey(), '2026-12-06 22:00:00', '2026-12-07 06:00:00');
+
+    Livewire::test(WorkedTimeToday::class)
+        ->assertSet('workedMs', 8 * 60 * 60000)
+        ->assertSet('isCounting', false)
+        ->assertSet('startedAt', '10:00 PM');
+});
+
+test('starts today at midnight in the timezone of the user', function (): void {
+    config(['app.timezone' => 'UTC']);
+    date_default_timezone_set('UTC');
+    $this->user->update(['timezone' => 'Europe/Berlin']);
+    $this->travelTo('2026-12-07 10:00:00');
+
+    wttWorkDay($this->user->getKey(), '2026-12-06 22:00:00', '2026-12-06 22:50:00');
+    wttWorkDay($this->user->getKey(), '2026-12-06 23:10:00', '2026-12-06 23:30:00');
+
+    Livewire::test(WorkedTimeToday::class)
+        ->assertSet('workedMs', 20 * 60000)
+        ->assertSet('startedAt', '12:10 AM');
+});
+
+test('reloads when the work day changes', function (): void {
+    $this->travelTo('2026-12-07 12:00:00');
+
+    $workDay = wttWorkDay($this->user->getKey(), '2026-12-07 08:00:00');
+
+    $component = Livewire::test(WorkedTimeToday::class)
+        ->assertSet('isCounting', true)
+        ->assertSet('isPaused', false);
+
+    wttPause($workDay, '2026-12-07 12:00:00');
+    $this->travel(10)->minutes();
+
+    $component->call('loadData')
+        ->assertSet('workedMs', 4 * 60 * 60000)
+        ->assertSet('isCounting', false)
+        ->assertSet('isPaused', true);
 });

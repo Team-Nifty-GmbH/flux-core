@@ -6,7 +6,7 @@
         timer: null,
         init() {
             $wire.$watch(
-                'workedMs',
+                'loadedAt',
                 () => (this.loadedAt = this.now = Date.now()),
             );
             this.timer = setInterval(() => (this.now = Date.now()), 1000);
@@ -60,7 +60,7 @@
             <span
                 x-cloak
                 x-show="!$wire.isPaused && $wire.startedAt"
-                x-text="'{{ __('Since :time') }}'.replace(':time', $wire.startedAt)"
+                x-text="@js(__('Since :time')).replace(':time', $wire.startedAt)"
             ></span>
             <span x-cloak x-show="!$wire.startedAt">
                 {{ __('Not clocked in today') }}
