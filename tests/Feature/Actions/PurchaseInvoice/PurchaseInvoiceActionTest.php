@@ -40,7 +40,7 @@ test('create purchase invoice refuses a file its collection does not accept and 
     ])
         ->validate()
         ->execute()
-    )->toThrow(Illuminate\Validation\ValidationException::class, 'media');
+    )->toThrow(Illuminate\Validation\ValidationException::class, 'Media is not a valid file');
 
     expect(PurchaseInvoice::withTrashed()->exists())->toBeFalse();
 })->with([
