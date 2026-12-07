@@ -282,11 +282,15 @@ class Helper
         preg_match('~\+(.*?) ~', $repeatable[0], $interval);
 
         if ($repeat['unit'] === 'weeks') {
-            $repeat['interval'] = ! is_bool($interval[1] ?? false) ? $interval[1] + 1 : null;
-            $repeat['weekdays'] = array_map(
-                fn ($item) => trim(explode(' ', explode('+', $item)[0])[1]),
+            $repeat['weekdays'] = array_values(array_filter(array_map(
+                fn (string $item) => preg_match('~next\s+(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b~', $item, $matches)
+                    ? $matches[1]
+                    : null,
                 $repeatable
-            );
+            )));
+            $repeat['interval'] = ctype_digit($interval[1] ?? '')
+                ? (int) $interval[1] + ($repeat['weekdays'] ? 1 : 0)
+                : null;
         } else {
             $repeat['interval'] = $interval[1] ?? null;
         }
