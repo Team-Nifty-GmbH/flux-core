@@ -4,6 +4,7 @@ use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Livewire\DataTables\PurchaseInvoiceList;
 use FluxErp\Models\Contact;
 use FluxErp\Models\Currency;
+use FluxErp\Models\Media;
 use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PurchaseInvoice;
@@ -148,4 +149,26 @@ test('only active purchase order types can be chosen', function (): void {
     expect($orderTypeIds)->toContain($active->getKey())
         ->and($orderTypeIds)->not->toContain($inactive->getKey())
         ->and($orderTypeIds)->not->toContain($sales->getKey());
+});
+
+test('a bulk upload reports a file that is too big and keeps uploading the others', function (): void {
+    config(['media-library.max_file_size' => 50 * 1024]);
+
+    $component = Livewire::test(PurchaseInvoiceList::class)
+        ->set('files', [
+            UploadedFile::fake()->createWithContent('small.pdf', "%PDF-1.4\nsmall\n%%EOF"),
+            UploadedFile::fake()->createWithContent('huge.pdf', "%PDF-1.4\n" . str_repeat('x', 60 * 1024) . "\n%%EOF"),
+        ]);
+
+    $component
+        ->call(
+            'processBulkUpload',
+            array_map(fn (TemporaryUploadedFile $file): string => $file->getFilename(), $component->get('files'))
+        )
+        ->assertReturned(true)
+        ->assertHasErrors('media');
+
+    expect($component->errors()->first('media'))->toBe('The file huge.pdf exceeds the maximum upload size of 50 KB.')
+        ->and(Media::query()->where('collection_name', 'purchase_invoice')->pluck('file_name')->all())
+        ->toBe(['small.pdf']);
 });
