@@ -1,6 +1,8 @@
 <?php
 
+use Carbon\CarbonImmutable;
 use FluxErp\Enums\OrderTypeEnum;
+use FluxErp\Enums\TimeFrameEnum;
 use FluxErp\Livewire\Widgets\RevenueByPaymentType;
 use FluxErp\Models\Address;
 use FluxErp\Models\Contact;
@@ -88,4 +90,22 @@ test('a purchase order is not counted as revenue', function (): void {
     $series = collect(Livewire::test(RevenueByPaymentType::class)->get('series'))->keyBy('name');
 
     expect(array_sum($series->get('Vorkasse')['data']))->toBe(0.0);
+});
+
+test('weekly buckets keep the first and the last partial week of the last 90 days', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-12-02 10:30:00'));
+    $vorkasse = PaymentType::factory()->create(['name' => 'Vorkasse', 'is_active' => true]);
+
+    revenueOrder($this, $vorkasse, ['invoice_date' => '2026-09-04']);
+    revenueOrder($this, $vorkasse, ['invoice_date' => '2026-12-02']);
+
+    $component = Livewire::test(RevenueByPaymentType::class)
+        ->set('timeFrame', TimeFrameEnum::Last90Days)
+        ->call('calculateChart');
+
+    $categories = data_get($component->get('xaxis'), 'categories');
+
+    expect($categories[0])->toBe('2026-W36')
+        ->and(collect($categories)->last())->toBe('2026-W49')
+        ->and(array_sum(collect($component->get('series'))->keyBy('name')->get('Vorkasse')['data']))->toBe(500.0);
 });

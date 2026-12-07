@@ -6,6 +6,7 @@ use FluxErp\Livewire\Product\Product;
 use FluxErp\Models\Address;
 use FluxErp\Models\Contact;
 use FluxErp\Models\Language;
+use FluxErp\Models\Pivots\ProductSupplier;
 use FluxErp\Models\Price;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\Product as ProductModel;
@@ -13,6 +14,7 @@ use FluxErp\Models\ProductCrossSelling;
 use FluxErp\Models\ProductProperty;
 use FluxErp\Models\Tag;
 use FluxErp\Models\VatRate;
+use FluxErp\Tests\Livewire\Product\ProductRelabeledSupplierTestClass;
 use Illuminate\Support\Facades\Session;
 use Livewire\Livewire;
 use function Livewire\invade;
@@ -318,6 +320,16 @@ test('the packaging ean field reaches the supplier block', function (): void {
     Livewire::test(Product::class, ['id' => $this->product->id])
         ->assertOk()
         ->assertSeeHtml('supplier.packaging_ean');
+});
+
+test('the supplier block renders the fields the component declares', function (): void {
+    $component = Livewire::test(ProductRelabeledSupplierTestClass::class, ['id' => $this->product->id])
+        ->assertOk()
+        ->assertSee('Remark for the buyer');
+
+    foreach (resolve_static(ProductSupplier::class, 'pivotColumns') as $column) {
+        $component->assertSeeHtml('supplier.' . $column);
+    }
 });
 
 test('the price per basic unit reaches the prices tab', function (): void {
