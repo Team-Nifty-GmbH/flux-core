@@ -13,9 +13,9 @@ trait SortableTrait
         BaseSortableTrait::bootSortableTrait as bootParentSortableTrait;
     }
 
-    private bool $isSorted = false;
+    protected bool $isSorted = false;
 
-    private bool $requiresSort = false;
+    protected bool $requiresSort = false;
 
     protected static function bootSortableTrait(): void
     {
@@ -69,16 +69,6 @@ trait SortableTrait
         }
     }
 
-    public function getIsSorted(): bool
-    {
-        return $this->isSorted;
-    }
-
-    public function getRequiresSort(): bool
-    {
-        return $this->requiresSort;
-    }
-
     public function closeSortGaps(): Collection
     {
         $orderColumnName = $this->determineOrderColumnName();
@@ -90,7 +80,9 @@ trait SortableTrait
 
         foreach ($sortNumbers->keys() as $index => $key) {
             if ((int) $sortNumbers[$key] !== $index + 1) {
-                static::buildSortQuery()->whereKey($key)->update([$orderColumnName => $index + 1]);
+                static::buildSortQuery()
+                    ->whereKey($key)
+                    ->update([$orderColumnName => $index + 1]);
             }
         }
 
@@ -100,6 +92,16 @@ trait SortableTrait
         }
 
         return $sortNumbers;
+    }
+
+    public function getIsSorted(): bool
+    {
+        return $this->isSorted;
+    }
+
+    public function getRequiresSort(): bool
+    {
+        return $this->requiresSort;
     }
 
     public function moveToPosition(int $newPosition): static
