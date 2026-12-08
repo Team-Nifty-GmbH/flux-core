@@ -67,3 +67,43 @@ test('the pdf print result is a responsable that streams a pdf', function (): vo
     expect($response->headers->get('content-type'))->toContain('application/pdf');
     expect($response->getContent())->toStartWith('%PDF-');
 });
+
+test('scripts stored in order texts do not run while rendering the pdf', function (): void {
+    $this->withoutVite();
+    $marker = storage_path('framework/testing/print-script-' . Str::uuid()->toString());
+    $script = '<script type="text/php">file_put_contents(\'' . $marker . '\', \'ran\');</script>';
+
+    $this->order->update(['header' => '<p>Header</p>' . $script]);
+    $this->order->orderPositions()->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'vat_rate_id' => FluxErp\Models\VatRate::factory()->create()->getKey(),
+        'amount' => 1,
+        'name' => 'Position',
+        'description' => '<p>Description</p>' . $script,
+        'unit_net_price' => 1,
+        'unit_gross_price' => 1,
+        'total_net_price' => 1,
+        'total_gross_price' => 1,
+        'vat_rate_percentage' => 0,
+        'vat_price' => 0,
+        'slug_position' => '00000001',
+        'sort_number' => 0,
+    ]);
+
+    $content = Printing::make([
+        'model_type' => $this->order->getMorphClass(),
+        'model_id' => $this->order->getKey(),
+        'view' => 'offer',
+        'html' => false,
+    ])
+        ->validate()
+        ->execute()
+        ->toResponse(request())
+        ->getContent();
+
+    $scriptRan = file_exists($marker);
+    @unlink($marker);
+
+    expect($content)->toStartWith('%PDF-')
+        ->and($scriptRan)->toBeFalse();
+});

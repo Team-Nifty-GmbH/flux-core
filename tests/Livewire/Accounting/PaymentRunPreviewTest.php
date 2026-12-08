@@ -409,6 +409,21 @@ test('can create payment run with multiplier', function (): void {
         ->assertRedirect();
 });
 
+test('an amount in exponent notation creates no payment run', function (): void {
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    Livewire::test(PaymentRunPreview::class)
+        ->set('groups.0.orders.0.amount', '1e3')
+        ->call('createPaymentRun')
+        ->assertOk()
+        ->assertNoRedirect();
+
+    expect(PaymentRun::query()->count())->toBe(0);
+});
+
 test('can set valid amounts', function (): void {
     session([
         'payment_run_preview_orders' => [$this->orders[0]->id],

@@ -12,6 +12,7 @@ use FluxErp\Traits\Model\HasUserModification;
 use FluxErp\Traits\Model\HasUuid;
 use FluxErp\Traits\Model\LogsActivity;
 use Illuminate\Contracts\Mail\Mailer;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
@@ -80,6 +81,11 @@ class MailAccount extends FluxModel
     public function mailFolders(): HasMany
     {
         return $this->hasMany(MailFolder::class);
+    }
+
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
     }
 
     public function users(): BelongsToMany
@@ -341,6 +347,24 @@ class MailAccount extends FluxModel
                 ->exists();
     }
 
+    /**
+     * @return array<string, bool>
+     */
+    protected function junkAndTrashFlags(Folder $folder): array
+    {
+        $names = [
+            'is_junk' => ['Junk', 'Spam', 'Junk E-Mail', 'Junk Email'],
+            'is_trash' => ['Trash', 'Deleted Items', 'Deleted Messages', 'Deleted'],
+        ];
+
+        return collect($names)
+            ->filter(fn (array $folderNames, string $flag): bool => in_array($folder->name, $folderNames)
+                && ! $this->mailFolders()->where($flag, true)->exists()
+            )
+            ->map(fn (): bool => true)
+            ->all();
+    }
+
     protected function syncFolder(Folder $folder, ?int $parentId = null): array
     {
         $folderIds = [];
@@ -363,6 +387,7 @@ class MailAccount extends FluxModel
             // selecting it fails. Keep it for the tree, but never sync its messages.
             ...($folder->no_select ? ['is_active' => false] : []),
             ...(! $mailFolder && $this->isNewSentFolder($folder) ? ['is_sent' => true] : []),
+            ...$this->junkAndTrashFlags($folder),
         ])
             ->validate()
             ->execute();

@@ -692,36 +692,57 @@ if (! function_exists('private_storage_folder')) {
 }
 
 if (! function_exists('render_editor_blade')) {
-    function render_editor_blade(?string $html, array $data = []): Illuminate\Support\HtmlString
-    {
+    function render_editor_blade(
+        ?string $html,
+        array $data = [],
+        bool $isTemplate = false
+    ): Illuminate\Support\HtmlString {
         if (is_null($html)) {
             return new Illuminate\Support\HtmlString('');
         }
 
         $converted = preg_replace_callback(
             '/<span[^>]*data-type="blade-variable"[^>]*data-value="([^"]*)"[^>]*>.*?<\/span>/',
-            function (array $matches) use ($data): string {
+            function (array $matches) use ($data, $isTemplate): string {
                 $value = html_entity_decode($matches[1]);
+                $expression = FluxErp\Facades\Editor::resolveById($value)
+                    ?? (
+                        $isTemplate || FluxErp\Facades\Editor::isRegisteredExpression($value)
+                            ? $value
+                            : null
+                    );
 
-                // Try to resolve as stable ID first
-                $resolved = FluxErp\Facades\Editor::resolveById($value);
-                if (! is_null($resolved)) {
-                    $value = $resolved;
-                }
-
-                preg_match('/\$(\w+)/', $value, $variableMatches);
+                preg_match('/\$(\w+)/', $expression ?? '', $variableMatches);
                 $variableName = $variableMatches[1] ?? null;
 
-                if ($variableName && ! array_key_exists($variableName, $data)) {
+                if (
+                    is_null($expression)
+                    || ($variableName && ! array_key_exists($variableName, $data))
+                ) {
                     return $matches[0];
                 }
 
-                return '{{ ' . $value . ' }}';
+                return $isTemplate
+                    ? '{{ ' . $expression . ' }}'
+                    : Illuminate\Support\Facades\Blade::render('{{ ' . $expression . ' }}', $data);
             },
-            html_entity_decode($html)
-        );
+            $isTemplate ? html_entity_decode($html) : $html
+        ) ?? $html;
 
-        return new Illuminate\Support\HtmlString(Illuminate\Support\Facades\Blade::render($converted, $data));
+        $rendered = $isTemplate
+            ? Illuminate\Support\Facades\Blade::render($converted, $data)
+            : $converted;
+
+        do {
+            $previous = $rendered;
+            $rendered = preg_replace(
+                '/<script\b[^>]*>.*?<\/script\s*>|<\/?script\b[^>]*>|<\?(php|=)?/is',
+                '',
+                $rendered
+            ) ?? $previous;
+        } while ($rendered !== $previous);
+
+        return new Illuminate\Support\HtmlString($rendered);
     }
 }
 
