@@ -1,6 +1,7 @@
 <?php
 
 use FluxErp\Support\Broadcasting\MercureHubConfig;
+use Illuminate\Support\Facades\Broadcast;
 
 beforeEach(function (): void {
     config([
@@ -102,4 +103,25 @@ test('the hub expects the audience laravel signs into its tokens', function (): 
     config(['broadcasting.connections.mercure.claims.aud' => 'https://hub.example.com']);
 
     expect(MercureHubConfig::make()['resource_identifier'])->toBe('https://hub.example.com');
+});
+
+test('the publish token carries the audience the hub pins', function (): void {
+    config([
+        'broadcasting.default' => 'mercure',
+        'broadcasting.connections.mercure.driver' => 'mercure',
+        'broadcasting.connections.mercure.url' => 'http://127.0.0.1:8000/.well-known/mercure',
+        'broadcasting.connections.mercure.public_url' => 'https://flux.example.com/.well-known/mercure',
+        'broadcasting.connections.mercure.claims.aud' => null,
+        'octane.mercure' => null,
+    ]);
+
+    MercureHubConfig::apply();
+    Broadcast::purge('mercure');
+
+    $token = Broadcast::connection('mercure')->getHub()->getProvider()->getJwt();
+    $payload = json_decode(base64_decode(strtr(explode('.', $token)[1], '-_', '+/')), true);
+
+    expect(config('octane.mercure.resource_identifier'))
+        ->toBe('https://flux.example.com/.well-known/mercure')
+        ->and((array) $payload['aud'])->toBe(['https://flux.example.com/.well-known/mercure']);
 });
