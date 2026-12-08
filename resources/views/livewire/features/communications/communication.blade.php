@@ -455,17 +455,26 @@
             <div class="text-sm font-semibold">{{ __('Email') }}</div>
             <div class="text-sm font-semibold">{{ __('Download') }}</div>
             @foreach ($printLayouts as $printLayout)
+                <div
+                    @class([
+                        'invisible' => data_get($printLayout, 'is_printable') === false,
+                    ])
+                >
+                    <x-checkbox
+                        wire:model="selectedPrintLayouts.print"
+                        :value="data_get($printLayout, 'layout')"
+                        :label="data_get($printLayout, 'label')"
+                    />
+                </div>
                 <x-checkbox
-                    wire:model.boolean="selectedPrintLayouts.print.{{ $printLayout }}"
-                    :label="__($printLayout)"
+                    wire:model="selectedPrintLayouts.email"
+                    :value="data_get($printLayout, 'layout')"
+                    :label="data_get($printLayout, 'label')"
                 />
                 <x-checkbox
-                    wire:model.boolean="selectedPrintLayouts.email.{{ $printLayout }}"
-                    :label="__($printLayout)"
-                />
-                <x-checkbox
-                    wire:model.boolean="selectedPrintLayouts.download.{{ $printLayout }}"
-                    :label="__($printLayout)"
+                    wire:model="selectedPrintLayouts.download"
+                    :value="data_get($printLayout, 'layout')"
+                    :label="data_get($printLayout, 'label')"
                 />
             @endforeach
         </div>
