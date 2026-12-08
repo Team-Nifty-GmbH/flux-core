@@ -77,6 +77,16 @@ test('generic media actions refuse a document', function (string $action, Closur
     ]);
 
 test('deleting a media collection leaves its documents', function (): void {
+    $media = Media::factory()->create([
+        'model_type' => morph_alias(Employee::class),
+        'model_id' => $this->employee->getKey(),
+        'collection_name' => 'documents',
+        'name' => 'plain-note',
+        'file_name' => 'plain-note.pdf',
+        'disk' => 'public',
+        'conversions_disk' => 'public',
+    ]);
+
     DeleteMediaCollection::make([
         'model_type' => morph_alias(Employee::class),
         'model_id' => $this->employee->getKey(),
@@ -85,7 +95,8 @@ test('deleting a media collection leaves its documents', function (): void {
         ->validate()
         ->execute();
 
-    expect(documentStillExists($this->document))->toBeTrue();
+    expect(documentStillExists($this->document))->toBeTrue()
+        ->and(documentStillExists($media))->toBeFalse();
 });
 
 test('uploading plain media cannot create a document', function (): void {
