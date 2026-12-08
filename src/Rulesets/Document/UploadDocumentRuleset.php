@@ -40,7 +40,17 @@ class UploadDocumentRuleset extends FluxRuleset
                     ->where('is_active', true),
             ],
             'document_date' => 'required|date',
-            'media' => 'required|file',
+            'media' => [
+                'required',
+                'file',
+                'mimetypes:' . implode(',', [
+                    'application/pdf',
+                    'application/msword',
+                    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                    'image/jpeg',
+                    'image/png',
+                ]),
+            ],
         ];
     }
 }
