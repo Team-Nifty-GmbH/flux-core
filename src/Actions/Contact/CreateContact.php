@@ -7,6 +7,7 @@ use FluxErp\Actions\Discount\CreateDiscount;
 use FluxErp\Actions\FluxAction;
 use FluxErp\Models\Contact;
 use FluxErp\Models\Currency;
+use FluxErp\Models\LedgerAccount;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
 use FluxErp\Rulesets\Contact\CreateContactRuleset;
@@ -105,17 +106,34 @@ class CreateContact extends FluxAction
     {
         parent::validateData();
 
+        $errors = [];
+
         if (($paymentTypeId = $this->getData('payment_type_id')) && $tenants = $this->getData('tenants')) {
             if (resolve_static(PaymentType::class, 'query')
                 ->whereKey($paymentTypeId)
                 ->whereHasTenant($tenants)
                 ->doesntExist()
             ) {
-                throw ValidationException::withMessages([
+                $errors += [
                     'payment_type_id' => ['Payment Type not found on given tenants.'],
-                ])
-                    ->errorBag('createContact');
+                ];
             }
+        }
+
+        if (($expenseLedgerAccountId = $this->getData('expense_ledger_account_id'))
+            && ($tenants = $this->getData('tenants'))
+            && resolve_static(LedgerAccount::class, 'query')
+                ->whereKey($expenseLedgerAccountId)
+                ->whereIntegerInRaw('tenant_id', $tenants)
+                ->doesntExist()
+        ) {
+            $errors += [
+                'expense_ledger_account_id' => ['The expense ledger account must belong to a tenant of the contact.'],
+            ];
+        }
+
+        if ($errors) {
+            throw ValidationException::withMessages($errors)->errorBag('createContact');
         }
     }
 }

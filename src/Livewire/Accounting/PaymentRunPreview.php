@@ -86,6 +86,12 @@ class PaymentRunPreview extends Component
     #[Renderless]
     public function applyAmount(string $groupKey, int $orderId, string $amount): void
     {
+        if (Validator::make(['amount' => $amount ?: 0], ['amount' => app(Numeric::class)])->fails()) {
+            $this->applyBalance($groupKey, $orderId);
+
+            return;
+        }
+
         $this->setRowAmount($groupKey, $orderId, fn (): string => bcround($amount ?: 0, 2));
     }
 
@@ -121,7 +127,7 @@ class PaymentRunPreview extends Component
     public function createPaymentRun(): void
     {
         try {
-            Validator::validate($this->groups, ['*.orders.*.amount' => ['required', app(Numeric::class)]]);
+            Validator::validate($this->groups, ['*.orders.*.amount' => ['nullable', app(Numeric::class)]]);
         } catch (ValidationException $e) {
             exception_to_notifications($e, $this);
 

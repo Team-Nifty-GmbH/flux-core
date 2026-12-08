@@ -111,6 +111,24 @@ test('a collective booking is split across all positions of the run', function (
         ->and($other->fresh()->orderTransactions()->count())->toBe(1);
 });
 
+test('a collective booking that fits two runs is left open', function (): void {
+    [$firstRun] = createNettedPosition();
+    [$secondRun] = createNettedPosition();
+
+    $firstRun->update(['is_single_booking' => false]);
+    $secondRun->update(['is_single_booking' => false]);
+
+    $transaction = Transaction::factory()->create([
+        'amount' => -800,
+        'end_to_end_reference' => null,
+        'counterpart_iban' => null,
+        'booking_date' => now(),
+    ]);
+
+    expect(app(PaymentRunMatcher::class)->match($transaction))->toBeFalse()
+        ->and(OrderTransaction::query()->where('transaction_id', $transaction->getKey())->exists())->toBeFalse();
+});
+
 test('a position that is already assigned is left alone', function (): void {
     [$paymentRun, $position] = createNettedPosition();
 

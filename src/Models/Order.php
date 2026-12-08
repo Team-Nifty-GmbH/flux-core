@@ -1551,15 +1551,15 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
     /**
      * Ledger bookings pointing at this order settle it without a bank transaction,
      * e.g. an invoice paid directly by a loan. Their amount is always positive, so
-     * the order type decides the direction it settles in.
+     * their direction decides the way they settle, falling back to the order type.
      */
     public function totalSettledByLedgerBookings(): string
     {
-        return bcmul(
-            (string) $this->ledgerBookings()->sum('amount'),
-            $this->orderType?->order_type_enum?->multiplier() ?? '1',
-            9
-        );
+        $multiplier = $this->orderType?->order_type_enum?->multiplier() ?? 1;
+
+        return (string) $this->ledgerBookings()
+            ->selectRaw('COALESCE(SUM(amount * COALESCE(direction, ?)), 0) AS aggregate', [$multiplier])
+            ->value('aggregate');
     }
 
     public function toCalendarEvent(?array $info = null): array
