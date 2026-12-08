@@ -7,6 +7,7 @@ use FluxErp\Actions\Document\ReviewDocument;
 use FluxErp\Actions\Document\UpdateDocument;
 use FluxErp\Actions\Document\UploadDocument;
 use FluxErp\Enums\DocumentReviewStateEnum;
+use FluxErp\Models\Contact;
 use FluxErp\Models\DocumentType;
 use FluxErp\Models\Employee;
 use FluxErp\Models\Media;
@@ -58,6 +59,20 @@ function uploadDocument(Employee $employee, DocumentType $documentType, array $d
         'document_date' => '2025-03-10',
         'media' => documentPdf(),
     ], $data))
+        ->validate()
+        ->execute();
+}
+
+function uploadContactDocument(DocumentType $documentType, UploadedFile $file): Media
+{
+    $documentType->update(['model_types' => ['contact']]);
+
+    return UploadDocument::make([
+        'model_type' => morph_alias(Contact::class),
+        'model_id' => Contact::factory()->create()->getKey(),
+        'document_type_id' => $documentType->getKey(),
+        'media' => $file,
+    ])
         ->validate()
         ->execute();
 }
@@ -133,6 +148,32 @@ test('hr upload refuses an inactive document type or one for another model', fun
     ->with([
         'inactive' => [['is_active' => false]],
         'other model type' => [['model_types' => ['contact']]],
+    ]);
+
+test('upload refuses active content for a record without its own file rules', function (UploadedFile $file): void {
+    expect(fn () => uploadContactDocument($this->documentType, $file))
+        ->toThrow(ValidationException::class);
+
+    expect(Media::query()->withoutGlobalScopes()->count())->toBe(0);
+})
+    ->with([
+        'html' => fn () => UploadedFile::fake()->createWithContent(
+            'contract.html',
+            '<!DOCTYPE html><html><body><script>alert(1)</script></body></html>'
+        ),
+        'svg' => fn () => UploadedFile::fake()->createWithContent(
+            'contract.svg',
+            '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
+        ),
+    ]);
+
+test('upload accepts pdf and images for a record without its own file rules', function (UploadedFile $file): void {
+    expect(uploadContactDocument($this->documentType, $file)->exists)->toBeTrue();
+})
+    ->with([
+        'pdf' => fn () => documentPdf(),
+        'jpeg' => fn () => UploadedFile::fake()->image('scan.jpg'),
+        'png' => fn () => UploadedFile::fake()->image('scan.png'),
     ]);
 
 test('a user who neither owns the record nor has the permission cannot upload', function (): void {
