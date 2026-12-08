@@ -124,8 +124,23 @@ class CreateMailExecutedSubscriber
     // through Stripe: the mail is printed to a PDF, which becomes the purchase invoice file.
     public function createPurchaseInvoiceFromBody(Communication $message): ?Collection
     {
-        if ((blank($message->html_body) && blank($message->text_body))
-            || $message->getMedia('attachments')->contains(fn (Media $attachment): bool => $this->isInvoiceFile($attachment))
+        if ((blank(strip_tags($message->html_body ?? '')) && blank($message->text_body))
+            || $message->getMedia('attachments')->contains(
+                fn (Media $attachment): bool => $this->isInvoiceFile($attachment)
+                    && (
+                        in_array(
+                            $attachment->mime_type,
+                            app(PurchaseInvoice::class)->getMediaCollection('purchase_invoice')->acceptsMimeTypes,
+                            true
+                        )
+                        || in_array(Str::lower($attachment->extension), ['pdf', 'xml', 'jpg', 'jpeg', 'png'], true)
+                    )
+            )
+            // Every print of the mail hashes differently, so the duplicate check of the
+            // purchase invoice file would not catch a second call for the same mail.
+            || resolve_static(PurchaseInvoice::class, 'query')
+                ->whereHas('communications', fn (Builder $query) => $query->whereKey($message->getKey()))
+                ->exists()
         ) {
             return null;
         }
@@ -138,7 +153,12 @@ class CreateMailExecutedSubscriber
             return null;
         }
 
-        return $file ? $this->createPurchaseInvoice($message, [$file]) : null;
+        try {
+            return $file ? $this->createPurchaseInvoice($message, [$file]) : null;
+        } finally {
+            // The purchase invoice keeps its own copy of the PDF.
+            $file?->delete();
+        }
     }
 
     public function createTicket(Communication $communication): ?Ticket

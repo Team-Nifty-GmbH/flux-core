@@ -138,3 +138,42 @@ test('leaves the activity causer as it was after looking up the sender', functio
 
     expect($resolver->resolve()?->is($agent))->toBeTrue();
 });
+
+test('turns the plain text of a mail without attachments into the file', function (): void {
+    $this->mail->update(['html_body' => null, 'text_body' => 'Payment receipt 1726-3083, amount paid 176,25 €']);
+
+    $purchaseInvoices = CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey()])
+        ->validate()
+        ->execute();
+
+    expect($purchaseInvoices)->toHaveCount(1)
+        ->and($this->mail->fresh()->getMedia('communication-view'))->toBeEmpty();
+});
+
+test('turns the body into the file when the attachment is no file a purchase invoice takes', function (): void {
+    $this->mail->update(['html_body' => '<p>Payment receipt 1726-3083</p>']);
+    $this->mail->addMediaFromString("BEGIN:VCALENDAR\nEND:VCALENDAR\n")
+        ->usingFileName('invite.ics')
+        ->toMediaCollection('attachments');
+
+    expect(CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey()])->validate()->execute())
+        ->toHaveCount(1);
+});
+
+test('refuses a mail whose html holds no text', function (): void {
+    $this->mail->update(['html_body' => '<html><body><div> </div></body></html>', 'text_body' => null]);
+
+    expect(fn () => CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey()])
+        ->validate()
+        ->execute()
+    )->toThrow(ValidationException::class, 'neither an attachment nor a text');
+});
+
+test('prints the body of a mail only once into a purchase invoice', function (): void {
+    $this->mail->update(['html_body' => '<p>Payment receipt 1726-3083</p>']);
+    $subscriber = app(FluxErp\Listeners\MailMessage\CreateMailExecutedSubscriber::class)->findAddress($this->mail);
+
+    expect($subscriber->createPurchaseInvoiceFromBody($this->mail))->toHaveCount(1)
+        ->and($subscriber->createPurchaseInvoiceFromBody($this->mail))->toBeNull()
+        ->and(PurchaseInvoice::query()->count())->toBe(1);
+});

@@ -56,7 +56,7 @@ class CreatePurchaseInvoiceFromMail extends FluxAction
         $errors = [];
 
         if (! $message->getMedia('attachments')->count()
-            && blank($message->html_body)
+            && blank(strip_tags($message->html_body ?? ''))
             && blank($message->text_body)
         ) {
             $errors['id'][] = 'The mail has neither an attachment nor a text.';
