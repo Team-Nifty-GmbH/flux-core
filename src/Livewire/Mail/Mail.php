@@ -88,9 +88,9 @@ class Mail extends CommunicationList
     {
         resolve_static(CreatePurchaseInvoice::class, 'canPerformAction');
 
-        $purchaseInvoices = app(CreateMailExecutedSubscriber::class)
-            ->findAddress($communication)
-            ->createPurchaseInvoice($communication);
+        $subscriber = app(CreateMailExecutedSubscriber::class)->findAddress($communication);
+        $purchaseInvoices = $subscriber->createPurchaseInvoice($communication)
+            ?? $subscriber->createPurchaseInvoiceFromBody($communication);
 
         if (is_null($purchaseInvoices) || $purchaseInvoices->isEmpty()) {
             $this->toast()

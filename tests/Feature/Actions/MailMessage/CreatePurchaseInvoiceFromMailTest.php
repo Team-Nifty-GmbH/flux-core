@@ -67,24 +67,49 @@ test('refuses a mail that already has a purchase invoice', function (): void {
     expect(PurchaseInvoice::query()->count())->toBe(1);
 });
 
-test('refuses a mail without attachments', function (): void {
-    expect(fn () => CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey()])
-        ->validate()
-        ->execute()
-    )->toThrow(ValidationException::class, 'has no attachment');
+test('turns the body of a mail without attachments into the purchase invoice file', function (): void {
+    // Payment receipts (e.g. sent through Stripe) carry the invoice in the mail text only.
+    $this->mail->update(['html_body' => '<p>Payment receipt 1726-3083</p><p>Amount paid 176,25 €</p>']);
 
-    expect(PurchaseInvoice::query()->exists())->toBeFalse();
+    $purchaseInvoices = CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey()])
+        ->validate()
+        ->execute();
+
+    $file = $purchaseInvoices->first()?->getFirstMedia('purchase_invoice');
+
+    expect($purchaseInvoices)->toHaveCount(1)
+        ->and($purchaseInvoices->first())
+        ->contact_id->toBe($this->contact->getKey())
+        ->invoice_date->toDateString()->toBe('2026-12-01')
+        ->and($file?->mime_type)->toBe('application/pdf')
+        ->and(file_get_contents($file->getPath()))->toStartWith('%PDF')
+        ->and($purchaseInvoices->first()->communications()->pluck('communications.id')->all())
+        ->toBe([$this->mail->getKey()])
+        ->and($this->mail->fresh()->getMedia('attachments'))->toBeEmpty();
 });
 
-test('refuses a mail whose attachments are no invoice', function (): void {
+test('turns the body into the file when the attachments are no invoice', function (): void {
+    $this->mail->update(['text_body' => 'Payment receipt 1726-3083, amount paid 176,25 €']);
     $this->mail->addMediaFromString(base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='))
         ->usingFileName('logo.png')
         ->toMediaCollection('attachments');
 
+    $purchaseInvoices = CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey()])
+        ->validate()
+        ->execute();
+
+    expect($purchaseInvoices)->toHaveCount(1)
+        ->and($purchaseInvoices->first()->getFirstMedia('purchase_invoice')?->mime_type)
+        ->toBe('application/pdf');
+});
+
+test('refuses a mail without invoice file and without body', function (): void {
+    $this->mail->update(['html_body' => null, 'text_body' => ' ']);
+
     expect(fn () => CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey()])
         ->validate()
         ->execute()
-    )->toThrow(ValidationException::class, 'could be stored as a purchase invoice');
+    )->toThrow(ValidationException::class, 'neither an attachment nor a text');
 
     expect(PurchaseInvoice::query()->exists())->toBeFalse();
 });

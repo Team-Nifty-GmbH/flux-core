@@ -21,6 +21,7 @@ use FluxErp\Models\Ticket;
 use FluxErp\Models\User;
 use FluxErp\Settings\TicketSettings;
 use FluxErp\Support\Html\RichTextSanitizer;
+use FluxErp\View\Printing\Communication\CommunicationView;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Log;
@@ -69,7 +70,7 @@ class CreateMailExecutedSubscriber
         return $lead;
     }
 
-    public function createPurchaseInvoice(Communication $message): ?Collection
+    public function createPurchaseInvoice(Communication $message, ?iterable $files = null): ?Collection
     {
         // Mails from one of our own domains never originate from a supplier, they
         // belong to the tenant owning that domain.
@@ -81,7 +82,7 @@ class CreateMailExecutedSubscriber
             ?? resolve_static(Tenant::class, 'default')?->getKey();
 
         $created = [];
-        foreach ($message->getMedia('attachments') as $attachment) {
+        foreach ($files ?? $message->getMedia('attachments') as $attachment) {
             if (! $this->isInvoiceFile($attachment)) {
                 continue;
             }
@@ -117,6 +118,27 @@ class CreateMailExecutedSubscriber
                 ->whereKey($created)
                 ->get()
             : null;
+    }
+
+    // For a mail that carries its invoice in the text only, e.g. a payment receipt sent
+    // through Stripe: the mail is printed to a PDF, which becomes the purchase invoice file.
+    public function createPurchaseInvoiceFromBody(Communication $message): ?Collection
+    {
+        if ((blank($message->html_body) && blank($message->text_body))
+            || $message->getMedia('attachments')->contains(fn (Media $attachment): bool => $this->isInvoiceFile($attachment))
+        ) {
+            return null;
+        }
+
+        try {
+            $file = CommunicationView::make($message)->print()->attachToModel();
+        } catch (Throwable $e) {
+            report($e);
+
+            return null;
+        }
+
+        return $file ? $this->createPurchaseInvoice($message, [$file]) : null;
     }
 
     public function createTicket(Communication $communication): ?Ticket

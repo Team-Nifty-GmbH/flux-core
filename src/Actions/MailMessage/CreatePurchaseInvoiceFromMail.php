@@ -32,12 +32,15 @@ class CreatePurchaseInvoiceFromMail extends FluxAction
 
         return app(CauserResolver::class)->withCauser(
             null,
-            fn () => app(CreateMailExecutedSubscriber::class)
-                ->findAddress($message)
-                ->createPurchaseInvoice($message)
+            function () use ($message): ?Collection {
+                $subscriber = app(CreateMailExecutedSubscriber::class)->findAddress($message);
+
+                return $subscriber->createPurchaseInvoice($message)
+                    ?? $subscriber->createPurchaseInvoiceFromBody($message);
+            }
         )
             ?? throw ValidationException::withMessages([
-                'id' => ['No attachment of the mail could be stored as a purchase invoice.'],
+                'id' => ['Neither an attachment nor the text of the mail could be stored as a purchase invoice.'],
             ])
                 ->errorBag('createPurchaseInvoiceFromMail');
     }
@@ -48,12 +51,15 @@ class CreatePurchaseInvoiceFromMail extends FluxAction
 
         $message = resolve_static(Communication::class, 'query')
             ->whereKey($this->getData('id'))
-            ->first(['id']);
+            ->first(['id', 'html_body', 'text_body']);
 
         $errors = [];
 
-        if (! $message->getMedia('attachments')->count()) {
-            $errors['id'][] = 'The mail has no attachment.';
+        if (! $message->getMedia('attachments')->count()
+            && blank($message->html_body)
+            && blank($message->text_body)
+        ) {
+            $errors['id'][] = 'The mail has neither an attachment nor a text.';
         } elseif (resolve_static(PurchaseInvoice::class, 'query')
             ->whereHas(
                 'communications',
