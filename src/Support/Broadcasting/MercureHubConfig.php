@@ -17,7 +17,12 @@ class MercureHubConfig
             return;
         }
 
-        config(['octane.mercure' => $hub]);
+        // The hub pins its resource identifier, so every token has to carry it as audience.
+        // Since laravel/framework 13.46 the publish token defaults to "url" (the internal address).
+        config([
+            'octane.mercure' => $hub,
+            'broadcasting.connections.mercure.claims.aud' => data_get($hub, 'resource_identifier'),
+        ]);
     }
 
     public static function make(): ?array
