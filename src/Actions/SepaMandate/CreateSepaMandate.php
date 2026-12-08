@@ -40,7 +40,7 @@ class CreateSepaMandate extends FluxAction
 
         $errors = [];
         if (! $tenantContactExists) {
-            $errors[] = ['contact_id' => ['Tenant has no such contact']];
+            $errors['contact_id'] = ['Tenant has no such contact'];
         }
 
         if ($bankConnectionId = $this->getData('contact_bank_connection_id')) {
@@ -50,7 +50,19 @@ class CreateSepaMandate extends FluxAction
                 ->exists();
 
             if (! $contactBankConnectionExists) {
-                $errors[] = ['bank_connection_id' => ['Contact has no such bank connection']];
+                $errors['bank_connection_id'] = ['Contact has no such bank connection'];
+            }
+        }
+
+        if ($mandateReferenceNumber = $this->getData('mandate_reference_number')) {
+            $mandateReferenceNumberExists = resolve_static(SepaMandate::class, 'query')
+                ->withTrashed()
+                ->where('tenant_id', $this->getData('tenant_id'))
+                ->where('mandate_reference_number', $mandateReferenceNumber)
+                ->exists();
+
+            if ($mandateReferenceNumberExists) {
+                $errors['mandate_reference_number'] = ['The mandate reference number has already been taken'];
             }
         }
 
