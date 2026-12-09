@@ -1,11 +1,13 @@
 <?php
 
+use FluxErp\Enums\LedgerAccountTypeEnum;
 use FluxErp\Enums\PropertyTypeEnum;
 use FluxErp\Enums\StockRemovalStrategyEnum;
 use FluxErp\Livewire\Product\Product;
 use FluxErp\Models\Address;
 use FluxErp\Models\Contact;
 use FluxErp\Models\Language;
+use FluxErp\Models\LedgerAccount;
 use FluxErp\Models\Pivots\ProductSupplier;
 use FluxErp\Models\Price;
 use FluxErp\Models\PriceList;
@@ -156,6 +158,22 @@ test('save product successfully', function (): void {
     $this->product->refresh();
     expect($this->product->name)->toEqual('Updated Product Name');
     expect($this->product->description)->toEqual('Updated description');
+});
+
+test('save product with revenue account', function (): void {
+    $revenueAccount = LedgerAccount::factory()->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'ledger_account_type_enum' => LedgerAccountTypeEnum::Revenue,
+    ]);
+
+    Livewire::test(Product::class, ['id' => $this->product->id])
+        ->set('product.ledger_account_id', $revenueAccount->getKey())
+        ->call('save')
+        ->assertOk()
+        ->assertHasNoErrors()
+        ->assertReturned(true);
+
+    expect($this->product->refresh()->ledger_account_id)->toBe($revenueAccount->getKey());
 });
 
 test('save product validation fails', function (): void {

@@ -3,8 +3,10 @@
 namespace FluxErp\Rulesets\Product;
 
 use FluxErp\Enums\BundleTypeEnum;
+use FluxErp\Enums\LedgerAccountTypeEnum;
 use FluxErp\Enums\StockRemovalStrategyEnum;
 use FluxErp\Enums\TimeUnitEnum;
+use FluxErp\Models\LedgerAccount;
 use FluxErp\Models\Media;
 use FluxErp\Models\Product;
 use FluxErp\Models\ProductCrossSelling;
@@ -64,6 +66,12 @@ class UpdateProductRuleset extends FluxRuleset
                 'integer',
                 'nullable',
                 app(ModelExists::class, ['model' => Media::class, 'subject' => Product::class]),
+            ],
+            'ledger_account_id' => [
+                'integer',
+                'nullable',
+                app(ModelExists::class, ['model' => LedgerAccount::class, 'subject' => Product::class])
+                    ->where('ledger_account_type_enum', LedgerAccountTypeEnum::Revenue),
             ],
             'parent_id' => [
                 'integer',
