@@ -172,3 +172,79 @@ test('a bulk upload reports a file that is too big and keeps uploading the other
         ->and(Media::query()->where('collection_name', 'purchase_invoice')->pluck('file_name')->all())
         ->toBe(['small.pdf']);
 });
+
+function finishablePurchaseInvoice(): PurchaseInvoice
+{
+    $tenant = test()->dbTenant;
+
+    $purchaseInvoice = PurchaseInvoice::factory()->create([
+        'tenant_id' => $tenant->getKey(),
+        'contact_id' => Contact::factory()->create()->getKey(),
+        'currency_id' => Currency::factory()->create(['is_default' => true])->getKey(),
+        'payment_type_id' => PaymentType::factory()
+            ->hasAttached($tenant, relationship: 'tenants')
+            ->create(['requires_manual_transfer' => false])
+            ->getKey(),
+        'order_type_id' => OrderType::factory()
+            ->create(['order_type_enum' => OrderTypeEnum::Purchase, 'is_active' => true])
+            ->getKey(),
+        'invoice_number' => 'INV-1001',
+        'invoice_date' => '2026-10-01',
+        'total_gross_price' => 100,
+        'is_net' => true,
+        'order_id' => null,
+    ]);
+    $purchaseInvoice
+        ->addMedia(UploadedFile::fake()->image('invoice.jpg'))
+        ->toMediaCollection('purchase_invoice');
+
+    return $purchaseInvoice;
+}
+
+test('a corrected field loses its error when finishing fails for another reason', function (): void {
+    $purchaseInvoice = finishablePurchaseInvoice();
+
+    $component = Livewire::test(PurchaseInvoiceList::class)
+        ->call('edit', $purchaseInvoice->getKey())
+        ->set('purchaseInvoiceForm.system_delivery_date', '2026-09-03')
+        ->set('purchaseInvoiceForm.system_delivery_date_end', '2026-09-01')
+        ->call('finish')
+        ->assertReturned(false)
+        ->assertHasErrors('purchaseInvoiceForm.system_delivery_date_end');
+
+    $purchaseInvoice->forceDelete();
+
+    $component
+        ->set('purchaseInvoiceForm.system_delivery_date_end', '2026-09-03')
+        ->call('finish')
+        ->assertReturned(false)
+        ->assertHasErrors('purchaseInvoiceForm.id')
+        ->assertHasNoErrors('purchaseInvoiceForm.system_delivery_date_end');
+});
+
+test('an error on a field without input is shown as toast', function (): void {
+    $purchaseInvoice = finishablePurchaseInvoice();
+
+    $component = Livewire::test(PurchaseInvoiceList::class)
+        ->call('edit', $purchaseInvoice->getKey());
+
+    $purchaseInvoice->forceDelete();
+
+    $component
+        ->call('finish')
+        ->assertReturned(false)
+        ->assertHasErrors('purchaseInvoiceForm.id')
+        ->assertDispatched('ts-ui:toast', fn (string $name, array $params) => $params['type'] === 'error');
+});
+
+test('an error on a field with input is not shown as toast', function (): void {
+    $purchaseInvoice = finishablePurchaseInvoice();
+
+    Livewire::test(PurchaseInvoiceList::class)
+        ->call('edit', $purchaseInvoice->getKey())
+        ->set('purchaseInvoiceForm.system_delivery_date', '2026-09-03')
+        ->set('purchaseInvoiceForm.system_delivery_date_end', '2026-09-01')
+        ->call('finish')
+        ->assertHasErrors('purchaseInvoiceForm.system_delivery_date_end')
+        ->assertNotDispatched('ts-ui:toast');
+});
