@@ -12,12 +12,57 @@ use FluxErp\Traits\Model\HasUserModification;
 use FluxErp\Traits\Model\HasUuid;
 use FluxErp\Traits\Model\LogsActivity;
 use FluxErp\Traits\Model\SoftDeletes;
+use Illuminate\Console\Scheduling\CacheEventMutex;
+use Illuminate\Console\Scheduling\Event;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Carbon;
 
 class Schedule extends FluxModel
 {
     use HasUserModification, HasUuid, LogsActivity, SoftDeletes;
+
+    protected static function booted(): void
+    {
+        static::saving(function (Schedule $schedule): void {
+            if (
+                is_null($schedule->cron_expression)
+                || ($schedule->isDirty('cron') && ! $schedule->isDirty('cron_expression'))
+            ) {
+                $schedule->cron_expression = resolve_static(static::class, 'cronExpression', [$schedule->cron]);
+            }
+        });
+    }
+
+    public static function applyCron(Event $event, ?array $cron): Event
+    {
+        foreach (data_get($cron, 'methods') ?? [] as $key => $method) {
+            if (! $method) {
+                continue;
+            }
+
+            if (! is_null($parameters = data_get($cron, 'parameters.' . $key)) && $parameters !== []) {
+                $event = $event->{$method}(...$parameters);
+            } else {
+                $event = $event->{$method}();
+            }
+        }
+
+        return $event;
+    }
+
+    public static function cronExpression(?array $cron): ?string
+    {
+        if (! data_get($cron, 'methods.basic')) {
+            return null;
+        }
+
+        return resolve_static(
+            static::class,
+            'applyCron',
+            [app(Event::class, ['mutex' => app(CacheEventMutex::class), 'command' => '']), $cron]
+        )
+            ->expression;
+    }
 
     public static function nextRunAfter(CronExpression $cron, DateTimeInterface $runDate): Carbon
     {
