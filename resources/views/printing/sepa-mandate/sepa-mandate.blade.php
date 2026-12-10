@@ -13,7 +13,7 @@
         </span>
     </div>
     <div style="padding-top: 16px; padding-bottom: 16px">
-        {!! $model->sepa_mandate_type_enum === \FluxErp\Enums\SepaMandateTypeEnum::BASIC ? $tenant->sepa_text_basic : $tenant->sepa_text_b2b !!}
+        {{ render_editor_blade($model->sepa_mandate_type_enum === \FluxErp\Enums\SepaMandateTypeEnum::BASIC ? $tenant->sepa_text_basic : $tenant->sepa_text_b2b) }}
     </div>
     <div style="padding-top: 16px">
         <span style="font-weight: 600">{{ __('Account Holder') }}:</span>
