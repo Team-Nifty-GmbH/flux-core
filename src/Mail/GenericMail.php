@@ -18,6 +18,7 @@ use Illuminate\Mail\Attachment;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
+use Illuminate\Mail\Mailables\Headers;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Cache;
 use Laravel\SerializableClosure\SerializableClosure;
@@ -149,6 +150,27 @@ class GenericMail extends Mailable
     {
         return new Content(
             markdown: 'flux::emails.generic',
+        );
+    }
+
+    public function headers(): Headers
+    {
+        $answeredMessageId = data_get($this->mailMessageForm, 'reply_to_communication_id')
+            ? resolve_static(Communication::class, 'query')
+                ->whereKey(data_get($this->mailMessageForm, 'reply_to_communication_id'))
+                ->value('message_id')
+            : null;
+
+        if (blank($answeredMessageId)) {
+            return new Headers();
+        }
+
+        // In-Reply-To and References thread the answer with the answered mail in every mail client.
+        $answeredMessageId = trim($answeredMessageId, '<>');
+
+        return new Headers(
+            references: [$answeredMessageId],
+            text: ['In-Reply-To' => '<' . $answeredMessageId . '>'],
         );
     }
 

@@ -127,6 +127,30 @@ test('the uploaded file of the media form is set only by an upload', function ()
     $component->set('mediaForm.uploadedFile', ['/etc/hosts']);
 })->throws(CannotUpdateLockedPropertyException::class);
 
+test('only active purchase order types can be chosen', function (): void {
+    $active = OrderType::factory()->create([
+        'order_type_enum' => OrderTypeEnum::Purchase,
+        'is_active' => true,
+    ]);
+    $inactive = OrderType::factory()->create([
+        'order_type_enum' => OrderTypeEnum::Purchase,
+        'is_active' => false,
+    ]);
+    $sales = OrderType::factory()->create([
+        'order_type_enum' => OrderTypeEnum::Order,
+        'is_active' => true,
+    ]);
+
+    $orderTypeIds = data_get(
+        Livewire::test(PurchaseInvoiceList::class)->viewData('orderTypes'),
+        '*.id'
+    );
+
+    expect($orderTypeIds)->toContain($active->getKey())
+        ->and($orderTypeIds)->not->toContain($inactive->getKey())
+        ->and($orderTypeIds)->not->toContain($sales->getKey());
+});
+
 test('a bulk upload reports a file that is too big and keeps uploading the others', function (): void {
     config(['media-library.max_file_size' => 50 * 1024]);
 

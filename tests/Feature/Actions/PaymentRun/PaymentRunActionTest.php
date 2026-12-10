@@ -70,6 +70,17 @@ test('create payment run requires orders and payment_run_type_enum', function ()
     CreatePaymentRun::assertValidationErrors([], ['orders', 'payment_run_type_enum']);
 });
 
+test('create payment run rejects an amount in exponent notation', function (): void {
+    [, $order] = createOrderForPaymentRun($this);
+
+    CreatePaymentRun::assertValidationErrors([
+        'payment_run_type_enum' => 'money_transfer',
+        'orders' => [
+            ['order_id' => $order->getKey(), 'amount' => '1e3'],
+        ],
+    ], ['orders.0.amount']);
+});
+
 test('delete payment run', function (): void {
     $bankConnection = BankConnection::factory()->create();
     $contact = Contact::factory()->create();
