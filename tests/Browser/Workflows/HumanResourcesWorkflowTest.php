@@ -199,15 +199,36 @@ test('personnel costs widgets show the costs', function (): void {
     $chart = ($this->widget)('personnel-costs-by-department-chart');
     $list = ($this->widget)('personnel-costs-per-employee-widget');
 
-    visit(route('human-resources.dashboard'))
+    $page = visit(route('human-resources.dashboard'))
         ->assertNoSmoke()
         ->assertSeeIn(($this->widget)('personnel-costs-box'), Number::currency(5500))
-        ->assertCount($chart . ' .apexcharts-yaxis tspan:has-text("Development")', 2)
-        ->assertCount($chart . ' .apexcharts-bar-area', 2)
         ->assertSeeIn($list, 'Test Developer')
         ->assertSeeIn($list, Number::currency(3300))
         ->assertSeeIn($list, 'Test Namesake')
         ->assertSeeIn($list, Number::currency(2200));
+
+    $chartSelector = json_encode($chart);
+
+    expect($page->script(<<<JS
+        () => new Promise((resolve, reject) => {
+            const timeout = setTimeout(() => reject(new Error('Chart did not render')), 15000);
+            const check = () => {
+                const element = document.querySelector({$chartSelector});
+                const chart = element ? Alpine.\$data(element).chart?.instance : null;
+
+                if (chart?.getDatasetMeta(0)?.data?.length) {
+                    clearTimeout(timeout);
+                    resolve([
+                        chart.scales.y.ticks.filter((tick) => tick.label === 'Development').length,
+                        chart.getDatasetMeta(0).data.length,
+                    ]);
+                } else {
+                    setTimeout(check, 200);
+                }
+            };
+            check();
+        })
+    JS))->toBe([2, 2]);
 });
 
 test('personnel costs widgets are hidden without their widget permission', function (): void {
