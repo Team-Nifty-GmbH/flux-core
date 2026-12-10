@@ -155,7 +155,7 @@ trait Widgetable
 
     /**
      * Narrows the tenants UserTenantScope allows to the one chosen on the dashboard, for the rest of this component's
-     * request; dehydrate lifts it again. A tenant outside the user's tenants is ignored, it never widens anything.
+     * request; dehydrate lifts it again. A tenant outside the user's tenants is dropped, it never widens anything.
      */
     protected function scopeToDashboardTenant(): void
     {
@@ -163,11 +163,13 @@ trait Widgetable
 
         $user = auth()->user();
 
-        if (
-            ! $this->dashboardTenantId
-            || ! $user instanceof User
-            || ! resolve_static(Tenant::class, 'query')->whereKey($this->dashboardTenantId)->exists()
-        ) {
+        if (! $this->dashboardTenantId || ! $user instanceof User) {
+            return;
+        }
+
+        if (! resolve_static(Tenant::class, 'query')->whereKey($this->dashboardTenantId)->exists()) {
+            $this->dashboardTenantId = null;
+
             return;
         }
 

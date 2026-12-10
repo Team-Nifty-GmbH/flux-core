@@ -113,6 +113,7 @@ test('the dashboard tells the widgets about a new tenant only', function (): voi
 
 test('a tenant the user does not belong to widens nothing', function (): void {
     Livewire::test('tenant-count-widget', ['dashboardTenantId' => $this->foreignTenant->getKey()])
+        ->assertSet('dashboardTenantId', null)
         ->assertSee('tenants: ' . $this->dbTenant->getKey() . ',' . $this->otherTenant->getKey());
 });
 
