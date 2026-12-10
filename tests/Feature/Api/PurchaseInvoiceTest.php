@@ -56,6 +56,7 @@ beforeEach(function (): void {
         ->hasAttached(factory: $this->dbTenant, relationship: 'tenants')
         ->create([
             'order_type_enum' => OrderTypeEnum::Purchase,
+            'is_active' => true,
         ]);
 
     $vatRates = VatRate::factory()->count(3)->create();
