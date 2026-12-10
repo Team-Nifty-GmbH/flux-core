@@ -2,16 +2,25 @@
 
 namespace FluxErp\Traits\Livewire\Widget;
 
+use FluxErp\Models\Tenant;
+use FluxErp\Models\User;
 use FluxErp\Support\Auth\PermissionSet;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Spatie\Permission\Exceptions\UnauthorizedException;
 
 trait Widgetable
 {
     #[Locked]
     public ?string $dashboardComponent = null;
+
+    #[Locked]
+    public ?int $dashboardTenantId = null;
+
+    protected bool $scopedToDashboardTenant = false;
 
     abstract public static function dashboardComponent(): array|string;
 
@@ -29,15 +38,33 @@ trait Widgetable
         return __(Str::headline(class_basename(static::class)));
     }
 
+    public function dehydrateWidgetable(): void
+    {
+        $this->releaseDashboardTenant();
+    }
+
     public function hydrateWidgetable(): void
     {
         $this->ensureWidgetPermission();
+        $this->scopeToDashboardTenant();
     }
 
     public function mountWidgetable(): void
     {
         $this->ensureWidgetPermission();
+        $this->scopeToDashboardTenant();
         $this->subscribeLiveUpdates();
+    }
+
+    #[On('dashboard-tenant-updated')]
+    public function onDashboardTenantUpdated(?int $tenantId = null): void
+    {
+        $this->dashboardTenantId = $tenantId ?: null;
+        $this->scopeToDashboardTenant();
+
+        if (($method = $this->liveUpdateMethod()) !== '$refresh') {
+            $this->{$method}();
+        }
     }
 
     public function placeholder(): View
@@ -116,6 +143,37 @@ trait Widgetable
         return is_null($key)
             ? resolve_static($model, 'getBroadcastChannel')
             : resolve_static($model, 'recordBroadcastChannel', ['key' => $key]);
+    }
+
+    protected function releaseDashboardTenant(): void
+    {
+        if ($this->scopedToDashboardTenant) {
+            Context::forget('user_tenant_ids');
+            $this->scopedToDashboardTenant = false;
+        }
+    }
+
+    /**
+     * Narrows the tenants UserTenantScope allows to the one chosen on the dashboard, for the rest of this component's
+     * request; dehydrate lifts it again. A tenant outside the user's tenants is ignored, it never widens anything.
+     */
+    protected function scopeToDashboardTenant(): void
+    {
+        $this->releaseDashboardTenant();
+
+        $user = auth()->user();
+
+        if (
+            ! $this->dashboardTenantId
+            || ! $user instanceof User
+            || ! resolve_static(Tenant::class, 'query')->whereKey($this->dashboardTenantId)->exists()
+        ) {
+            return;
+        }
+
+        // The cache UserTenantScope reads, so every tenant scoped query of the widget follows without knowing.
+        Context::add('user_tenant_ids', [$user->getKey() => [$this->dashboardTenantId]]);
+        $this->scopedToDashboardTenant = true;
     }
 
     protected function subscribeLiveUpdates(): void

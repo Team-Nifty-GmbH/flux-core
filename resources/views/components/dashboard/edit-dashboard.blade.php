@@ -46,6 +46,17 @@
             x-show="!editGrid"
             class="flex flex-col items-center gap-2 text-sm md:flex-row"
         >
+            @if ($this->tenantOptions)
+                <div class="w-full md:min-w-48">
+                    <x-select.styled
+                        class="p-2"
+                        wire:model.live="params.tenantId"
+                        :label="__('Tenant')"
+                        required
+                        :options="$this->tenantOptions"
+                    />
+                </div>
+            @endif
             <div class="w-full md:min-w-48">
                 <x-select.styled
                     class="p-2"

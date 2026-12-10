@@ -59,6 +59,7 @@
                             array_merge($this->getWidgetAttributes(), [
                                 'config' => data_get($widget, 'config'),
                                 'dashboardComponent' => $this->getName(),
+                                'dashboardTenantId' => data_get($this->params, 'tenantId'),
                                 'widgetId' => $widget['id'],
                                 'wire:model' => $this->wireModel(),
                                 'lazy' => true,
