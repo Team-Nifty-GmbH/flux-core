@@ -79,3 +79,22 @@ test('save validates required fields', function (): void {
         ->call('save')
         ->assertReturned(false);
 });
+
+test('save creates employee with lastname only', function (): void {
+    Livewire::test(Employees::class)
+        ->call('edit')
+        ->set('employeeForm.lastname', 'Lastname Only')
+        ->set('employeeForm.tenant_id', $this->dbTenant->getKey())
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertRedirect();
+
+    $employee = Employee::query()
+        ->where('lastname', 'Lastname Only')
+        ->sole();
+
+    expect($employee)
+        ->firstname->toBeNull()
+        ->employment_date->toBeNull()
+        ->and($employee->getWorkTimeModel())->toBeNull();
+});

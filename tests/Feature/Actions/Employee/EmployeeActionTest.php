@@ -4,10 +4,12 @@ use FluxErp\Actions\Employee\CreateEmployee;
 use FluxErp\Actions\Employee\DeleteEmployee;
 use FluxErp\Actions\Employee\UpdateEmployee;
 use FluxErp\Actions\WorkTimeModel\CreateWorkTimeModel;
+use FluxErp\Models\Employee;
 use FluxErp\Models\EmployeeDay;
 use FluxErp\Models\Tenant;
 use FluxErp\Models\User;
 use FluxErp\Models\WorkTime;
+use Illuminate\Support\Carbon;
 
 beforeEach(function (): void {
     $this->workTimeModel = CreateWorkTimeModel::make([
@@ -42,11 +44,56 @@ test('create employee', function (): void {
         ->lastname->toBe('Doe');
 });
 
-test('create employee requires firstname lastname employment_date', function (): void {
+test('create employee requires lastname', function (): void {
     CreateEmployee::assertValidationErrors([
         'tenant_id' => $this->dbTenant->getKey(),
+        'firstname' => 'Jane',
+    ], 'lastname');
+
+    expect(Employee::query()->where('firstname', 'Jane')->exists())->toBeFalse();
+});
+
+test('create employee without firstname employment date and work time model', function (): void {
+    $employee = CreateEmployee::make([
+        'lastname' => 'Doe',
+        'tenant_id' => $this->dbTenant->getKey(),
+        'termination_date' => '2026-06-30',
+    ])->validate()->execute();
+
+    expect($employee)
+        ->firstname->toBeNull()
+        ->employment_date->toBeNull()
+        ->name->toBe('Doe')
+        ->termination_date->toDateString()->toBe('2026-06-30')
+        ->and($employee->getWorkTimeModel())->toBeNull()
+        ->and($employee->isWorkDay(Carbon::parse('2026-03-02')))->toBeFalse()
+        ->and($employee->getWorkHoursInPeriod(Carbon::parse('2026-03-02'), Carbon::parse('2026-03-06')))
+        ->toEqual(0);
+});
+
+test('create employee requires employment date for a work time model', function (): void {
+    CreateEmployee::assertValidationErrors([
+        'lastname' => 'Doe',
+        'tenant_id' => $this->dbTenant->getKey(),
         'work_time_model_id' => $this->workTimeModel->getKey(),
-    ], ['firstname', 'lastname', 'employment_date']);
+    ], 'employment_date');
+
+    expect(Employee::query()->where('lastname', 'Doe')->exists())->toBeFalse();
+});
+
+test('update employee clears firstname and employment date', function (): void {
+    $employee = ($this->createEmployee)(['work_time_model_id' => null]);
+
+    $updated = UpdateEmployee::make([
+        'id' => $employee->getKey(),
+        'firstname' => null,
+        'employment_date' => null,
+    ])->validate()->execute();
+
+    expect($updated->refresh())
+        ->firstname->toBeNull()
+        ->employment_date->toBeNull()
+        ->name->toBe('Doe');
 });
 
 test('update employee', function (): void {
