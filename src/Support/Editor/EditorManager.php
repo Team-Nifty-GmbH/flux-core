@@ -102,6 +102,20 @@ class EditorManager
         return static::translate(static::getVariables($modelClass, $path, $withGlobals));
     }
 
+    public static function isRegisteredExpression(string $expression): bool
+    {
+        $isRegistered = false;
+        array_walk_recursive(
+            static::$variables,
+            function (mixed $value, string|int $key) use ($expression, &$isRegistered): void {
+                $isRegistered = $isRegistered
+                    || ($key === 'expression' && $value === $expression);
+            }
+        );
+
+        return $isRegistered;
+    }
+
     public static function resolveById(?string $id): ?string
     {
         if (is_null($id)) {
