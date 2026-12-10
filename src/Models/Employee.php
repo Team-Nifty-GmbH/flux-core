@@ -490,6 +490,12 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
         return $user instanceof User && $this->user_id === $user->getKey();
     }
 
+    public function isEmployed(CarbonInterface $date): bool
+    {
+        return (! $this->employment_date || $this->employment_date->lte($date))
+            && (! $this->termination_date || $this->termination_date->gte($date));
+    }
+
     public function isWorkDay(Carbon $date): bool
     {
         if (! $workTimeModel = $this->getWorkTimeModel($date)) {
