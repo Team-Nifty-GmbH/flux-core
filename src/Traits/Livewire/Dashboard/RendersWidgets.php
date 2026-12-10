@@ -36,9 +36,9 @@ trait RendersWidgets
 
     public array $params = [
         'timeFrame' => TimeFrameEnum::ThisMonth,
-        'dateRange' => [],
+        'dateRange' => null,
         'comparisonType' => ComparisonTypeEnum::Auto,
-        'comparisonRange' => [],
+        'comparisonRange' => null,
     ];
 
     public bool $sync = false;

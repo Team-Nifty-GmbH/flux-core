@@ -133,6 +133,6 @@
         </tbody>
     </table>
     <div>
-        {{ render_editor_blade($model->paymentType()->withTrashed()->value('description'), ['model' => $model]) }}
+        {{ render_editor_blade($model->paymentType()->withTrashed()->value('description'), ['model' => $model], true) }}
     </div>
 @endsection
