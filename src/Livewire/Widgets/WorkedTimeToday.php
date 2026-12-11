@@ -8,6 +8,7 @@ use FluxErp\Models\WorkTime;
 use FluxErp\Traits\Livewire\Widget\Widgetable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Renderless;
 use Livewire\Component;
 
@@ -15,16 +16,22 @@ class WorkedTimeToday extends Component
 {
     use Widgetable;
 
+    #[Locked]
     public ?string $endedAt = null;
 
+    #[Locked]
     public bool $isCounting = false;
 
+    #[Locked]
     public bool $isPaused = false;
 
+    #[Locked]
     public int $loadedAt = 0;
 
+    #[Locked]
     public ?string $startedAt = null;
 
+    #[Locked]
     public int $workedMs = 0;
 
     public static function getCategory(): ?string

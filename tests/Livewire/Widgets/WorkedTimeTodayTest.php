@@ -4,6 +4,7 @@ use FluxErp\Livewire\Widgets\WorkedTimeToday;
 use FluxErp\Models\User;
 use FluxErp\Models\WorkTime;
 use Illuminate\Support\Str;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
 function wttWorkDay(int $userId, string $startedAt, ?string $endedAt = null): WorkTime
@@ -35,6 +36,18 @@ test('renders successfully', function (): void {
     Livewire::test(WorkedTimeToday::class)
         ->assertOk();
 });
+
+test('refuses values sent from the browser', function (string $property, mixed $value): void {
+    expect(fn () => Livewire::test(WorkedTimeToday::class)->set($property, $value))
+        ->toThrow(CannotUpdateLockedPropertyException::class);
+})->with([
+    ['endedAt', '18:00'],
+    ['isCounting', true],
+    ['isPaused', true],
+    ['loadedAt', 1],
+    ['startedAt', '08:00'],
+    ['workedMs', 3_600_000],
+]);
 
 test('shows nothing worked when not clocked in today', function (): void {
     $this->travelTo('2026-12-07 12:00:00');
