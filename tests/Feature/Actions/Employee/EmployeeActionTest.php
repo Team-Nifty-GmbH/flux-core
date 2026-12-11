@@ -118,6 +118,39 @@ test('update employee rejects an employment date after the stored termination da
     expect($employee->refresh()->employment_date->toDateString())->toBe('2026-01-01');
 });
 
+test('update employee rejects a contract date before the stored employment date', function (string $field): void {
+    $employee = ($this->createEmployee)();
+
+    UpdateEmployee::assertValidationErrors([
+        'id' => $employee->getKey(),
+        $field => '2025-12-31',
+    ], $field);
+
+    expect($employee->refresh()->{$field})->toBeNull();
+})->with(['probation_period_until', 'fixed_term_contract_until']);
+
+test('update employee rejects an employment date after a stored contract date', function (string $field): void {
+    $employee = ($this->createEmployee)([$field => '2026-06-30']);
+
+    UpdateEmployee::assertValidationErrors([
+        'id' => $employee->getKey(),
+        'employment_date' => '2026-07-01',
+    ], $field);
+
+    expect($employee->refresh()->employment_date->toDateString())->toBe('2026-01-01');
+})->with(['probation_period_until', 'fixed_term_contract_until']);
+
+test('update employee accepts a contract date after the stored employment date', function (string $field): void {
+    $employee = ($this->createEmployee)();
+
+    $updated = UpdateEmployee::make([
+        'id' => $employee->getKey(),
+        $field => '2026-06-30',
+    ])->validate()->execute();
+
+    expect($updated->{$field}->toDateString())->toBe('2026-06-30');
+})->with(['probation_period_until', 'fixed_term_contract_until']);
+
 test('update employee accepts a termination date after the stored employment date', function (): void {
     $employee = ($this->createEmployee)();
 
