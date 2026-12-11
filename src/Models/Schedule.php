@@ -28,7 +28,11 @@ class Schedule extends FluxModel
                 is_null($schedule->cron_expression)
                 || ($schedule->isDirty('cron') && ! $schedule->isDirty('cron_expression'))
             ) {
-                $schedule->cron_expression = resolve_static(static::class, 'cronExpression', [$schedule->cron]);
+                $schedule->cron_expression = resolve_static(
+                    static::class,
+                    'cronExpression',
+                    [$schedule->cron]
+                );
             }
         });
     }
@@ -40,7 +44,7 @@ class Schedule extends FluxModel
                 continue;
             }
 
-            if (! is_null($parameters = data_get($cron, 'parameters.' . $key)) && $parameters !== []) {
+            if (! blank($parameters = data_get($cron, 'parameters.' . $key))) {
                 $event = $event->{$method}(...$parameters);
             } else {
                 $event = $event->{$method}();
@@ -59,7 +63,13 @@ class Schedule extends FluxModel
         return resolve_static(
             static::class,
             'applyCron',
-            [app(Event::class, ['mutex' => app(CacheEventMutex::class), 'command' => '']), $cron]
+            [
+                app(Event::class, [
+                    'mutex' => app(CacheEventMutex::class),
+                    'command' => '',
+                ]),
+                $cron,
+            ]
         )
             ->expression;
     }
