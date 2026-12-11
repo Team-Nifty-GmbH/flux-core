@@ -181,6 +181,69 @@ test('syncReadStatus leaves read status untouched when the unseen uids cannot be
         ->and($unseen->refresh()->is_seen)->toBeFalse();
 });
 
+test('syncFlaggedStatus reconciles db flagged state against the server flagged uids', function (): void {
+    $mailAccount = MailAccount::factory()
+        ->has(MailFolder::factory())
+        ->create();
+    $folder = $mailAccount->mailFolders->first();
+
+    $base = [
+        'mail_account_id' => $mailAccount->getKey(),
+        'mail_folder_id' => $folder->getKey(),
+        'communication_type_enum' => 'mail',
+    ];
+
+    $staysFlagged = Communication::factory()->create($base + ['message_uid' => '41', 'is_flagged' => true]);
+    $becomesUnflagged = Communication::factory()->create($base + ['message_uid' => '42', 'is_flagged' => true]);
+    $becomesFlagged = Communication::factory()->create($base + ['message_uid' => '43', 'is_flagged' => false]);
+    $staysUnflagged = Communication::factory()->create($base + ['message_uid' => '44', 'is_flagged' => false]);
+
+    makeTestableBuilder($folder)
+        ->setFlaggedUids([41, 43])
+        ->syncFlaggedStatus();
+
+    expect($staysFlagged->refresh()->is_flagged)->toBeTrue()
+        ->and($becomesUnflagged->refresh()->is_flagged)->toBeFalse()
+        ->and($becomesFlagged->refresh()->is_flagged)->toBeTrue()
+        ->and($staysUnflagged->refresh()->is_flagged)->toBeFalse();
+});
+
+test('syncFlaggedStatus leaves the flagged state untouched when the flagged uids cannot be determined', function (): void {
+    $mailAccount = MailAccount::factory()
+        ->has(MailFolder::factory())
+        ->create();
+    $folder = $mailAccount->mailFolders->first();
+
+    $flagged = Communication::factory()->create([
+        'mail_account_id' => $mailAccount->getKey(),
+        'mail_folder_id' => $folder->getKey(),
+        'communication_type_enum' => 'mail',
+        'message_uid' => '41',
+        'is_flagged' => true,
+    ]);
+
+    makeTestableBuilder($folder)
+        ->setFlaggedUids(null)
+        ->syncFlaggedStatus();
+
+    expect($flagged->refresh()->is_flagged)->toBeTrue();
+});
+
+test('stores the flagged state of a new mail', function (): void {
+    $mailAccount = MailAccount::factory()
+        ->has(MailFolder::factory())
+        ->create();
+    $folder = $mailAccount->mailFolders->first();
+
+    makeTestableBuilder($folder)
+        ->pushMessage(makeImapMessage(uid: 60, messageId: '<flagged@example.com>', isFlagged: true))
+        ->pushMessage(makeImapMessage(uid: 61, messageId: '<plain@example.com>'))
+        ->store();
+
+    expect(Communication::query()->where('message_id', '<flagged@example.com>')->value('is_flagged'))->toBeTrue()
+        ->and(Communication::query()->where('message_id', '<plain@example.com>')->value('is_flagged'))->toBeFalse();
+});
+
 test('keeps importing a folder when one message cannot be read', function (): void {
     $mailAccount = MailAccount::factory()
         ->has(MailFolder::factory())
@@ -227,6 +290,9 @@ function makeTestableBuilder(MailFolder $folder): ImapMessageBuilder
         /** @var array<int, int>|null */
         public ?array $unseenUids = [];
 
+        /** @var array<int, int>|null */
+        public ?array $flaggedUids = [];
+
         public ?Folder $imapFolder = null;
 
         public function pushMessage(ImapMessage $message): static
@@ -239,6 +305,13 @@ function makeTestableBuilder(MailFolder $folder): ImapMessageBuilder
         public function setUnseenUids(?array $uids): static
         {
             $this->unseenUids = $uids;
+
+            return $this;
+        }
+
+        public function setFlaggedUids(?array $uids): static
+        {
+            $this->flaggedUids = $uids;
 
             return $this;
         }
@@ -259,6 +332,11 @@ function makeTestableBuilder(MailFolder $folder): ImapMessageBuilder
         {
             return $this->unseenUids;
         }
+
+        protected function resolveFlaggedUids(): ?array
+        {
+            return $this->flaggedUids;
+        }
     };
 }
 
@@ -278,7 +356,7 @@ function makeImapFolderServing(array $messages): Folder
     return $imapFolder;
 }
 
-function makeImapMessage(int $uid, string $messageId): ImapMessage
+function makeImapMessage(int $uid, string $messageId, bool $isFlagged = false): ImapMessage
 {
     return new ImapMessage(
         messageId: $messageId,
@@ -294,6 +372,7 @@ function makeImapMessage(int $uid, string $messageId): ImapMessage
         isSeen: true,
         flags: [],
         attachments: [],
+        isFlagged: $isFlagged,
     );
 }
 
@@ -599,7 +678,7 @@ test('reports a rejected message once and starts the next sync after it', functi
     ]);
 
     $query = Mockery::mock(WhereQuery::class);
-    $query->shouldReceive('setFetchBody', 'leaveUnread', 'unseen', 'since', 'limit')->andReturnSelf();
+    $query->shouldReceive('setFetchBody', 'leaveUnread', 'where', 'since', 'limit')->andReturnSelf();
     $query->shouldReceive('search')->andReturn(collect());
     $query->shouldReceive('getByUidGreater')->andReturnUsing(
         fn (int $uid): MessageCollection => new MessageCollection(
