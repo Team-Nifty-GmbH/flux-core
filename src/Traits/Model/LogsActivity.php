@@ -2,7 +2,6 @@
 
 namespace FluxErp\Traits\Model;
 
-use Illuminate\Support\Str;
 use Spatie\Activitylog\Models\Concerns\LogsActivity as BaseLogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 use Spatie\ModelStates\State;
@@ -58,16 +57,14 @@ trait LogsActivity
 
     protected function getSecretAttributes(): array
     {
-        return array_keys(
-            array_filter(
-                $this->getCasts(),
-                fn (mixed $cast): bool => is_string($cast)
-                    && (
-                        $cast === 'hashed'
-                        || str_starts_with($cast, 'encrypted')
-                        || str_starts_with(class_basename(Str::before($cast, ':')), 'AsEncrypted')
-                    )
-            )
+        return array_merge(
+            array_keys(
+                array_filter(
+                    $this->getCasts(),
+                    fn (mixed $cast): bool => $cast === 'hashed'
+                )
+            ),
+            encrypted_attributes($this)
         );
     }
 }

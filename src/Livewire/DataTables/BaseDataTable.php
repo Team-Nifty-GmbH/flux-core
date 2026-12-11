@@ -45,6 +45,12 @@ abstract class BaseDataTable extends DataTable
         return resolve_static($this->model, 'class');
     }
 
+    protected function isHiddenOn(string $model, string $attribute): bool
+    {
+        return parent::isHiddenOn($model, $attribute)
+            || in_array($attribute, encrypted_attributes(app($model)), true);
+    }
+
     protected function canSaveDefaultColumns(): bool
     {
         return auth()->user()?->hasRole('Super Admin') ?? false;
