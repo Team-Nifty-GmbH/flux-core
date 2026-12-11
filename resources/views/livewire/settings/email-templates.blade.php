@@ -133,10 +133,13 @@
                     class="w-full"
                 />
             </div>
-            <x-textarea
+            <x-flux::editor
+                :id="$editorId . '-subject'"
                 wire:model="emailTemplateForm.subject"
+                scope="emailTemplate"
                 :label="__('Subject')"
-                rows="3"
+                :buttons="['blade-variables']"
+                :blade-variables="\FluxErp\Facades\Editor::getTranslatedVariables()"
             />
             <div class="flex gap-1 flex-wrap">
                 <template x-for="file in $wire.emailTemplateForm.media ?? []" :key="file.id">
