@@ -227,7 +227,7 @@ abstract class FolderTree extends Component
         // enable upload
         return resolve_static(MediaFolder::class, 'query')
             ->whereKey($id)
-            ->first()
+            ->first(['id', 'parent_id', 'is_readonly'])
             ?->isReadOnly()
             ?: (
                 data_get(
