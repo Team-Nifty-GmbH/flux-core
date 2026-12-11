@@ -9,10 +9,12 @@ use FluxErp\Actions\Media\DeleteMediaCollection;
 use FluxErp\Actions\Media\UpdateMedia;
 use FluxErp\Actions\MediaFolder\DeleteMediaFolder;
 use FluxErp\Actions\MediaFolder\UpdateMediaFolder;
+use FluxErp\Helpers\Helper;
 use FluxErp\Livewire\Forms\MediaFolderForm;
 use FluxErp\Models\Media;
 use FluxErp\Models\Media as MediaModel;
 use FluxErp\Models\MediaFolder;
+use FluxErp\Models\Pivots\MediaFolderModel;
 use FluxErp\Traits\Livewire\Actions;
 use FluxErp\Traits\Livewire\BindsModelRecord;
 use FluxErp\Traits\Livewire\LoadsMediaTree;
@@ -59,6 +61,10 @@ abstract class FolderTree extends Component
 
     public function blockFile(int $mediaId): bool
     {
+        if (! $this->findMedia($mediaId)) {
+            return false;
+        }
+
         try {
             BlockFile::make(['media_id' => $mediaId])
                 ->checkPermission()
@@ -75,6 +81,10 @@ abstract class FolderTree extends Component
 
     public function delete(MediaModel $media): bool
     {
+        if (! $this->findMedia($media->getKey())) {
+            return false;
+        }
+
         try {
             DeleteMedia::make($media->toArray())
                 ->checkPermission()
@@ -164,10 +174,10 @@ abstract class FolderTree extends Component
         $baseCollection = str_contains($collectionName, '.') ?
             explode('.', $collectionName)[0] : $collectionName;
 
-        return resolve_static(MediaFolder::class, 'query')
+        return (is_int($id) && resolve_static(MediaFolder::class, 'query')
             ->whereKey($id)
             ->where('max_files', 1)
-            ->exists()
+            ->exists())
             ?: (
                 data_get(
                     resolve_static($this->modelType, 'query')
@@ -215,29 +225,19 @@ abstract class FolderTree extends Component
     #[Renderless]
     public function readOnly(int|string|null $id, string $collectionName): bool
     {
-        if (is_null($id)) {
-            return false;
-        }
-
-        // get the base collection name - ignore subfolders
-        $baseCollection = str_contains($collectionName, '.') ?
-            explode('.', $collectionName)[0] : $collectionName;
-
-        // in case there is no rule for the folder - $baseCollection
-        // enable upload
-        return resolve_static(MediaFolder::class, 'query')
-            ->whereKey($id)
-            ->first(['id', 'parent_id', 'is_readonly'])
-            ?->isReadOnly()
-            ?: (
-                data_get(
-                    resolve_static($this->modelType, 'query')
-                        ->whereKey($this->modelId)
-                        ->first()
-                        ?->getMediaCollection($baseCollection),
-                    'readOnly'
-                )
-                ?? false
+        // collection ids are uuid strings, only integer ids are folders
+        return (
+            is_int($id)
+            && resolve_static(MediaFolder::class, 'query')
+                ->whereKey($id)
+                ->first(['id', 'parent_id', 'is_readonly'])
+                ?->isReadOnly()
+        )
+            || (
+                resolve_static($this->modelType, 'query')
+                    ->whereKey($this->modelId)
+                    ->first(['id'])
+                    ?->isReadOnlyMediaCollection($collectionName) ?? false
             );
     }
 
@@ -255,12 +255,24 @@ abstract class FolderTree extends Component
             $attributes['slug'] = $this->collectionSegment($attributes, $path);
             $replace = Str::replaceLast(Str::afterLast($path, '.'), $attributes['slug'], $path);
 
+            if ($path !== $replace && ($this->collectionIsReadOnly($path) || $this->collectionIsReadOnly($replace))) {
+                $this->toast()
+                    ->error(__('Error'), __('This operation is not allowed.'))
+                    ->send();
+
+                return false;
+            }
+
             if ($path !== $replace) {
                 resolve_static(Media::class, 'query')
                     ->where('model_type', morph_alias($this->modelType))
                     ->where('model_id', $this->modelId)
                     ->where(function (Builder $query) use ($path): void {
-                        $query->where('collection_name', 'LIKE', $this->escapeLike($path) . '.%')
+                        $query->where(
+                            'collection_name',
+                            'LIKE',
+                            resolve_static(Helper::class, 'escapeLike', [$path]) . '.%'
+                        )
                             ->orWhere('collection_name', $path);
                     })
                     ->update([
@@ -272,7 +284,11 @@ abstract class FolderTree extends Component
                     ->where('mfm.model_type', morph_alias($this->modelType))
                     ->where('mfm.model_id', $this->modelId)
                     ->where(function (Builder $query) use ($path): void {
-                        $query->where('media_folders.parent_collection', 'LIKE', $this->escapeLike($path) . '.%')
+                        $query->where(
+                            'media_folders.parent_collection',
+                            'LIKE',
+                            resolve_static(Helper::class, 'escapeLike', [$path]) . '.%'
+                        )
                             ->orWhere('media_folders.parent_collection', $path);
                     })
                     ->each(fn (MediaFolder $folder) => $folder->update([
@@ -368,7 +384,16 @@ abstract class FolderTree extends Component
             && $targetType !== 'media'
             && ! ($subjectType === 'folder' && $targetType !== 'folder')
             && ($subjectType === 'media' || ! $this->readOnly(data_get($subject, 'id'), $subjectPath))
+            && ($subjectType !== 'collection' || ! $this->collectionIsReadOnly($subjectPath))
             && ! $this->readOnly(data_get($target, 'id'), $targetPath);
+    }
+
+    protected function collectionIsReadOnly(string $path): bool
+    {
+        return resolve_static($this->modelType, 'query')
+            ->whereKey($this->modelId)
+            ->first(['id'])
+            ?->hasReadOnlyMedia($path) ?? true;
     }
 
     protected function collectionSegment(array $subject, string $path): string
@@ -398,22 +423,29 @@ abstract class FolderTree extends Component
         };
     }
 
-    protected function escapeLike(string $value): string
-    {
-        return addcslashes($value, '%_\\');
-    }
-
     protected function findMedia(int $mediaId): ?MediaModel
     {
-        return resolve_static(MediaModel::class, 'query')
-            ->where('model_type', morph_alias($this->modelType))
-            ->where('model_id', $this->modelId)
+        $media = resolve_static(MediaModel::class, 'query')
             ->whereKey($mediaId)
-            ->first()
-            ?? resolve_static(MediaModel::class, 'query')
-                ->where('model_type', morph_alias(MediaFolder::class))
-                ->whereKey($mediaId)
-                ->first();
+            ->first();
+
+        return match (true) {
+            $media?->model_type === morph_alias($this->modelType)
+                && (int) $media->model_id === (int) $this->modelId,
+            $media?->model_type === morph_alias(MediaFolder::class)
+                && $this->isTreeFolder($media->model) => $media,
+            default => null,
+        };
+    }
+
+    protected function isTreeFolder(?MediaFolder $folder): bool
+    {
+        return $folder
+            && resolve_static(MediaFolderModel::class, 'query')
+                ->whereIntegerInRaw('media_folder_id', array_merge([$folder->getKey()], $folder->ancestorKeys()))
+                ->where('model_type', morph_alias($this->modelType))
+                ->where('model_id', $this->modelId)
+                ->exists();
     }
 
     protected function moveCollection(array $subject, string $subjectPath, string $targetPath): bool
@@ -425,7 +457,11 @@ abstract class FolderTree extends Component
                 ->where('model_type', morph_alias($this->modelType))
                 ->where('model_id', $this->modelId)
                 ->where(function (Builder $query) use ($subjectPath): void {
-                    $query->where('collection_name', 'LIKE', $this->escapeLike($subjectPath) . '.%')
+                    $query->where(
+                        'collection_name',
+                        'LIKE',
+                        resolve_static(Helper::class, 'escapeLike', [$subjectPath]) . '.%'
+                    )
                         ->orWhere('collection_name', $subjectPath);
                 })
                 ->update([
@@ -487,7 +523,7 @@ abstract class FolderTree extends Component
 
         $media = $this->findMedia(data_get($subject, 'id'));
 
-        if (! $media) {
+        if (! $media || ! $targetModel || ($targetType === 'folder' && ! $this->isTreeFolder($targetModel))) {
             $this->toast()
                 ->error(__('Move failed'), __('Media not found.'))
                 ->send();
