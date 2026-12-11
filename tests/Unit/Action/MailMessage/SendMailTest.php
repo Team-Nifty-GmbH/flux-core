@@ -606,6 +606,100 @@ test('batch emails with different languages use correct translations', function 
     Mail::assertSent(GenericMail::class, fn ($mail) => $mail->hasTo('english@example.com'));
 });
 
+test('an unchanged template text is rendered with the blade parameters', function (): void {
+    Mail::fake();
+
+    $template = EmailTemplate::factory()->create([
+        'subject' => 'Order {{ $name }} @if($name)(known)@endif',
+        'html_body' => '<p>Hello {{ strtoupper($name) }}</p>',
+    ]);
+
+    SendMail::make([
+        'tenant_id' => Tenant::factory()->create()->getKey(),
+        'to' => ['test@example.com'],
+        'subject' => 'Order {{ $name }} @if($name)(known)@endif',
+        'html_body' => '<p>Hello {{ strtoupper($name) }}</p>',
+        'template_id' => $template->getKey(),
+        'blade_parameters' => ['name' => 'John'],
+        'blade_parameters_serialized' => false,
+        'queue' => false,
+    ])
+        ->validate()
+        ->execute();
+
+    Mail::assertSent(GenericMail::class, function (GenericMail $mail): bool {
+        $mail->build();
+
+        return (string) data_get($mail->mailMessageForm, 'subject') === 'Order John (known)'
+            && str_contains((string) data_get($mail->mailMessageForm, 'html_body'), 'Hello JOHN');
+    });
+});
+
+test('an edited mail text with template code is refused', function (): void {
+    Mail::fake();
+
+    $template = EmailTemplate::factory()->create([
+        'subject' => 'Order {{ $name }}',
+        'html_body' => '<p>Hello {{ $name }}</p>',
+    ]);
+
+    $message = 'Template code is only evaluated in the unchanged template, use placeholders in an edited text.';
+
+    try {
+        SendMail::make([
+            'tenant_id' => Tenant::factory()->create()->getKey(),
+            'to' => ['test@example.com'],
+            'subject' => 'Order {{ strtoupper($name) }}',
+            'html_body' => '<p>Hello @php echo strrev(\'detucexe\'); @endphp</p>',
+            'template_id' => $template->getKey(),
+            'blade_parameters' => ['name' => 'John'],
+            'blade_parameters_serialized' => false,
+            'queue' => false,
+        ])
+            ->validate()
+            ->execute();
+
+        $this->fail('The edited mail text was not refused.');
+    } catch (ValidationException $exception) {
+        expect($exception->errors())->toBe([
+            'subject' => [$message],
+            'html_body' => [$message],
+        ]);
+    }
+
+    Mail::assertNothingSent();
+});
+
+test('an edited mail text without template code is sent as written', function (): void {
+    Mail::fake();
+
+    $template = EmailTemplate::factory()->create([
+        'subject' => 'Order {{ $name }}',
+        'html_body' => '<p>Hello {{ $name }}</p>',
+    ]);
+
+    SendMail::make([
+        'tenant_id' => Tenant::factory()->create()->getKey(),
+        'to' => ['test@example.com'],
+        'subject' => 'Order for John',
+        'html_body' => '<p>Hello John, see you</p>',
+        'template_id' => $template->getKey(),
+        'blade_parameters' => ['name' => 'John'],
+        'blade_parameters_serialized' => false,
+        'queue' => false,
+    ])
+        ->validate()
+        ->execute();
+
+    Mail::assertSent(GenericMail::class, function (GenericMail $mail): bool {
+        $mail->build();
+
+        return (string) data_get($mail->mailMessageForm, 'subject') === 'Order for John'
+            && (string) data_get($mail->mailMessageForm, 'html_body')
+                === '<p>Hello John, see you</p>';
+    });
+});
+
 test('restores a serialized closure as mail parameters', function (): void {
     Mail::fake();
 

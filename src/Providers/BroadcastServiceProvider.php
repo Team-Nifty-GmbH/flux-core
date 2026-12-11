@@ -39,6 +39,14 @@ class BroadcastServiceProvider extends ServiceProvider
                 'mercure',
                 function (Application $app, array $config) use ($manager): FluxMercureBroadcaster {
                     $config['client_events'] ??= false;
+                    $timeout = (float) config('flux.broadcasting.mercure_timeout', 2);
+
+                    if ($timeout > 0) {
+                        $config['client_options'] = array_merge(
+                            ['timeout' => $timeout, 'max_duration' => $timeout],
+                            data_get($config, 'client_options') ?? []
+                        );
+                    }
 
                     return resolve_static(
                         FluxMercureBroadcaster::class,

@@ -171,6 +171,18 @@ test('comment keeps editor markup and drops active content', function (string $i
         '<p onclick="alert(1)">Text<img src="x" onerror="alert(2)"><script>alert(3)</script><a href="javascript:alert(4)" x-on:click="alert(5)">Link</a><iframe src="https://example.com"></iframe></p>',
         '<p>Text<img src="x" /><a>Link</a></p>',
     ],
+    'quotes in text' => [
+        '<p>Use "quotes" and it\'s fine</p>',
+        '<p>Use "quotes" and it\'s fine</p>',
+    ],
+    'quotes in an attribute stay encoded' => [
+        '<p><a href="https://example.com" title=\'a"b\'>"Link"</a></p>',
+        '<p><a href="https://example.com" title="a&#34;b">"Link"</a></p>',
+    ],
+    'ampersand and angle brackets in text stay encoded' => [
+        '<p>A &amp; B &lt;script&gt;</p>',
+        '<p>A &amp; B &lt;script&gt;</p>',
+    ],
 ]);
 
 test('updated comment drops active content', function (): void {

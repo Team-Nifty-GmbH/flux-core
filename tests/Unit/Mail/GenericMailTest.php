@@ -64,3 +64,23 @@ test('a tenant without logo still renders the mail', function (): void {
         ->toContain('Body</p>')
         ->not->toMatch('/<img[^>]*\swidth="/');
 });
+
+test('the mail text is not evaluated as a template', function (): void {
+    $mail = new GenericMail(
+        [
+            'subject' => 'Order {{ strtoupper($name) }}',
+            'html_body' => '<p>@php echo strrev(\'detucexe\'); @endphp {!! strtoupper($name) !!}</p>',
+        ],
+        ['name' => 'John'],
+        $this->tenant
+    );
+
+    $mail->build();
+
+    expect((string) data_get($mail->mailMessageForm, 'subject'))
+        ->toBe('Order {{ strtoupper($name) }}')
+        ->and((string) data_get($mail->mailMessageForm, 'html_body'))
+        ->not->toContain('executed')
+        ->not->toContain('JOHN')
+        ->toContain('@php');
+});

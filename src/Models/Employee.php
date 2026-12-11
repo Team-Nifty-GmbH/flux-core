@@ -172,7 +172,9 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
     public function getCurrentOvertimeBalance(bool $includeAdjustments = true): string
     {
         return bcadd(
-            $this->employeeDays()->sum('plus_minus_overtime_hours'),
+            $this->employeeDays()
+                ->whereDate('date', '<=', now())
+                ->sum('plus_minus_overtime_hours'),
             $includeAdjustments
                 ? $this->employeeBalanceAdjustments()
                     ->where('type', EmployeeBalanceAdjustmentTypeEnum::Overtime)
