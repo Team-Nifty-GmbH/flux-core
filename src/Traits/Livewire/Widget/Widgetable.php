@@ -167,7 +167,11 @@ trait Widgetable
             return;
         }
 
-        if (! resolve_static(Tenant::class, 'query')->whereKey($this->dashboardTenantId)->exists()) {
+        if (
+            ! resolve_static(Tenant::class, 'query')
+                ->whereKey($this->dashboardTenantId)
+                ->exists()
+        ) {
             $this->dashboardTenantId = null;
 
             return;

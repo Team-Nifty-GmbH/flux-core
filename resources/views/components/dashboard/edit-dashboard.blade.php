@@ -53,6 +53,7 @@
                         wire:model.live="params.tenantId"
                         :label="__('Tenant')"
                         required
+                        select="label:name|value:id"
                         :options="$this->tenantOptions"
                     />
                 </div>

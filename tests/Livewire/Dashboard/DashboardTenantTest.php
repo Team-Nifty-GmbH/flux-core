@@ -59,10 +59,10 @@ test('the dashboard offers the tenants of the user and all', function (): void {
         ->assertSee(__('Tenant'));
 
     expect($component->instance()->tenantOptions)->toBe([
-        ['label' => __('All'), 'value' => null],
+        ['id' => null, 'name' => __('All')],
         ...collect([$this->dbTenant, $this->otherTenant])
             ->sortBy('name')
-            ->map(fn (Tenant $tenant): array => ['label' => $tenant->name, 'value' => $tenant->getKey()])
+            ->map(fn (Tenant $tenant): array => ['id' => $tenant->getKey(), 'name' => $tenant->name])
             ->values()
             ->all(),
     ]);
