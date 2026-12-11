@@ -54,16 +54,15 @@ class CreateSepaMandate extends FluxAction
             }
         }
 
-        if ($mandateReferenceNumber = $this->getData('mandate_reference_number')) {
-            $mandateReferenceNumberExists = resolve_static(SepaMandate::class, 'query')
+        if (
+            ($mandateReferenceNumber = $this->getData('mandate_reference_number'))
+            && resolve_static(SepaMandate::class, 'query')
                 ->withTrashed()
                 ->where('tenant_id', $this->getData('tenant_id'))
                 ->where('mandate_reference_number', $mandateReferenceNumber)
-                ->exists();
-
-            if ($mandateReferenceNumberExists) {
-                $errors['mandate_reference_number'] = ['The mandate reference number has already been taken'];
-            }
+                ->exists()
+        ) {
+            $errors['mandate_reference_number'] = ['The mandate reference number has already been taken'];
         }
 
         if ($errors) {
