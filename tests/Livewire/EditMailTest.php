@@ -189,6 +189,7 @@ function singleTemplateMailInSession(EmailTemplate $template, string $orderNumbe
 }
 
 test('a bulk mail renders the template subject for every recipient', function (): void {
+    config(['queue.default' => 'sync']);
     Mail::fake();
 
     $template = EmailTemplate::factory()->create([
