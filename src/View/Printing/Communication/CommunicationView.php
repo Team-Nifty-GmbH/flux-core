@@ -2,10 +2,13 @@
 
 namespace FluxErp\View\Printing\Communication;
 
+use Dom\HTMLDocument;
 use FluxErp\Models\Communication;
+use FluxErp\Models\Media;
 use FluxErp\View\Printing\PrintableView;
 use Illuminate\Contracts\View\Factory;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Str;
 
 class CommunicationView extends PrintableView
 {
@@ -18,8 +21,11 @@ class CommunicationView extends PrintableView
 
     public function render(): View|Factory
     {
+        $model = clone $this->model;
+        $model->html_body = $this->embedImages($model->html_body);
+
         return view('print::communication.communication', [
-            'model' => $this->model,
+            'model' => $model,
         ]);
     }
 
@@ -52,9 +58,57 @@ class CommunicationView extends PrintableView
         ];
     }
 
+    protected function embedImages(?string $html): ?string
+    {
+        if (blank($html)) {
+            return $html;
+        }
+
+        $attachments = $this->model->getMedia('attachments')
+            ->keyBy(fn (Media $media): string => Str::before($media->getUrl(), '?'));
+        $document = HTMLDocument::createFromString($html, LIBXML_NOERROR, 'UTF-8');
+
+        foreach ($document->querySelectorAll('img') as $image) {
+            $source = trim($image->getAttribute('src') ?? '');
+            $image->removeAttribute('srcset');
+
+            if (Str::startsWith(Str::lower($source), 'data:')) {
+                if (! $this->isRasterImage($source)) {
+                    $image->remove();
+                }
+
+                continue;
+            }
+
+            $embedded = $this->embedMedia(
+                $attachments->get(Str::before(url($source), '?'))
+            );
+
+            if (is_null($embedded)) {
+                $image->remove();
+            } else {
+                $image->setAttribute('src', $embedded);
+            }
+        }
+
+        return $document->body?->innerHTML ?? '';
+    }
+
     // The mail body is content from outside and not a print template
     protected function isPhpEnabled(): bool
     {
         return false;
+    }
+
+    protected function isRasterImage(string $dataUri): bool
+    {
+        $content = base64_decode(Str::after($dataUri, ';base64,'), true);
+
+        return $content !== false
+            && in_array(
+                data_get(getimagesizefromstring($content) ?: [], 2),
+                [IMAGETYPE_PNG, IMAGETYPE_JPEG, IMAGETYPE_GIF, IMAGETYPE_WEBP],
+                true
+            );
     }
 }

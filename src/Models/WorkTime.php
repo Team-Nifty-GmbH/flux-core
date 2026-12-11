@@ -15,6 +15,7 @@ use FluxErp\Traits\Model\HasParentChildRelations;
 use FluxErp\Traits\Model\HasUuid;
 use FluxErp\Traits\Model\SoftDeletes;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -69,6 +70,23 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
         });
 
         static::saved(function (WorkTime $workTime): void {
+            if (($workTime->is_locked || $workTime->wasChanged('is_locked'))
+                && ($workTime->wasRecentlyCreated
+                    || $workTime->wasChanged(
+                        ['trackable_type', 'trackable_id', 'total_cost', 'is_locked', 'deleted_at']
+                    )
+                )
+            ) {
+                if ($workTime->wasChanged(['trackable_type', 'trackable_id'])) {
+                    $workTime->recalculateCostOf(
+                        morph_to($workTime->getOriginal('trackable_type'), $workTime->getOriginal('trackable_id'))
+                    );
+                    $workTime->unsetRelation('model');
+                }
+
+                $workTime->recalculateCostOf($workTime->model);
+            }
+
             if ($workTime->is_daily_work_time) {
                 $workTime->broadcastEvent('dailyUpdated', toEveryone: true);
             } else {
@@ -110,6 +128,33 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
                     } catch (Throwable) {
                     }
                 }
+            }
+        });
+
+        static::deleted(function (WorkTime $workTime): void {
+            if ($workTime->is_locked) {
+                $workTime->recalculateCostOf($workTime->model);
+            }
+
+            if (! $workTime->employee_id
+                || ! $workTime->is_daily_work_time
+                || ! $workTime->is_locked
+                || resolve_static(EmployeeDay::class, 'query')
+                    ->where('employee_id', $workTime->employee_id)
+                    ->where('date', $workTime->started_at->toDateString())
+                    ->doesntExist()
+            ) {
+                return;
+            }
+
+            try {
+                CloseEmployeeDay::make([
+                    'employee_id' => $workTime->employee_id,
+                    'date' => $workTime->started_at,
+                ])
+                    ->validate()
+                    ->execute();
+            } catch (Throwable) {
             }
         });
     }
@@ -274,7 +319,7 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
 
     public function model(): MorphTo
     {
-        return $this->morphTo('trackable');
+        return $this->morphTo('model', 'trackable_type', 'trackable_id');
     }
 
     public function orderPosition(): BelongsTo
@@ -302,17 +347,6 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
                 9
             )
         );
-
-        if ($this->model && method_exists($this->model, 'costColumn')
-            && $costColumn = $this->model->costColumn()
-        ) {
-            $this->model->{$costColumn} = bcadd(
-                $this->model->{$costColumn},
-                $this->total_cost,
-                2
-            );
-            $this->model->save();
-        }
 
         return $this;
     }
@@ -388,6 +422,33 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
         if ($type && $this->hasNamedScope(Str::studly($type))) {
             $this->callNamedScope(Str::studly($type), ['builder' => $builder]);
         }
+    }
+
+    protected function recalculateCostOf(?Model $model): void
+    {
+        if (! $model
+            || ! method_exists($model, 'costColumn')
+            || ! $costColumn = $model->costColumn()
+        ) {
+            return;
+        }
+
+        if (method_exists($model, 'calculateMargin')) {
+            $model->calculateMargin()->save();
+
+            return;
+        }
+
+        $cost = $model->workTimes()
+            ->where('is_locked', true)
+            ->sum('total_cost');
+
+        if (bccomp($cost, $model->{$costColumn} ?? 0, 2) === 0) {
+            return;
+        }
+
+        $model->{$costColumn} = $cost;
+        $model->save();
     }
 
     protected function scopeWorkTime(Builder $builder): void

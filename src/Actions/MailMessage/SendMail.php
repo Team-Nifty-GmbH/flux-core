@@ -9,6 +9,7 @@ use FluxErp\Mail\GenericMail;
 use FluxErp\Models\Communication;
 use FluxErp\Models\EmailTemplate;
 use FluxErp\Models\MailAccount;
+use FluxErp\Rules\MediaSource;
 use FluxErp\Rulesets\MailMessage\SendMailRuleset;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
@@ -112,25 +113,41 @@ class SendMail extends DispatchableFluxAction
             ? $bladeParameters->getClosure()()
             : $bladeParameters ?? [];
 
-        $renderedSubject = html_entity_decode($template->subject ?? '');
-        $renderedHtmlBody = html_entity_decode($template->html_body ?? '');
-        $renderedTextBody = html_entity_decode($template->text_body ?? '');
+        $errors = [];
+        foreach (['subject', 'html_body', 'text_body'] as $field) {
+            $templateValue = html_entity_decode($template->{$field} ?? '');
+            $givenValue = html_entity_decode($this->getData($field) ?? '');
 
-        if ($templateData) {
-            $renderedSubject = (string) render_editor_blade($renderedSubject, $templateData);
-            $renderedHtmlBody = (string) render_editor_blade($renderedHtmlBody, $templateData);
-            $renderedTextBody = (string) render_editor_blade($renderedTextBody, $templateData);
+            if (! $givenValue || $givenValue === $templateValue) {
+                $this->data[$field] = $templateData
+                    ? (string) render_editor_blade($templateValue, $templateData, true)
+                    : $templateValue;
+
+                continue;
+            }
+
+            if (
+                $templateData
+                && preg_match(
+                    '/\{\{|\{!!|@(php|if|unless|isset|empty|foreach|forelse|for|while|switch)\b/',
+                    $givenValue
+                )
+            ) {
+                $errors[$field] = [
+                    'Template code is only evaluated in the unchanged template, use placeholders in an edited text.',
+                ];
+
+                continue;
+            }
+
+            $this->data[$field] = $givenValue;
         }
 
-        $this->data['subject'] = $this->getData('subject')
-            ? html_entity_decode($this->getData('subject'))
-            : $renderedSubject;
-        $this->data['html_body'] = $this->getData('html_body')
-            ? html_entity_decode($this->getData('html_body'))
-            : $renderedHtmlBody;
-        $this->data['text_body'] = $this->getData('text_body')
-            ? html_entity_decode($this->getData('text_body'))
-            : $renderedTextBody;
+        if ($errors) {
+            throw ValidationException::withMessages($errors)
+                ->errorBag('sendMail');
+        }
+
         $this->data['to'] = $this->getData('to') ?: ($template->to ?? []);
         $this->data['cc'] = array_unique(array_merge($this->getData('cc') ?? [], $template->cc ?? []));
         $this->data['bcc'] = array_unique(array_merge($this->getData('bcc') ?? [], $template->bcc ?? []));
@@ -235,6 +252,20 @@ class SendMail extends DispatchableFluxAction
 
             if ($template) {
                 $this->applyTemplate($template);
+            }
+        }
+
+        // a path is attached as it is, so it may only point at a staged upload
+        foreach ($this->getData('attachments') ?? [] as $key => $attachment) {
+            $path = is_array($attachment) ? data_get($attachment, 'path') : $attachment;
+
+            if ((is_string($path) || (is_array($attachment) && array_key_exists('path', $attachment)))
+                && ! resolve_static(MediaSource::class, 'isStagedPath', ['path' => $path])
+            ) {
+                throw ValidationException::withMessages([
+                    'attachments.' . $key . '.path' => ['The attachment is not a valid file.'],
+                ])
+                    ->errorBag('sendMail');
             }
         }
 

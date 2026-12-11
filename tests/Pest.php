@@ -1,5 +1,6 @@
 <?php
 
+use FluxErp\Enums\TimeFrameEnum;
 use FluxErp\Models\Currency;
 use FluxErp\Models\Language;
 use FluxErp\Models\PaymentType;
@@ -38,6 +39,7 @@ pest()
         CoreSettings::fake([
             'install_done' => false,
             'customer_comment_models' => [],
+            'dashboard_time_frame' => TimeFrameEnum::ThisMonth,
             'license_key' => null,
             'formal_salutation' => false,
         ]);
@@ -53,6 +55,7 @@ pest()
 
         $this->dbTenant = Tenant::default() ?? Tenant::factory()->create([
             'is_default' => true,
+            'is_active' => true,
         ]);
 
         $this->defaultLanguage = Language::default() ?? tap(

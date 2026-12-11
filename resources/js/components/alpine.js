@@ -161,10 +161,13 @@ document.addEventListener('livewire:init', () => {
         let description =
             (message[0] ? '<div>' + message[0] + '</div>' : '') +
             (promptAppend ? '<div>' + promptAppend + '</div>' : '');
-        let cancelLabel = message[1] ?? 'Cancel';
-        let confirmLabel = message[2] ?? 'Confirm';
+        let cancelLabel =
+            message[1] ?? window.translations?.['Cancel'] ?? 'Cancel';
+        let confirmLabel =
+            message[2] ?? window.translations?.['Confirm'] ?? 'Confirm';
 
-        if (title === '') title = 'Are you sure?';
+        if (title === '')
+            title = window.translations?.['Are you sure?'] ?? 'Are you sure?';
 
         el.__livewire_confirm = (action) => {
             $tsui

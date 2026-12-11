@@ -172,7 +172,9 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
     public function getCurrentOvertimeBalance(bool $includeAdjustments = true): string
     {
         return bcadd(
-            $this->employeeDays()->sum('plus_minus_overtime_hours'),
+            $this->employeeDays()
+                ->whereDate('date', '<=', now())
+                ->sum('plus_minus_overtime_hours'),
             $includeAdjustments
                 ? $this->employeeBalanceAdjustments()
                     ->where('type', EmployeeBalanceAdjustmentTypeEnum::Overtime)
@@ -402,6 +404,12 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
                 ->with('workTimeModel')
                 ->first()
                 ?->workTimeModel;
+    }
+
+    public function isEmployed(CarbonInterface $date): bool
+    {
+        return (! $this->employment_date || $this->employment_date->lte($date))
+            && (! $this->termination_date || $this->termination_date->gte($date));
     }
 
     public function isWorkDay(Carbon $date): bool

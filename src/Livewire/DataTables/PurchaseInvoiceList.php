@@ -332,7 +332,7 @@ class PurchaseInvoiceList extends BaseDataTable
 
                 $successCount++;
             } catch (ValidationException|UnauthorizedException $e) {
-                exception_to_notifications($e, $this, form: $this->purchaseInvoiceForm);
+                exception_to_notifications($e, $this);
 
                 $errorCount++;
             }
@@ -432,6 +432,7 @@ class PurchaseInvoiceList extends BaseDataTable
                     ->toArray(),
                 'orderTypes' => resolve_static(OrderType::class, 'query')
                     ->whereIn('order_type_enum', $purchaseOrderTypes)
+                    ->where('is_active', true)
                     ->ordered()
                     ->get(['id', 'name'])
                     ->toArray(),

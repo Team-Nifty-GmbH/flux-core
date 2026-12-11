@@ -1,5 +1,5 @@
 /**
- * Keeps a table's column labels in view while the page scrolls.
+ * Keeps a table's column labels and filter row in view while the page scrolls.
  *
  * Plain sticky cannot do it: a sticky element binds to its nearest scrolling
  * ancestor, and that is the overflow-x wrapper around the table. The wrapper
@@ -29,24 +29,51 @@ const hasScrollTimeline = CSS.supports(
 );
 
 const STYLES = `
-    [tall-datatable] thead tr:first-child {
+    [tall-datatable] thead tr {
         position: relative;
         z-index: 9;
     }
 
     /*
-     * The row does carry a bottom border, but it is of no use while it floats:
+     * The rows do carry borders, but they are of no use while the rows float:
      * with border-collapse the table paints the borders rather than the cell,
-     * so they stay behind as the row travels. An inset shadow belongs to the
+     * so they stay behind as the rows travel. An inset shadow belongs to the
      * cell and moves along.
      */
-    [tall-datatable] thead tr:first-child > * {
+    [tall-datatable] thead tr > * {
         border-bottom-width: 0;
+    }
+
+    [tall-datatable] thead tr:first-child > * {
         box-shadow: inset 0 -1px 0 var(--color-gray-200);
     }
 
     .dark [tall-datatable] thead tr:first-child > * {
         box-shadow: inset 0 -1px 0 var(--color-secondary-700);
+    }
+
+    [tall-datatable] thead tr:not(:first-child) > * {
+        border-left-width: 0;
+        box-shadow: inset 0 -1px 0 var(--color-gray-100);
+    }
+
+    [tall-datatable] thead tr:not(:first-child) > * + * {
+        box-shadow:
+            inset 1px 0 0 var(--color-gray-100),
+            inset 0 -1px 0 var(--color-gray-100);
+    }
+
+    .dark [tall-datatable] thead tr:not(:first-child) > * {
+        box-shadow: inset 0 -1px 0
+            color-mix(in oklab, var(--color-secondary-700) 50%, transparent);
+    }
+
+    .dark [tall-datatable] thead tr:not(:first-child) > * + * {
+        box-shadow:
+            inset 1px 0 0
+                color-mix(in oklab, var(--color-secondary-700) 50%, transparent),
+            inset 0 -1px 0
+                color-mix(in oklab, var(--color-secondary-700) 50%, transparent);
     }
 `;
 
@@ -56,7 +83,7 @@ const STYLES = `
  * and park the head at the far end of its travel, in the middle of the table.
  */
 const TIMELINE_STYLES = `
-    [tall-datatable] thead tr:first-child {
+    [tall-datatable] thead tr {
         animation: flux-table-head linear both;
         animation-timeline: scroll(root block);
         animation-range: var(--flux-head-start, 0px) var(--flux-head-end, 0px);
@@ -136,17 +163,27 @@ const followsPage = (table) => {
     return true;
 };
 
-const restart = (labels) => {
-    labels.style.setProperty('animation-name', 'none');
+const restart = (rows) => {
+    rows.forEach((row) => row.style.setProperty('animation-name', 'none'));
 
-    requestAnimationFrame(() => labels.style.removeProperty('animation-name'));
+    requestAnimationFrame(() =>
+        rows.forEach((row) => row.style.removeProperty('animation-name')),
+    );
 };
 
-const stand = (labels) => {
-    labels.style.setProperty('--flux-head-travel', '0px');
-    labels.style.removeProperty('--flux-head-start');
-    labels.style.removeProperty('--flux-head-end');
-};
+const stand = (rows) =>
+    rows.forEach((row) => {
+        row.style.setProperty('--flux-head-travel', '0px');
+        row.style.removeProperty('--flux-head-start');
+        row.style.removeProperty('--flux-head-end');
+    });
+
+const place = (rows, start, travel) =>
+    rows.forEach((row) => {
+        row.style.setProperty('--flux-head-start', `${start}px`);
+        row.style.setProperty('--flux-head-end', `${start + travel}px`);
+        row.style.setProperty('--flux-head-travel', `${travel}px`);
+    });
 
 const measure = (table) => {
     const head = table.querySelector('thead');
@@ -156,17 +193,17 @@ const measure = (table) => {
         return;
     }
 
-    // Only the labels travel. The filter row below them is semi transparent,
-    // floating it would let the rows shine through, so it stays put and scrolls
-    // away like everything else.
-    const labels = head.rows[0];
+    // The labels and the filter rows below them travel together, as one block.
+    // Every row is shifted by the same amount, so they keep their order and
+    // nothing of the body shows between them.
+    const rows = Array.from(head.rows);
 
-    if (!labels) {
+    if (!rows.length) {
         return;
     }
 
     if (!followsPage(table)) {
-        stand(labels);
+        stand(rows);
 
         return;
     }
@@ -185,14 +222,14 @@ const measure = (table) => {
         pageTravel <= 0 &&
         bodyRect.bottom - headRect.top <= window.innerHeight - edge
     ) {
-        stand(labels);
+        stand(rows);
 
         return;
     }
 
-    // The row is shifted, the head around it is not: its top edge is where the
-    // row would sit without the shift.
-    const height = labels.offsetHeight;
+    // The rows are shifted, the head around them is not: its top edge is where
+    // the rows would sit without the shift.
+    const height = head.offsetHeight;
 
     // Past this point the row would have left the top of the screen.
     const start = Math.max(0, headRect.top + window.scrollY - edge);
@@ -206,23 +243,23 @@ const measure = (table) => {
     );
 
     if (travel <= 0) {
-        stand(labels);
+        stand(rows);
 
         return;
     }
 
-    if (labels.style.getPropertyValue('--flux-head-start') === `${start}px`) {
-        labels.style.setProperty('--flux-head-end', `${start + travel}px`);
-        labels.style.setProperty('--flux-head-travel', `${travel}px`);
+    // A filter row added later has not run the animation yet, it needs the
+    // restart as much as a moved start does.
+    const settled = rows.every(
+        (row) =>
+            row.style.getPropertyValue('--flux-head-start') === `${start}px`,
+    );
 
-        return;
+    place(rows, start, travel);
+
+    if (!settled) {
+        restart(rows);
     }
-
-    labels.style.setProperty('--flux-head-start', `${start}px`);
-    labels.style.setProperty('--flux-head-end', `${start + travel}px`);
-    labels.style.setProperty('--flux-head-travel', `${travel}px`);
-
-    restart(labels);
 };
 
 /**
@@ -266,7 +303,8 @@ const measureAll = () => {
  * scroll position into the same translation the animation would perform.
  */
 const shift = (table) => {
-    const labels = table.querySelector('thead')?.rows[0];
+    const rows = Array.from(table.querySelector('thead')?.rows ?? []);
+    const labels = rows[0];
 
     if (!labels) {
         return;
@@ -279,7 +317,7 @@ const shift = (table) => {
     // A table that fits on screen is measured to a travel of zero. Its head
     // belongs where the table put it, so anything left over has to go.
     if (!travel) {
-        labels.style.removeProperty('transform');
+        rows.forEach((row) => row.style.removeProperty('transform'));
 
         return;
     }
@@ -293,7 +331,9 @@ const shift = (table) => {
             ? Math.min(1, Math.max(0, (window.scrollY - from) / (to - from)))
             : 0;
 
-    labels.style.transform = `translateY(${progress * travel}px)`;
+    rows.forEach(
+        (row) => (row.style.transform = `translateY(${progress * travel}px)`),
+    );
 };
 
 /**
@@ -319,11 +359,14 @@ const shiftAll = () => {
 };
 
 // Rows arrive, groups unfold, filters open: all of that moves the table without
-// anyone scrolling.
+// anyone scrolling. Inside the head only a row coming or going counts, the
+// attributes there are mostly the ones written here.
 const observer = new MutationObserver((records) => {
     if (
-        records.every((record) =>
-            record.target.closest?.('[tall-datatable] thead'),
+        records.every(
+            (record) =>
+                record.type === 'attributes' &&
+                record.target.closest?.('[tall-datatable] thead'),
         )
     ) {
         return;
