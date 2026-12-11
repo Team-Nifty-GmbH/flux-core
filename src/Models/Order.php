@@ -1139,24 +1139,36 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
             return $this;
         }
 
+        $split = function (Collection $ratePositions, float|int|string $rate, string $column): array {
+            $gross = bcround(
+                $ratePositions->reduce(
+                    fn (string $carry, OrderPosition $item): string => bcadd(
+                        $carry,
+                        $item->{$column} ?? 0,
+                        9
+                    ),
+                    '0'
+                ),
+                2
+            );
+            $vat = bcround(
+                bcsub(
+                    $gross,
+                    bcdiv($gross, bcadd(1, $rate, 9), 9),
+                    9
+                ),
+                2
+            );
+
+            return [$gross, $vat];
+        };
+
         $byVatRate = $positions->groupBy('vat_rate_id')
-            ->map(function (Collection $ratePositions): array {
+            ->map(function (Collection $ratePositions) use ($split): array {
                 $rate = $ratePositions->first()->vat_rate_percentage;
-                $split = function (string $column) use ($ratePositions, $rate): array {
-                    $gross = bcround(
-                        $ratePositions->reduce(
-                            fn (string $carry, OrderPosition $item): string => bcadd($carry, $item->{$column} ?? 0, 9),
-                            '0'
-                        ),
-                        2
-                    );
-                    $vat = bcround(bcsub($gross, bcdiv($gross, bcadd(1, $rate, 9), 9), 9), 2);
 
-                    return [$gross, $vat];
-                };
-
-                [$gross, $vat] = $split('total_gross_price');
-                [$baseGross, $baseVat] = $split('total_base_gross_price');
+                [$gross, $vat] = $split($ratePositions, $rate, 'total_gross_price');
+                [$baseGross, $baseVat] = $split($ratePositions, $rate, 'total_base_gross_price');
 
                 return [
                     'vat_rate_percentage' => $rate,
