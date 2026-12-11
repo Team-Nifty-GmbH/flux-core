@@ -2,18 +2,10 @@
 
 namespace FluxErp\Events\Order;
 
-use FluxErp\Support\Event\SubscribableEvent;
-use Illuminate\Queue\SerializesModels;
-use Spatie\MediaLibrary\MediaCollections\Models\Media;
+use FluxErp\Events\DocumentSignedEvent as BaseDocumentSignedEvent;
 
-class DocumentSignedEvent extends SubscribableEvent
-{
-    use SerializesModels;
-
-    public function __construct(public Media $signature) {}
-
-    public function broadcastChannel(): ?string
-    {
-        return $this->signature->model->broadcastChannel();
-    }
-}
+/**
+ * @deprecated Use FluxErp\Events\DocumentSignedEvent, this class is removed with the next major release.
+ *             Signatures dispatch the new class, so listeners registered for this class no longer fire.
+ */
+class DocumentSignedEvent extends BaseDocumentSignedEvent {}

@@ -209,6 +209,7 @@ class MenuServiceProvider extends ServiceProvider
 
                 // Communication
                 Menu::group(path: 'settings.children.communication', label: 'Communication');
+                Menu::register(route: 'settings.document-templates', path: 'settings.children.communication.children.document-templates');
                 Menu::register(route: 'settings.email-templates', path: 'settings.children.communication.children.email-templates');
                 Menu::register(route: 'settings.mail-accounts', path: 'settings.children.communication.children.mail-accounts');
                 Menu::register(route: 'settings.notifications', path: 'settings.children.communication.children.notifications');

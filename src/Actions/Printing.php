@@ -42,12 +42,11 @@ class Printing extends FluxAction
         $this->printable = $this->model
             ->print()
             ->preview($this->getData('preview') && ! $this->getData('html'));
-        $printClass = $this->printable->getViewClass($this->getData('view'));
         $params = $this->getData('params') ?? [];
 
         return $this->getData('html')
-            ? $this->printable->renderView($printClass, ...$params)
-            : $this->printable->printView($printClass, ...$params);
+            ? $this->printable->renderView($this->getData('view'), ...$params)
+            : $this->printable->printView($this->getData('view'), ...$params);
     }
 
     protected function validateData(): void
@@ -60,7 +59,7 @@ class Printing extends FluxAction
             return;
         }
 
-        $permission = print_view_to_permission($this->getData('view'), $model->getMorphClass());
+        $permission = $model->getPrintViewPermission($this->getData('view'));
 
         try {
             $denied = auth()->user()?->hasPermissionTo($permission) === false;
