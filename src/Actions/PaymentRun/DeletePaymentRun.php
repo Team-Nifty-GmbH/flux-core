@@ -7,6 +7,7 @@ use FluxErp\Models\Order;
 use FluxErp\Models\PaymentRun;
 use FluxErp\Rulesets\PaymentRun\DeletePaymentRunRuleset;
 use FluxErp\States\Order\PaymentState\Open;
+use Illuminate\Validation\ValidationException;
 
 class DeletePaymentRun extends FluxAction
 {
@@ -35,5 +36,22 @@ class DeletePaymentRun extends FluxAction
             });
 
         return $paymentRun->delete();
+    }
+
+    protected function validateData(): void
+    {
+        parent::validateData();
+
+        // its orders would be open again and could be paid a second time
+        if (resolve_static(PaymentRun::class, 'query')
+            ->whereKey($this->getData('id'))
+            ->whereNotNull('exported_at')
+            ->exists()
+        ) {
+            throw ValidationException::withMessages([
+                'id' => [__('The file was already downloaded, close the payment run via its state instead of deleting it.')],
+            ])
+                ->errorBag('deletePaymentRun');
+        }
     }
 }

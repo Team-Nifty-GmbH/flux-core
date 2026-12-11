@@ -346,3 +346,57 @@ function grantModelPermissions(FluxErp\Models\FluxAuthenticatable $user, string 
             ))
     );
 }
+
+/**
+ * An open foreign transfer run with one complete US payee, ready to export.
+ */
+function makeForeignTransferRun(): FluxErp\Models\PaymentRun
+{
+    $country = FluxErp\Models\Country::query()->where('iso_alpha2', 'US')->first()
+        ?? FluxErp\Models\Country::factory()->create([
+            'iso_alpha2' => 'US',
+            'language_id' => Language::default()->getKey(),
+            'currency_id' => Currency::default()->getKey(),
+        ]);
+    $contact = FluxErp\Models\Contact::factory()->create();
+    $address = FluxErp\Models\Address::factory()->create([
+        'contact_id' => $contact->getKey(),
+        'company' => 'Doe Inc',
+        'city' => 'New York',
+        'country_id' => $country->getKey(),
+    ]);
+
+    $order = FluxErp\Models\Order::factory()->create([
+        'tenant_id' => Tenant::default()->getKey(),
+        'contact_id' => $contact->getKey(),
+        'address_invoice_id' => $address->getKey(),
+        'order_type_id' => FluxErp\Models\OrderType::factory()->create()->getKey(),
+        'price_list_id' => PriceList::default()->getKey(),
+        'payment_type_id' => PaymentType::default()->getKey(),
+        'currency_id' => (Currency::query()->where('iso', 'USD')->first()
+            ?? Currency::factory()->create(['iso' => 'USD']))->getKey(),
+        'invoice_number' => 'RE-US-1',
+        'contact_bank_connection_id' => null,
+        'iban' => null,
+        'account_number' => '123456789',
+        'bank_code' => '021000021',
+        'bank_country_id' => $country->getKey(),
+        'bic' => 'CHASUS33',
+        'account_holder' => 'Jane Doe',
+        'payment_state' => 'in_open_payment_run',
+    ]);
+
+    $paymentRun = FluxErp\Models\PaymentRun::query()->create([
+        'bank_connection_id' => FluxErp\Models\BankConnection::factory()->create([
+            'account_holder' => 'Acme GmbH',
+            'iban' => 'DE89370400440532013000',
+            'bic' => 'COBADEFFXXX',
+        ])->getKey(),
+        'payment_run_type_enum' => FluxErp\Enums\PaymentRunTypeEnum::ForeignTransfer,
+        'instructed_execution_date' => now()->addDay()->toDateString(),
+        'state' => 'open',
+    ]);
+    $paymentRun->orders()->attach($order->getKey(), ['amount' => 100.5]);
+
+    return $paymentRun->refresh();
+}

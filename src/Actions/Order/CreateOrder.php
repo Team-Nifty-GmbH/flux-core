@@ -15,6 +15,7 @@ use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\User;
 use FluxErp\Rulesets\Order\CreateOrderRuleset;
+use FluxErp\Traits\Action\ValidatesForeignBankAccount;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
@@ -22,6 +23,8 @@ use Illuminate\Validation\ValidationException;
 
 class CreateOrder extends FluxAction
 {
+    use ValidatesForeignBankAccount;
+
     public static function models(): array
     {
         return [Order::class];
@@ -58,6 +61,8 @@ class CreateOrder extends FluxAction
 
     protected function prepareForValidation(): void
     {
+        $this->normalizeForeignBankAccount();
+
         $this->data['currency_id'] ??= resolve_static(Currency::class, 'default')?->getKey();
 
         $contactId = $this->getData('contact_id');
@@ -156,6 +161,8 @@ class CreateOrder extends FluxAction
     protected function validateData(): void
     {
         parent::validateData();
+
+        $this->validateForeignBankAccount();
 
         $errors = [];
         $hasTenants = [

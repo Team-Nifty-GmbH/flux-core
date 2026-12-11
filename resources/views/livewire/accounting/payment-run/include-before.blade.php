@@ -10,6 +10,15 @@
             },
         }"
     >
+        <div
+            x-cloak
+            x-show="
+                $wire.paymentRunForm.payment_run_type_enum ===
+                '{{ \FluxErp\Enums\PaymentRunTypeEnum::ForeignTransfer->value }}'
+            "
+        >
+            <x-badge color="amber" sm :text="__('Foreign transfer')" />
+        </div>
         <div class="grid grid-cols-1">
             <div class="max-h-96 overflow-y-auto">
                 <template x-for="order in $wire.paymentRunForm.orders">
@@ -28,13 +37,29 @@
                             <div x-text="order.address_invoice.name"></div>
                             <div
                                 x-text="
-                                    order.iban ||
-                                    order.contact_bank_connection?.iban
+                                    order.bank_details?.iban ||
+                                    [
+                                        order.bank_details?.account_number,
+                                        order.bank_details?.bank_code,
+                                        order.bank_details?.bank_country_iso,
+                                        order.bank_details?.bic,
+                                    ]
+                                        .filter(Boolean)
+                                        .join(' · ')
                                 "
                             ></div>
+                            <div
+                                x-cloak
+                                x-show="order.awv_hint"
+                                class="text-xs text-amber-600 dark:text-amber-400"
+                            >
+                                {{ __('Check AWV reporting obligation: single payment above 50,000') }}
+                            </div>
                         </x-slot:sub-value>
                         <x-slot:actions>
                             <x-button
+                                x-cloak
+                                x-show="!$wire.paymentRunForm.exported_at"
                                 color="red"
                                 :text="__('Delete')"
                                 x-on:click="
@@ -70,7 +95,14 @@
                 ></div>
             </div>
             <hr class="py-4" />
-            <div class="flex flex-col gap-6">
+            <fieldset
+                class="flex flex-col gap-6"
+                x-bind:disabled="!!$wire.paymentRunForm.exported_at"
+                x-bind:class="
+                    $wire.paymentRunForm.exported_at &&
+                    'pointer-events-none opacity-60'
+                "
+            >
                 @section('payment-properties')
                     <x-select.styled
                         wire:model="paymentRunForm.bank_connection_id"
@@ -141,12 +173,14 @@
                         </div>
                     </div>
                 @show
-            </div>
+            </fieldset>
         </div>
     </div>
     <x-slot:footer>
         <div class="flex justify-between">
             <x-button
+                x-cloak
+                x-show="!$wire.paymentRunForm.exported_at"
                 flat
                 color="red"
                 :text="__('Delete')"
@@ -164,18 +198,68 @@
                     :text="__('Cancel')"
                     x-on:click="$tsui.close.modal('execute-payment-run')"
                 />
-                @stack('payment-run-execute-actions')
-                <x-button
-                    color="indigo"
-                    :text="__('Execute Payment Run')"
-                    loading="executePaymentRun"
-                    x-on:click="
-                        $wire.executePaymentRun().then((success) => {
-                            if (success)
-                                $tsui.close.modal('execute-payment-run');
-                        })
+                <div
+                    x-cloak
+                    x-show="
+                        $wire.paymentRunForm.payment_run_type_enum ===
+                        '{{ \FluxErp\Enums\PaymentRunTypeEnum::ForeignTransfer->value }}'
                     "
-                />
+                    class="flex gap-x-2"
+                >
+                    @stack('payment-run-foreign-transfer-actions')
+                    <x-button
+                        color="indigo"
+                        :text="__('Download file')"
+                        icon="arrow-down-tray"
+                        loading="downloadForeignTransferFile"
+                        wire:click="downloadForeignTransferFile()"
+                    />
+                    <div
+                        x-cloak
+                        x-show="
+                            $wire.paymentRunForm.state ===
+                            '{{ \FluxErp\States\PaymentRun\Pending::$name }}'
+                        "
+                    >
+                        <x-button
+                            color="emerald"
+                            :text="__('Executed at bank')"
+                            loading="markForeignTransferExecuted"
+                            x-on:click="
+                                $wire
+                                    .markForeignTransferExecuted()
+                                    .then((success) => {
+                                        if (success)
+                                            $tsui.close.modal(
+                                                'execute-payment-run',
+                                            );
+                                    })
+                            "
+                            wire:flux-confirm.type.warning="{{ __('Did the bank carry out this payment run? It is closed as successful afterwards.') }}"
+                        />
+                    </div>
+                </div>
+                <div
+                    x-cloak
+                    x-show="
+                        $wire.paymentRunForm.payment_run_type_enum !==
+                        '{{ \FluxErp\Enums\PaymentRunTypeEnum::ForeignTransfer->value }}'
+                    "
+                    class="flex gap-x-2"
+                >
+                    @stack('payment-run-execute-actions')
+                    <x-button
+                        color="indigo"
+                        :text="__('Execute Payment Run')"
+                        loading="executePaymentRun"
+                        x-on:click="
+                            $wire.executePaymentRun().then((success) => {
+                                if (success)
+                                    $tsui.close.modal('execute-payment-run');
+                            })
+                        "
+                    />
+                </div>
             </div>
         </div>
     </x-slot:footer>

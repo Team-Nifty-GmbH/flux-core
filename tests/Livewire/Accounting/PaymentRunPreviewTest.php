@@ -32,7 +32,8 @@ beforeEach(function (): void {
 
     $this->priceList = PriceList::factory()->create();
 
-    $this->currency = Currency::factory()->create();
+    $this->currency = Currency::query()->where('iso', 'EUR')->first()
+        ?? Currency::factory()->create(['iso' => 'EUR']);
 
     $this->orderType = OrderType::factory()->create([
         'order_type_enum' => collect(OrderTypeEnum::cases())
@@ -53,15 +54,20 @@ beforeEach(function (): void {
     // Update specific order attributes for tests
     $this->orders[0]->update([
         'invoice_number' => 'INV-001',
+        'iban' => 'DE89370400440532013000',
         'balance' => -100.50,
         'total_gross_price' => -100.50,
     ]);
 
     $this->orders[1]->update([
         'invoice_number' => 'INV-002',
+        'iban' => 'DE02120300000000202051',
         'balance' => -250.75,
         'total_gross_price' => -250.75,
     ]);
+
+    // the iban check in Order::saving caches the empty relation, later bank connection updates need it fresh
+    $this->orders->each->unsetRelation('contactBankConnection');
 });
 
 test('calculates total amount', function (): void {
@@ -307,6 +313,7 @@ test('shows notification on successful creation', function (): void {
 test('money transfer creates single payment run regardless of sepa mandate types', function (): void {
     $bankConnection1 = ContactBankConnection::factory()->create([
         'contact_id' => $this->contact->id,
+        'iban' => 'DE89370400440532013000',
     ]);
 
     SepaMandate::factory()->create([
@@ -319,6 +326,7 @@ test('money transfer creates single payment run regardless of sepa mandate types
 
     $bankConnection2 = ContactBankConnection::factory()->create([
         'contact_id' => $this->contact->id,
+        'iban' => 'DE02120300000000202051',
     ]);
 
     SepaMandate::factory()->create([
@@ -393,4 +401,159 @@ test('direct debit creates separate payment runs per sepa mandate type', functio
         ->assertRedirect();
 
     expect(PaymentRun::count())->toEqual(2);
+});
+
+test('money transfer splits sepa and foreign orders into two payment runs', function (): void {
+    $this->orders[1]->update(['iban' => 'AE070331234567890123456']);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id, $this->orders[1]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    $component = Livewire::test(PaymentRunPreview::class);
+
+    expect($component->get('orders.' . $this->orders[0]->id . '.is_foreign'))->toBeFalse()
+        ->and($component->get('orders.' . $this->orders[1]->id . '.is_foreign'))->toBeTrue();
+
+    $component->call('createPaymentRun')
+        ->assertRedirect(route('accounting.payment-runs'));
+
+    $runs = PaymentRun::query()->with('orders:id')->get()
+        ->mapWithKeys(fn (PaymentRun $run) => [
+            $run->payment_run_type_enum->value => $run->orders->modelKeys(),
+        ]);
+
+    expect($runs->toArray())->toEqual([
+        PaymentRunTypeEnum::MoneyTransfer->value => [$this->orders[0]->id],
+        PaymentRunTypeEnum::ForeignTransfer->value => [$this->orders[1]->id],
+    ]);
+});
+
+test('money transfer with only foreign orders creates only a foreign transfer run', function (): void {
+    $this->orders[0]->update(['iban' => 'AE070331234567890123456']);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    Livewire::test(PaymentRunPreview::class)
+        ->call('createPaymentRun')
+        ->assertRedirect(route('accounting.payment-runs'));
+
+    expect(PaymentRun::query()->pluck('payment_run_type_enum')->map->value->all())
+        ->toBe([PaymentRunTypeEnum::ForeignTransfer->value]);
+});
+
+test('order without bank details is listed as missing and put into no run', function (): void {
+    $this->orders[1]->update(['iban' => null, 'contact_bank_connection_id' => null]);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id, $this->orders[1]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    $component = Livewire::test(PaymentRunPreview::class)
+        ->assertSee('Bank details missing')
+        ->assertSee('INV-002');
+
+    expect($component->get('orders'))->toHaveKey($this->orders[0]->id)
+        ->not->toHaveKey($this->orders[1]->id);
+
+    $component->call('createPaymentRun')
+        ->assertRedirect(route('accounting.payment-runs'));
+
+    expect(PaymentRun::count())->toEqual(1)
+        ->and(PaymentRun::first()->orders->modelKeys())->toEqual([$this->orders[0]->id]);
+});
+
+test('foreign grouping is decided on the server, not from the client payload', function (): void {
+    $usd = Currency::factory()->create(['iso' => 'USD']);
+    $this->orders[1]->update(['currency_id' => $usd->id]);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id, $this->orders[1]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    Livewire::test(PaymentRunPreview::class)
+        ->set('orders.' . $this->orders[1]->id . '.is_foreign', false)
+        ->call('createPaymentRun')
+        ->assertRedirect(route('accounting.payment-runs'));
+
+    $runs = PaymentRun::query()->with('orders:id')->get()
+        ->mapWithKeys(fn (PaymentRun $run) => [
+            $run->payment_run_type_enum->value => $run->orders->modelKeys(),
+        ]);
+
+    expect($runs->toArray())->toEqual([
+        PaymentRunTypeEnum::MoneyTransfer->value => [$this->orders[0]->id],
+        PaymentRunTypeEnum::ForeignTransfer->value => [$this->orders[1]->id],
+    ]);
+});
+
+test('direct debit needs an iban, an account number alone is missing bank details', function (): void {
+    $this->orders[1]->update(['iban' => null, 'account_number' => '123456789']);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id, $this->orders[1]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::DirectDebit,
+    ]);
+
+    $component = Livewire::test(PaymentRunPreview::class)
+        ->assertSee('Bank details missing');
+
+    expect($component->get('orders'))->toHaveKey($this->orders[0]->id)
+        ->not->toHaveKey($this->orders[1]->id)
+        ->and($component->get('ordersWithoutBankDetails'))->toHaveKey($this->orders[1]->id);
+});
+
+test('missing bank details list shows only the invoice number when no name is known', function (): void {
+    $this->orders[1]->update(['iban' => null, 'account_number' => null]);
+    Address::query()->whereKey($this->address->getKey())->update(['name' => null]);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id, $this->orders[1]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    Livewire::test(PaymentRunPreview::class)
+        ->assertSee('Bank details missing')
+        ->assertSee('INV-002')
+        ->assertDontSee('INV-002 -', false);
+});
+
+test('shows a warning and stays when no order is left to pay', function (): void {
+    $this->orders[0]->update(['iban' => null]);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    Livewire::test(PaymentRunPreview::class)
+        ->call('createPaymentRun')
+        ->assertToastNotification(type: 'warning')
+        ->assertNoRedirect();
+
+    expect(PaymentRun::count())->toEqual(0);
+});
+
+test('the preview flags only payments strictly above 50,000 for AWV', function (): void {
+    $this->orders[0]->update(['balance' => -50000.00, 'total_gross_price' => -50000.00]);
+    $this->orders[1]->update(['balance' => -50000.01, 'total_gross_price' => -50000.01]);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id, $this->orders[1]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    Livewire::test(PaymentRunPreview::class)
+        ->assertSet('orders.' . $this->orders[0]->id . '.awv_hint', false)
+        ->assertSet('orders.' . $this->orders[1]->id . '.awv_hint', true)
+        ->set('orders.' . $this->orders[0]->id . '.amount', '50000.01')
+        ->assertSet('orders.' . $this->orders[0]->id . '.awv_hint', true)
+        ->set('orders.' . $this->orders[1]->id . '.amount', '50000.00')
+        ->assertSet('orders.' . $this->orders[1]->id . '.awv_hint', false);
 });

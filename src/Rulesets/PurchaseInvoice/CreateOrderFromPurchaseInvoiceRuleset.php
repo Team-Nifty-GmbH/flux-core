@@ -15,6 +15,7 @@ use FluxErp\Models\VatRate;
 use FluxErp\Rules\ModelExists;
 use FluxErp\Rules\Numeric;
 use FluxErp\Rulesets\ContactBankConnection\BankConnectionRuleset;
+use FluxErp\Rulesets\ContactBankConnection\ForeignBankAccountRuleset;
 use FluxErp\Rulesets\FluxRuleset;
 
 class CreateOrderFromPurchaseInvoiceRuleset extends FluxRuleset
@@ -24,6 +25,7 @@ class CreateOrderFromPurchaseInvoiceRuleset extends FluxRuleset
         return array_merge(
             parent::getRules(),
             resolve_static(BankConnectionRuleset::class, 'getRules'),
+            resolve_static(ForeignBankAccountRuleset::class, 'getRules'),
             resolve_static(PurchaseInvoicePositionRuleset::class, 'getRules'),
             [
                 'purchase_invoice_positions.*.vat_rate_id' => [
