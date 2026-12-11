@@ -3,7 +3,7 @@
 namespace FluxErp\Actions\LedgerBooking;
 
 use FluxErp\Actions\FluxAction;
-use FluxErp\Models\FixedAssetDepreciation;
+use FluxErp\Models\FixedAsset;
 use FluxErp\Models\LedgerBooking;
 use FluxErp\Rulesets\LedgerBooking\UpdateLedgerBookingRuleset;
 use Illuminate\Validation\ValidationException;
@@ -49,18 +49,18 @@ class UpdateLedgerBooking extends FluxAction
 
         if (
             resolve_static(
-                FixedAssetDepreciation::class,
-                'isMorphType',
+                FixedAsset::class,
+                'ownsLedgerBookingSource',
                 [$ledgerBooking->source_type]
             )
             || resolve_static(
-                FixedAssetDepreciation::class,
-                'isMorphType',
+                FixedAsset::class,
+                'ownsLedgerBookingSource',
                 [$this->getData('source_type')]
             )
         ) {
             throw ValidationException::withMessages([
-                'source_type' => [__('Depreciation bookings are managed by their fixed asset.')],
+                'source_type' => [__('Fixed asset bookings are managed by their fixed asset.')],
             ]);
         }
 
