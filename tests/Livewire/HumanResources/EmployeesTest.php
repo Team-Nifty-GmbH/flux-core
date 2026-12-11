@@ -1,9 +1,14 @@
 <?php
 
+use FluxErp\Actions\Document\UploadDocument;
 use FluxErp\Enums\OvertimeCompensationEnum;
 use FluxErp\Livewire\HumanResources\Employees;
+use FluxErp\Models\DocumentType;
 use FluxErp\Models\Employee;
 use FluxErp\Models\WorkTimeModel;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 test('renders successfully', function (): void {
@@ -78,4 +83,58 @@ test('save validates required fields', function (): void {
         ->set('employeeForm.lastname', null)
         ->call('save')
         ->assertReturned(false);
+});
+
+test('downloads the documents of the selected employees as zip', function (): void {
+    Storage::fake('local');
+    Queue::fake();
+
+    $documentType = DocumentType::factory()->create([
+        'name' => 'Contract',
+        'model_types' => ['employee'],
+        'is_active' => true,
+    ]);
+
+    $employees = collect(['Selected', 'Other'])
+        ->map(function (string $lastname) use ($documentType): Employee {
+            $employee = app(Employee::class)->create([
+                'tenant_id' => $this->dbTenant->getKey(),
+                'firstname' => 'Test',
+                'lastname' => $lastname,
+                'is_active' => true,
+            ]);
+
+            UploadDocument::make([
+                'model_type' => morph_alias(Employee::class),
+                'model_id' => $employee->getKey(),
+                'document_type_id' => $documentType->getKey(),
+                'document_date' => '2025-03-10',
+                'media' => UploadedFile::fake()->createWithContent(
+                    strtolower($lastname) . '.pdf',
+                    "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
+                ),
+            ])
+                ->validate()
+                ->execute();
+
+            return $employee;
+        });
+
+    $component = Livewire::test(Employees::class)
+        ->set('selected', [$employees->first()->getKey()])
+        ->call('downloadDocuments')
+        ->assertFileDownloaded('documents.zip');
+
+    $path = tempnam(sys_get_temp_dir(), 'documents');
+    file_put_contents($path, base64_decode(data_get($component->effects, 'download.content')));
+
+    $zip = new ZipArchive();
+    $zip->open($path);
+    $entries = collect(range(0, $zip->numFiles - 1))
+        ->map(fn (int $index) => $zip->getNameIndex($index))
+        ->all();
+    $zip->close();
+    unlink($path);
+
+    expect($entries)->toBe(['Test Selected/2025/Contract/selected.pdf']);
 });

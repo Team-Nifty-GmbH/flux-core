@@ -2,14 +2,18 @@
 
 namespace FluxErp\Models;
 
+use FluxErp\Enums\DocumentReviewStateEnum;
 use FluxErp\Models\Pivots\Categorizable;
+use FluxErp\Models\Scopes\ExcludeDocumentsScope;
 use FluxErp\Support\MediaLibrary\MediaCollection;
 use FluxErp\Traits\Model\HasPackageFactory;
 use FluxErp\Traits\Model\LogsActivity;
 use FluxErp\Traits\Model\ResolvesRelationsThroughContainer;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
+use Illuminate\Validation\ValidationException;
 use Spatie\MediaLibrary\MediaCollections\Models\Media as BaseMedia;
 
 class Media extends BaseMedia
@@ -44,11 +48,31 @@ class Media extends BaseMedia
 
     protected static function booted(): void
     {
+        static::addGlobalScope(app(ExcludeDocumentsScope::class));
+
         static::creating(function (Media $media): void {
             if ($media->disk !== 'public') {
                 $media->conversions_disk = $media->disk;
             }
         });
+
+        static::deleting(function (Media $media): void {
+            if ($media->isLocked()) {
+                throw ValidationException::withMessages([
+                    'id' => [__('Documents are kept until their retention period ends.')],
+                ]);
+            }
+        });
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'document_date' => 'date',
+            'retain_until' => 'date',
+            'review_state' => DocumentReviewStateEnum::class,
+            'reviewed_at' => 'datetime',
+        ];
     }
 
     public function getThumbUrlAttribute(): string
@@ -63,6 +87,11 @@ class Media extends BaseMedia
     {
         return $this->morphToMany(Category::class, 'categorizable', 'categorizable')
             ->using(Categorizable::class);
+    }
+
+    public function documentType(): BelongsTo
+    {
+        return $this->belongsTo(DocumentType::class);
     }
 
     public function printJobs(): HasMany
@@ -81,6 +110,11 @@ class Media extends BaseMedia
     public function getCollection(): ?MediaCollection
     {
         return $this->model->getMediaCollection($this->collection_name);
+    }
+
+    public function isLocked(): bool
+    {
+        return $this->retain_until?->gte(today()) ?? false;
     }
 
     public function getPath(string $conversionName = ''): string
@@ -109,5 +143,11 @@ class Media extends BaseMedia
         }
 
         return parent::stream($conversion);
+    }
+
+    protected function scopeDocuments(Builder $query): void
+    {
+        $query->withoutGlobalScope(ExcludeDocumentsScope::class)
+            ->whereNotNull($query->qualifyColumn('document_type_id'));
     }
 }
