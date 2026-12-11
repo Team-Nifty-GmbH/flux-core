@@ -90,9 +90,15 @@ class Media extends BaseMedia
 
     public function isReadOnly(): bool
     {
-        return ($this->model && method_exists($this->model, 'isReadOnlyMediaCollection')
-            && $this->model->isReadOnlyMediaCollection($this->collection_name ?? ''))
-            || ($this->model instanceof MediaFolder && $this->model->isReadOnly());
+        return (
+            $this->model
+            && method_exists($this->model, 'isReadOnlyMediaCollection')
+            && $this->model->isReadOnlyMediaCollection($this->collection_name ?? '')
+        )
+            || (
+                $this->model instanceof MediaFolder
+                && $this->model->isReadOnly()
+            );
     }
 
     public function setIsTemporary(bool $isTemporary = true): static

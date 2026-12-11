@@ -28,7 +28,11 @@ class DeleteMediaCollection extends FluxAction
             ->where('model_type', $this->getData('model_type'))
             ->where('model_id', $this->getData('model_id'))
             ->where(function (Builder $query): void {
-                $query->where('collection_name', 'LIKE', Helper::escapeLike($this->getData('collection_name')) . '.%')
+                $query->where(
+                    'collection_name',
+                    'LIKE',
+                    resolve_static(Helper::class, 'escapeLike', [$this->getData('collection_name')]) . '.%'
+                )
                     ->orWhere('collection_name', $this->getData('collection_name'));
             })
             ->delete();
@@ -41,7 +45,7 @@ class DeleteMediaCollection extends FluxAction
                 $query->where(
                     'media_folders.parent_collection',
                     'LIKE',
-                    Helper::escapeLike($this->getData('collection_name')) . '.%'
+                    resolve_static(Helper::class, 'escapeLike', [$this->getData('collection_name')]) . '.%'
                 )
                     ->orWhere('media_folders.parent_collection', $this->getData('collection_name'));
             })

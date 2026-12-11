@@ -20,6 +20,11 @@ trait InteractsWithMedia
 {
     use \Spatie\MediaLibrary\InteractsWithMedia;
 
+    public function mediaFolders(): MorphToMany
+    {
+        return $this->morphToMany(MediaFolder::class, 'model', 'media_folder_model');
+    }
+
     public function addMediaCollection(string $name): MediaCollection
     {
         $mediaCollection = MediaCollection::create($name);
@@ -132,9 +137,35 @@ trait InteractsWithMedia
         return resolve_static(FluxMedia::class, 'class');
     }
 
-    public function mediaFolders(): MorphToMany
+    public function hasReadOnlyMedia(string $collectionName): bool
     {
-        return $this->morphToMany(MediaFolder::class, 'model', 'media_folder_model');
+        // the database compares case and accent insensitive, so check the names it actually matches
+        return $this->isReadOnlyMediaCollection($collectionName)
+            || $this->media()
+                ->where(function (Builder $query) use ($collectionName): void {
+                    $query->where(
+                        'collection_name',
+                        'LIKE',
+                        resolve_static(Helper::class, 'escapeLike', [$collectionName]) . '.%'
+                    )
+                        ->orWhere('collection_name', $collectionName);
+                })
+                ->distinct()
+                ->pluck('collection_name')
+                ->contains(fn (string $name): bool => $this->isReadOnlyMediaCollection($name))
+            || $this->mediaFolders()
+                ->where(function (Builder $query) use ($collectionName): void {
+                    $query->where(
+                        'parent_collection',
+                        'LIKE',
+                        resolve_static(Helper::class, 'escapeLike', [$collectionName]) . '.%'
+                    )
+                        ->orWhere('parent_collection', $collectionName);
+                })
+                ->get(['media_folders.id', 'media_folders.is_readonly'])
+                ->contains(fn (MediaFolder $folder): bool => $folder->is_readonly
+                    || $folder->getAllDescendantsQuery()->where('is_readonly', true)->exists()
+                );
     }
 
     public function isReadOnlyMediaCollection(string $collectionName): bool
@@ -151,33 +182,6 @@ trait InteractsWithMedia
         return $this->getRegisteredMediaCollections()
             ->contains(fn (object $collection): bool => data_get($collection, 'readOnly') === true
                 && $normalize($collection->name) === $normalize($collectionName)
-            );
-    }
-
-    public function hasReadOnlyMedia(string $collectionName): bool
-    {
-        // the database compares case and accent insensitive, so check the names it actually matches
-        if ($this->isReadOnlyMediaCollection($collectionName)
-            || $this->media()
-                ->where(function (Builder $query) use ($collectionName): void {
-                    $query->where('collection_name', 'LIKE', Helper::escapeLike($collectionName) . '.%')
-                        ->orWhere('collection_name', $collectionName);
-                })
-                ->distinct()
-                ->pluck('collection_name')
-                ->contains(fn (string $name): bool => $this->isReadOnlyMediaCollection($name))
-        ) {
-            return true;
-        }
-
-        return $this->mediaFolders()
-            ->where(function (Builder $query) use ($collectionName): void {
-                $query->where('parent_collection', 'LIKE', Helper::escapeLike($collectionName) . '.%')
-                    ->orWhere('parent_collection', $collectionName);
-            })
-            ->get(['media_folders.id', 'media_folders.is_readonly'])
-            ->contains(fn (MediaFolder $folder): bool => $folder->is_readonly
-                || $folder->getAllDescendantsQuery()->where('is_readonly', true)->exists()
             );
     }
 

@@ -226,14 +226,19 @@ abstract class FolderTree extends Component
     public function readOnly(int|string|null $id, string $collectionName): bool
     {
         // collection ids are uuid strings, only integer ids are folders
-        return (is_int($id) && resolve_static(MediaFolder::class, 'query')
-            ->whereKey($id)
-            ->first()
-            ?->isReadOnly())
-            || (resolve_static($this->modelType, 'query')
-                ->whereKey($this->modelId)
-                ->first()
-                ?->isReadOnlyMediaCollection($collectionName) ?? false);
+        return (
+            is_int($id)
+            && resolve_static(MediaFolder::class, 'query')
+                ->whereKey($id)
+                ->first(['id', 'parent_id', 'is_readonly'])
+                ?->isReadOnly()
+        )
+            || (
+                resolve_static($this->modelType, 'query')
+                    ->whereKey($this->modelId)
+                    ->first(['id'])
+                    ?->isReadOnlyMediaCollection($collectionName) ?? false
+            );
     }
 
     #[Renderless]
@@ -252,7 +257,7 @@ abstract class FolderTree extends Component
 
             if ($path !== $replace && ($this->collectionIsReadOnly($path) || $this->collectionIsReadOnly($replace))) {
                 $this->toast()
-                    ->error(__('This operation is not allowed.'))
+                    ->error(__('Error'), __('This operation is not allowed.'))
                     ->send();
 
                 return false;
@@ -263,7 +268,11 @@ abstract class FolderTree extends Component
                     ->where('model_type', morph_alias($this->modelType))
                     ->where('model_id', $this->modelId)
                     ->where(function (Builder $query) use ($path): void {
-                        $query->where('collection_name', 'LIKE', Helper::escapeLike($path) . '.%')
+                        $query->where(
+                            'collection_name',
+                            'LIKE',
+                            resolve_static(Helper::class, 'escapeLike', [$path]) . '.%'
+                        )
                             ->orWhere('collection_name', $path);
                     })
                     ->update([
@@ -275,7 +284,11 @@ abstract class FolderTree extends Component
                     ->where('mfm.model_type', morph_alias($this->modelType))
                     ->where('mfm.model_id', $this->modelId)
                     ->where(function (Builder $query) use ($path): void {
-                        $query->where('media_folders.parent_collection', 'LIKE', Helper::escapeLike($path) . '.%')
+                        $query->where(
+                            'media_folders.parent_collection',
+                            'LIKE',
+                            resolve_static(Helper::class, 'escapeLike', [$path]) . '.%'
+                        )
                             ->orWhere('media_folders.parent_collection', $path);
                     })
                     ->each(fn (MediaFolder $folder) => $folder->update([
@@ -379,7 +392,7 @@ abstract class FolderTree extends Component
     {
         return resolve_static($this->modelType, 'query')
             ->whereKey($this->modelId)
-            ->first()
+            ->first(['id'])
             ?->hasReadOnlyMedia($path) ?? true;
     }
 
@@ -412,7 +425,9 @@ abstract class FolderTree extends Component
 
     protected function findMedia(int $mediaId): ?MediaModel
     {
-        $media = resolve_static(MediaModel::class, 'query')->whereKey($mediaId)->first();
+        $media = resolve_static(MediaModel::class, 'query')
+            ->whereKey($mediaId)
+            ->first();
 
         return match (true) {
             $media?->model_type === morph_alias($this->modelType)
@@ -442,7 +457,11 @@ abstract class FolderTree extends Component
                 ->where('model_type', morph_alias($this->modelType))
                 ->where('model_id', $this->modelId)
                 ->where(function (Builder $query) use ($subjectPath): void {
-                    $query->where('collection_name', 'LIKE', Helper::escapeLike($subjectPath) . '.%')
+                    $query->where(
+                        'collection_name',
+                        'LIKE',
+                        resolve_static(Helper::class, 'escapeLike', [$subjectPath]) . '.%'
+                    )
                         ->orWhere('collection_name', $subjectPath);
                 })
                 ->update([
