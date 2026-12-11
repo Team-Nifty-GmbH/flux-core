@@ -1,6 +1,8 @@
 <?php
 
 use FluxErp\Livewire\Contact\Accounting\SepaMandates;
+use FluxErp\Models\Contact;
+use FluxErp\Models\SepaMandate;
 use Livewire\Livewire;
 
 test('renders successfully', function (): void {
@@ -16,4 +18,29 @@ test('edit with null resets form and opens modal', function (): void {
         ->assertSet('sepaMandate.id', null)
         ->assertSet('sepaMandate.contact_bank_connection_id', null)
         ->assertOpensModal('edit-sepa-mandate-modal');
+});
+
+test('save stores the entered mandate reference number', function (): void {
+    $contact = Contact::factory()->create();
+
+    $component = new class() extends SepaMandates
+    {
+        public function mount(?int $contactId = null): void
+        {
+            parent::mount();
+
+            $this->contact->id = $contactId;
+        }
+    };
+
+    Livewire::test($component, ['contactId' => $contact->getKey()])
+        ->call('edit', null)
+        ->set('sepaMandate.sepa_mandate_type_enum', 'BASIC')
+        ->set('sepaMandate.mandate_reference_number', 'MANDATE-2019-0815')
+        ->call('save')
+        ->assertReturned(true)
+        ->assertHasNoErrors();
+
+    expect(SepaMandate::query()->where('contact_id', $contact->getKey())->value('mandate_reference_number'))
+        ->toBe('MANDATE-2019-0815');
 });

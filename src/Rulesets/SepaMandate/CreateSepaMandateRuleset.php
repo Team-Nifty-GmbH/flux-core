@@ -38,6 +38,7 @@ class CreateSepaMandateRuleset extends FluxRuleset
                 'required',
                 Rule::enum(SepaMandateTypeEnum::class),
             ],
+            'mandate_reference_number' => 'nullable|string|max:255',
             'signed_date' => 'sometimes|date|nullable',
         ];
     }

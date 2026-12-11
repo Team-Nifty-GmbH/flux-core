@@ -22,6 +22,8 @@ class SepaMandateForm extends FluxForm
 
     public ?string $sepa_mandate_type_enum = null;
 
+    public ?string $mandate_reference_number = null;
+
     public ?string $signed_date = null;
 
     protected function getActions(): array
