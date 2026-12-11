@@ -2,6 +2,7 @@
 
 use FluxErp\Actions\OrderPosition\CreateOrderPosition;
 use FluxErp\Actions\Product\CreateProduct;
+use FluxErp\Actions\Product\RestoreProduct;
 use FluxErp\Actions\Product\UpdateProduct;
 use FluxErp\Enums\LedgerAccountTypeEnum;
 use FluxErp\Enums\OrderTypeEnum;
@@ -91,6 +92,14 @@ test('a product refuses a ledger account that is no revenue account', function (
 
     UpdateProduct::assertValidationErrors([
         'id' => Product::factory()->create()->getKey(),
+        'ledger_account_id' => $expenseAccount->getKey(),
+    ], 'ledger_account_id');
+
+    $trashedProduct = Product::factory()->create();
+    $trashedProduct->delete();
+
+    RestoreProduct::assertValidationErrors([
+        'id' => $trashedProduct->getKey(),
         'ledger_account_id' => $expenseAccount->getKey(),
     ], 'ledger_account_id');
 });
