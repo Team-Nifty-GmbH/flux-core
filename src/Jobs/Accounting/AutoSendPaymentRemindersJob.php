@@ -6,6 +6,7 @@ use Cron\CronExpression;
 use FluxErp\Actions\PaymentReminder\BundlePaymentReminders;
 use FluxErp\Console\Scheduling\Repeatable;
 use FluxErp\Enums\RepeatableTypeEnum;
+use FluxErp\Events\Order\PaymentReminderNotMailableEvent;
 use FluxErp\Models\Order;
 use FluxErp\Settings\AccountingSettings;
 use Illuminate\Bus\Batchable;
@@ -69,6 +70,20 @@ class AutoSendPaymentRemindersJob implements Repeatable, ShouldQueue
         if (! app(AccountingSettings::class)->auto_send_reminders) {
             return;
         }
+
+        // Without an email the reminder would be skipped silently, so the users in
+        // charge get notified and listeners can deliver it another way.
+        resolve_static(Order::class, 'query')
+            ->when($this->orderIds, fn (Builder $query) => $query->whereKey($this->orderIds))
+            ->wherePaymentReminderDueWithoutMailableAddress()
+            ->get()
+            ->each(fn (Order $order) => event(
+                PaymentReminderNotMailableEvent::make($order)
+                    ->subscribeChannel(
+                        array_filter([$order->agent_id, $order->responsible_user_id])
+                            ?: array_filter([$order->getCreatedBy()])
+                    )
+            ));
 
         // No recipient is passed, so every reminder goes to the order's default one.
         $orders = resolve_static(Order::class, 'query')

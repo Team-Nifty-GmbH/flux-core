@@ -22,6 +22,7 @@ use FluxErp\Models\Schedule;
 use FluxErp\Notifications\Comment\CommentCreatedNotification;
 use FluxErp\Notifications\Order\DocumentSignedNotification;
 use FluxErp\Notifications\Order\OrderApprovalRequestNotification;
+use FluxErp\Notifications\Order\PaymentReminderNotMailableNotification;
 use FluxErp\Notifications\Order\SubscriptionOrderFailedNotification;
 use FluxErp\Notifications\Task\TaskAssignedNotification;
 use FluxErp\Notifications\Task\TaskCreatedNotification;
@@ -79,6 +80,7 @@ class EventServiceProvider extends ServiceProvider
         CommentCreatedNotification::class,
         DocumentSignedNotification::class,
         OrderApprovalRequestNotification::class,
+        PaymentReminderNotMailableNotification::class,
         SubscriptionOrderFailedNotification::class,
         TaskAssignedNotification::class,
         TaskCreatedNotification::class,

@@ -170,6 +170,7 @@
     "Order.order Number": "Order number",
     "orders.get": "View orders",
     "orders.{id}.get": "View order details",
+    "Payment reminder for invoice :invoice_number not sent": "⚠️ Payment reminder for invoice :invoice_number not sent",
     "pdf_created": "PDF created",
     "permission.get": "Get",
     "products.list.get": "View product list",
