@@ -96,6 +96,39 @@ test('update employee clears firstname and employment date', function (): void {
         ->name->toBe('Doe');
 });
 
+test('update employee rejects a termination date before the stored employment date', function (): void {
+    $employee = ($this->createEmployee)();
+
+    UpdateEmployee::assertValidationErrors([
+        'id' => $employee->getKey(),
+        'termination_date' => '2025-12-31',
+    ], 'termination_date');
+
+    expect($employee->refresh()->termination_date)->toBeNull();
+});
+
+test('update employee rejects an employment date after the stored termination date', function (): void {
+    $employee = ($this->createEmployee)(['termination_date' => '2026-06-30']);
+
+    UpdateEmployee::assertValidationErrors([
+        'id' => $employee->getKey(),
+        'employment_date' => '2026-07-01',
+    ], 'termination_date');
+
+    expect($employee->refresh()->employment_date->toDateString())->toBe('2026-01-01');
+});
+
+test('update employee accepts a termination date after the stored employment date', function (): void {
+    $employee = ($this->createEmployee)();
+
+    $updated = UpdateEmployee::make([
+        'id' => $employee->getKey(),
+        'termination_date' => '2026-06-30',
+    ])->validate()->execute();
+
+    expect($updated->termination_date->toDateString())->toBe('2026-06-30');
+});
+
 test('update employee', function (): void {
     $employee = CreateEmployee::make([
         'firstname' => 'Jane',
