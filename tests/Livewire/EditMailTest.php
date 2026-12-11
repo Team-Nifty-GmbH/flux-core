@@ -1,10 +1,13 @@
 <?php
 
 use FluxErp\Livewire\EditMail;
+use FluxErp\Mail\GenericMail;
 use FluxErp\Models\Contact;
 use FluxErp\Models\EmailTemplate;
 use FluxErp\Models\Order;
 use FluxErp\Tests\Fixtures\WakeupProbe;
+use Illuminate\Support\Facades\Mail;
+use Laravel\SerializableClosure\SerializableClosure;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
@@ -131,4 +134,97 @@ test('does not restore objects from client supplied mail parameters', function (
         ->assertSet('mailMessage.subject', 'Subject');
 
     expect(WakeupProbe::$wokeUp)->toBeFalse();
+});
+
+test('applying a template renders the variables of its subject as plain text', function (): void {
+    $template = EmailTemplate::factory()->create([
+        'subject' => '<p>Invoice <span data-type="blade-variable" data-value="order.order_number"'
+            . ' data-label="Order Number">Order Number</span></p>',
+    ]);
+
+    Livewire::actingAs($this->user)
+        ->test(EditMail::class)
+        ->call('createFromSession', singleTemplateMailInSession($template))
+        ->assertSet('mailMessage.subject', 'Invoice INV-4711');
+});
+
+test('a variable value in the subject reaches the editor as text, not markup', function (): void {
+    $template = EmailTemplate::factory()->create([
+        'subject' => '<p>Invoice <span data-type="blade-variable" data-value="order.order_number"'
+            . ' data-label="Order Number">Order Number</span></p>',
+    ]);
+
+    Livewire::actingAs($this->user)
+        ->test(EditMail::class)
+        ->call('createFromSession', singleTemplateMailInSession($template, '<img src=x>'))
+        ->assertSet('mailMessage.subject', 'Invoice &lt;img src=x&gt;');
+});
+
+test('a template that can not be rendered keeps the mail open with the template text', function (): void {
+    $template = EmailTemplate::factory()->create([
+        'subject' => 'Invoice {{ order.order_number }}',
+    ]);
+
+    Livewire::actingAs($this->user)
+        ->test(EditMail::class)
+        ->call('createFromSession', singleTemplateMailInSession($template))
+        ->assertOk()
+        ->assertSet('mailMessage.subject', 'Invoice {{ order.order_number }}');
+});
+
+function singleTemplateMailInSession(EmailTemplate $template, string $orderNumber = 'INV-4711'): string
+{
+    $key = 'mail_' . str()->uuid()->toString();
+    session()->put($key, [[
+        'to' => ['customer@example.com'],
+        'html_body' => '<p>Hello</p>',
+        'default_template_id' => $template->getKey(),
+        'blade_parameters_serialized' => true,
+        'blade_parameters' => serialize(new SerializableClosure(
+            fn (): array => ['order' => (object) ['order_number' => $orderNumber]]
+        )),
+    ]]);
+
+    return $key;
+}
+
+test('a bulk mail renders the template subject for every recipient', function (): void {
+    Mail::fake();
+
+    $template = EmailTemplate::factory()->create([
+        'subject' => '<p>Invoice <span data-type="blade-variable" data-value="order.order_number"'
+            . ' data-label="Order Number">Order Number</span></p>',
+    ]);
+
+    $key = 'mail_' . str()->uuid()->toString();
+    session()->put($key, collect(['INV-1', 'INV-2'])
+        ->map(fn (string $number): array => [
+            'to' => [strtolower($number) . '@example.com'],
+            'subject' => 'Invoice',
+            'html_body' => '<p>Hello</p>',
+            'default_template_id' => $template->getKey(),
+            'blade_parameters_serialized' => true,
+            'blade_parameters' => serialize(new SerializableClosure(
+                fn (): array => ['order' => (object) ['order_number' => $number]]
+            )),
+        ])
+        ->all()
+    );
+
+    Livewire::actingAs($this->user)
+        ->test(EditMail::class)
+        ->call('createFromSession', $key)
+        ->call('send');
+
+    foreach (['INV-1', 'INV-2'] as $number) {
+        Mail::assertQueued(
+            GenericMail::class,
+            function (GenericMail $mail) use ($number): bool {
+                $mail->build();
+
+                return $mail->hasTo(strtolower($number) . '@example.com')
+                    && $mail->envelope()->subject === 'Invoice ' . $number;
+            }
+        );
+    }
 });

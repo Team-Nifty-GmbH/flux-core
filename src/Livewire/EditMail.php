@@ -317,11 +317,11 @@ class EditMail extends Component
 
         if (! $this->multiple && $this->templateData) {
             try {
-                $renderedSubject = render_editor_blade(
+                $renderedSubject = e(render_mail_subject(
                     $renderedSubject,
                     $this->templateData,
                     true
-                );
+                ));
                 $renderedHtmlBody = render_editor_blade(
                     $renderedHtmlBody,
                     $this->templateData,
@@ -757,10 +757,10 @@ class EditMail extends Component
         $renderedData = [];
 
         if (! blank(data_get($message, 'subject'))) {
-            $renderedData['subject'] = render_editor_blade(
+            $renderedData['subject'] = e(render_mail_subject(
                 html_entity_decode(data_get($message, 'subject')),
                 $bladeParams
-            );
+            ));
         }
 
         if (! blank(data_get($message, 'html_body'))) {

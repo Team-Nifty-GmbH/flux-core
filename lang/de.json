@@ -3087,6 +3087,7 @@
     "The target storage area belongs to a different warehouse": "Der Ziel-Lagerplatz gehört zu einem anderen Lager",
     "The target storage area cannot hold stock": "Der Ziel-Lagerplatz kann keinen Bestand aufnehmen",
     "The target warehouse requires a storage area": "Das Ziellager erfordert einen Lagerplatz",
+    "The template could not be rendered, check the variables it uses.": "Die Vorlage ließ sich nicht ausfüllen, prüfe die verwendeten Variablen.",
     "The token will not be shown again after closing the modal.": "Das Token wird nach dem Schließen des Dialogs nicht mehr angezeigt.",
     "The total gross :total-gross must match the sum of all position total prices :pos-total.": "Der Gesamtbetrag brutto :total-gross muss der Summe aller Positionen Gesamtpreise :pos-total entsprechen.",
     "The transaction no longer exists.": "Die Transaktion existiert nicht mehr.",
