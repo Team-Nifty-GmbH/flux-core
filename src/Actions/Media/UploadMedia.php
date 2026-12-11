@@ -4,6 +4,7 @@ namespace FluxErp\Actions\Media;
 
 use FluxErp\Actions\FluxAction;
 use FluxErp\Models\Media;
+use FluxErp\Models\MediaFolder;
 use FluxErp\Rules\MediaSource;
 use FluxErp\Rulesets\Media\UploadMediaRuleset;
 use Illuminate\Database\Eloquent\Model;
@@ -151,17 +152,25 @@ class UploadMedia extends FluxAction
             ]);
         }
 
+        if ($this->force) {
+            return;
+        }
+
+        $model = morph_to($this->getData('model_type'), $this->getData('model_id'));
+
         // check if the media collection is read-only
-        if (
-            data_get(
-                morph_to($this->getData('model_type'), $this->getData('model_id'))
-                    ->getMediaCollection($this->getData('collection_name')),
-                'readOnly'
-            ) === true
-            && ! $this->force
+        if (method_exists($model, 'isReadOnlyMediaCollection')
+            && $model->isReadOnlyMediaCollection($this->getData('collection_name'))
         ) {
             throw ValidationException::withMessages([
                 'collection_name' => ['The media collection is read-only and cannot be modified.'],
+            ])
+                ->errorBag('uploadMedia');
+        }
+
+        if ($model instanceof MediaFolder && $model->isReadOnly()) {
+            throw ValidationException::withMessages([
+                'model_id' => ['Folder is read-only'],
             ])
                 ->errorBag('uploadMedia');
         }

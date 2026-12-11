@@ -65,6 +65,14 @@ class UpdateMediaFolder extends FluxAction
             ->whereKey($this->getData('id'))
             ->first(['id', 'parent_id', 'parent_collection']);
 
+        // the folder's own flag must stay editable, only a read-only ancestor locks it
+        if ($mediaFolder->parent?->isReadOnly()) {
+            throw ValidationException::withMessages([
+                'id' => ['The parent folder is read-only'],
+            ])
+                ->errorBag('updateMediaFolder');
+        }
+
         $errors = [];
         if ($this->getData('parent_id')
             && $mediaFolder->parent_id !== $this->getData('parent_id')
@@ -78,7 +86,7 @@ class UpdateMediaFolder extends FluxAction
                 ->first(['id', 'max_files', 'is_readonly']);
 
             // Disallow moving folder into a readonly folder
-            if ($parentFolder?->is_readonly) {
+            if ($parentFolder?->isReadOnly()) {
                 $errors[] = 'Folder is read-only';
             }
 

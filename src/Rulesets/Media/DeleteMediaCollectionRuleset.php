@@ -6,6 +6,7 @@ use FluxErp\Models\Media;
 use FluxErp\Rules\MorphClassExists;
 use FluxErp\Rules\MorphExists;
 use FluxErp\Rulesets\FluxRuleset;
+use FluxErp\Traits\Model\InteractsWithMedia;
 
 class DeleteMediaCollectionRuleset extends FluxRuleset
 {
@@ -18,7 +19,7 @@ class DeleteMediaCollectionRuleset extends FluxRuleset
                 'required',
                 'string',
                 'max:255',
-                app(MorphClassExists::class),
+                app(MorphClassExists::class, ['uses' => InteractsWithMedia::class]),
             ],
             'model_id' => [
                 'required',

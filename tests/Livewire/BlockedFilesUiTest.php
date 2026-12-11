@@ -52,7 +52,7 @@ test('the media grid blocks a file', function (): void {
 test('an attachments tab blocks a file', function (): void {
     $media = ($this->storeFile)(morph_alias(Contact::class), $this->contact->getKey());
 
-    Livewire::test(Attachments::class)
+    Livewire::test(Attachments::class, ['modelId' => $this->contact->getKey()])
         ->call('blockFile', $media->getKey())
         ->assertReturned(true);
 
