@@ -4,12 +4,15 @@ namespace FluxErp\Actions\OrderPosition;
 
 use FluxErp\Actions\FluxAction;
 use FluxErp\Enums\BundleTypeEnum;
+use FluxErp\Enums\LedgerAccountTypeEnum;
 use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Models\ContactBankConnection;
+use FluxErp\Models\LedgerAccount;
 use FluxErp\Models\Order;
 use FluxErp\Models\OrderPosition;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\Product;
+use FluxErp\Models\Scopes\UserTenantScope;
 use FluxErp\Models\Tag;
 use FluxErp\Models\Tenant;
 use FluxErp\Models\Warehouse;
@@ -94,6 +97,26 @@ class CreateOrderPosition extends FluxAction
             data_set($this->data, 'product_number', $product->product_number, false);
             data_set($this->data, 'ean_code', $product->ean, false);
             data_set($this->data, 'unit_gram_weight', $product->weight_gram, false);
+
+            if (
+                ! $order->orderType->order_type_enum->isPurchase()
+                && is_null($this->getData('ledger_account_id'))
+                && $product->ledger_account_id
+            ) {
+                $this->data['ledger_account_id'] = resolve_static(LedgerAccount::class, 'query')
+                    ->withoutGlobalScope(UserTenantScope::class)
+                    ->whereIn(
+                        'number',
+                        resolve_static(LedgerAccount::class, 'query')
+                            ->withoutGlobalScope(UserTenantScope::class)
+                            ->whereKey($product->ledger_account_id)
+                            ->select('number')
+                            ->toBase()
+                    )
+                    ->where('ledger_account_type_enum', LedgerAccountTypeEnum::Revenue)
+                    ->where('tenant_id', $this->getData('tenant_id'))
+                    ->value('id');
+            }
 
             if (! $this->getData('origin_position_id') && $product->bundle_type_enum === BundleTypeEnum::Group) {
                 $this->data['is_free_text'] = true;

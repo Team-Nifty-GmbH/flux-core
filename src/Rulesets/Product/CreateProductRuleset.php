@@ -3,9 +3,11 @@
 namespace FluxErp\Rulesets\Product;
 
 use FluxErp\Enums\BundleTypeEnum;
+use FluxErp\Enums\LedgerAccountTypeEnum;
 use FluxErp\Enums\StockRemovalStrategyEnum;
 use FluxErp\Enums\TimeUnitEnum;
 use FluxErp\Facades\ProductType;
+use FluxErp\Models\LedgerAccount;
 use FluxErp\Models\Product;
 use FluxErp\Models\Unit;
 use FluxErp\Models\VatRate;
@@ -48,6 +50,12 @@ class CreateProductRuleset extends FluxRuleset
             'name' => 'required|string|max:255',
 
             'uuid' => 'nullable|string|uuid|unique:products,uuid',
+            'ledger_account_id' => [
+                'integer',
+                'nullable',
+                app(ModelExists::class, ['model' => LedgerAccount::class])
+                    ->where('ledger_account_type_enum', LedgerAccountTypeEnum::Revenue),
+            ],
             'parent_id' => [
                 'integer',
                 'nullable',
