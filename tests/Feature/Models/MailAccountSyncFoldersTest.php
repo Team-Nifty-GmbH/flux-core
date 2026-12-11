@@ -60,13 +60,23 @@ test('an active folder that turns out to be noselect is deactivated on the next 
     expect($mailFolder->refresh()->is_active)->toEqual(false);
 });
 
-function syncFoldersFromServer(MailAccount $mailAccount, array $paths): void
+/**
+ * @param  array<string, list<string>>  $specialUse  path => attributes the LIST answer carries for it
+ */
+function syncFoldersFromServer(MailAccount $mailAccount, array $paths, ?array $specialUse = null): void
 {
     $client = Mockery::mock(Client::class);
     $client->shouldReceive('getDefaultEvents')->andReturn([]);
     $client->shouldReceive('getFolders')->andReturn(new FolderCollection(
         array_map(fn (string $path) => new Folder($client, $path, '.', ['\HasNoChildren']), $paths)
     ));
+
+    if (! is_null($specialUse)) {
+        $client->shouldReceive('getConnection->folders->validatedData')->andReturn(array_map(
+            fn (string $path): array => ['delimiter' => '.', 'flags' => ['\HasNoChildren', ...($specialUse[$path] ?? [])]],
+            array_combine($paths, $paths)
+        ));
+    }
 
     (new ReflectionProperty(MailAccount::class, 'imapClient'))->setValue($mailAccount, $client);
 
@@ -89,13 +99,31 @@ test('the folder sync marks an english sent folder', function (): void {
     ]);
 });
 
-test('the folder sync leaves a german sent folder to be marked by hand', function (): void {
+test('the folder sync marks a german sent folder by its name', function (string $name): void {
     $mailAccount = MailAccount::factory()->create();
 
-    syncFoldersFromServer($mailAccount, ['INBOX', 'Gesendete Objekte']);
+    syncFoldersFromServer($mailAccount, ['INBOX', $name]);
 
-    expect(MailFolder::query()->where('mail_account_id', $mailAccount->getKey())->where('is_sent', true)->exists())
-        ->toBeFalse();
+    expect(MailFolder::query()->where('mail_account_id', $mailAccount->getKey())->where('is_sent', true)->pluck('slug')->all())
+        ->toBe([$name]);
+})->with(['Gesendet', 'Gesendete Elemente', 'Gesendete Objekte']);
+
+test('the folder sync marks the folder the server flags as \\Sent, whatever its name', function (): void {
+    $mailAccount = MailAccount::factory()->create();
+
+    syncFoldersFromServer($mailAccount, ['INBOX', 'Sent', 'INBOX.Postausgang'], ['INBOX.Postausgang' => ['\\Sent']]);
+
+    expect(MailFolder::query()->where('mail_account_id', $mailAccount->getKey())->where('is_sent', true)->pluck('slug')->all())
+        ->toBe(['INBOX.Postausgang']);
+});
+
+test('the folder sync falls back to the name when the server flags no folder', function (): void {
+    $mailAccount = MailAccount::factory()->create();
+
+    syncFoldersFromServer($mailAccount, ['INBOX', 'Sent Items'], []);
+
+    expect(MailFolder::query()->where('mail_account_id', $mailAccount->getKey())->where('is_sent', true)->pluck('slug')->all())
+        ->toBe(['Sent Items']);
 });
 
 test('the folder sync keeps a sent folder marked by hand', function (): void {
