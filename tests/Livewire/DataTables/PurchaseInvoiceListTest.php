@@ -222,7 +222,7 @@ test('a corrected field loses its error when finishing fails for another reason'
         ->assertHasNoErrors('purchaseInvoiceForm.system_delivery_date_end');
 });
 
-test('an error on a field without input is shown as toast', function (): void {
+test('an error on a locked field is left to the browser toast', function (): void {
     $purchaseInvoice = finishablePurchaseInvoice();
 
     $component = Livewire::test(PurchaseInvoiceList::class)
@@ -234,7 +234,7 @@ test('an error on a field without input is shown as toast', function (): void {
         ->call('finish')
         ->assertReturned(false)
         ->assertHasErrors('purchaseInvoiceForm.id')
-        ->assertDispatched('ts-ui:toast', fn (string $name, array $params) => $params['type'] === 'error');
+        ->assertNotDispatched('ts-ui:toast');
 });
 
 test('an error on a field with input is not shown as toast', function (): void {
