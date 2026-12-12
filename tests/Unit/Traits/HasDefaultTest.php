@@ -2,6 +2,7 @@
 
 use FluxErp\Models\Language;
 use FluxErp\Models\PriceList;
+use FluxErp\Models\Tenant;
 use FluxErp\Models\VatRate;
 use Illuminate\Support\Facades\Cache;
 
@@ -48,14 +49,14 @@ test('default works with serializable_classes disabled', function (): void {
 });
 
 test('default model does not shadow media relation with cached array', function (): void {
-    $tenant = FluxErp\Models\Tenant::factory()->create(['is_default' => true]);
+    $tenant = Tenant::factory()->create(['is_default' => true]);
 
     $tenant->addMedia(Illuminate\Http\UploadedFile::fake()->image('logo.png'))
         ->toMediaCollection('logo');
 
-    Cache::memo()->forget('default_' . morph_alias(FluxErp\Models\Tenant::class));
+    Cache::memo()->forget('default_' . morph_alias(Tenant::class));
 
-    $default = resolve_static(FluxErp\Models\Tenant::class, 'default');
+    $default = resolve_static(Tenant::class, 'default');
 
     expect($default)->not->toBeNull();
     expect($default->getFirstMedia('logo'))->toBeInstanceOf(Spatie\MediaLibrary\MediaCollections\Models\Media::class);
@@ -69,4 +70,14 @@ test('deleting default model invalidates cache', function (): void {
     $vatRate->delete();
 
     expect(VatRate::default()?->getKey())->not->toBe($vatRate->getKey());
+});
+
+test('default keeps array casts of the cached model', function (): void {
+    Tenant::query()->update(['is_default' => false]);
+    Tenant::factory()->create([
+        'is_default' => true,
+        'opening_hours' => ['monday' => '08:00'],
+    ]);
+
+    expect(Tenant::default()->opening_hours)->toBe(['monday' => '08:00']);
 });

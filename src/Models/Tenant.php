@@ -43,6 +43,7 @@ class Tenant extends FluxModel implements HasMedia
         return [
             'is_active' => 'boolean',
             'opening_hours' => 'array',
+            'mail_theme' => 'array',
             'is_default' => 'boolean',
         ];
     }
