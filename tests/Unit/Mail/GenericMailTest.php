@@ -1,6 +1,7 @@
 <?php
 
 use FluxErp\Mail\GenericMail;
+use FluxErp\Models\MailAccount;
 use FluxErp\Models\Tenant;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -83,4 +84,15 @@ test('the mail text is not evaluated as a template', function (): void {
         ->not->toContain('executed')
         ->not->toContain('JOHN')
         ->toContain('@php');
+});
+
+test('a mail sent through a mail account uses the tenant of that account', function (): void {
+    $mailAccount = MailAccount::factory()->create(['tenant_id' => $this->tenant->getKey()]);
+
+    $mail = new GenericMail([
+        'mail_account_id' => $mailAccount->getKey(),
+        'html_body' => '<p>Body</p>',
+    ]);
+
+    expect($mail->tenant->getKey())->toBe($this->tenant->getKey());
 });
