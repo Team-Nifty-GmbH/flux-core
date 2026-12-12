@@ -80,9 +80,13 @@ class CreateMailExecutedSubscriber
             ?? $contact?->getTenantId()
             ?? resolve_static(Tenant::class, 'default')?->getKey();
 
+        $attachments = $message->getMedia('attachments')
+            ->sortBy(fn (Media $attachment): bool => $this->isXml($attachment));
+
         $created = [];
-        foreach ($message->getMedia('attachments') as $attachment) {
-            if (! $this->isInvoiceFile($attachment)) {
+        $createdPdfs = [];
+        foreach ($attachments as $attachment) {
+            if (! $this->isInvoiceFile($attachment) || $this->isInvoiceDataOfPdf($attachment, $createdPdfs)) {
                 continue;
             }
 
@@ -110,6 +114,10 @@ class CreateMailExecutedSubscriber
 
             $created[] = $purchaseInvoice->getKey();
             $purchaseInvoice->communications()->attach($message->getKey());
+
+            if ($attachment->mime_type === 'application/pdf') {
+                $createdPdfs[] = $attachment;
+            }
         }
 
         return $created
@@ -326,6 +334,18 @@ class CreateMailExecutedSubscriber
             ->first(fn (Tenant $tenant): bool => $this->matchesTenantDomain($tenant, $domain));
     }
 
+    protected function isInvoiceDataOfPdf(Media $attachment, array $pdfs): bool
+    {
+        if (! $this->isXml($attachment)) {
+            return false;
+        }
+
+        $stem = fn (Media $media): string => Str::lower(pathinfo($media->file_name, PATHINFO_FILENAME));
+
+        return count($pdfs) === 1
+            || collect($pdfs)->contains(fn (Media $pdf): bool => $stem($pdf) === $stem($attachment));
+    }
+
     protected function isInvoiceFile(Media $attachment): bool
     {
         if (! str_starts_with($attachment->mime_type ?? '', 'image/')) {
@@ -334,6 +354,11 @@ class CreateMailExecutedSubscriber
 
         return ! $attachment->getCustomProperty('is_inline')
             && $attachment->size >= 100 * 1024;
+    }
+
+    protected function isXml(Media $attachment): bool
+    {
+        return in_array($attachment->mime_type, ['application/xml', 'text/xml'], true);
     }
 
     protected function matchesTenantDomain(Tenant $tenant, string $domain): bool
