@@ -6,6 +6,7 @@ use BadMethodCallException;
 use FluxErp\Actions\Printing;
 use FluxErp\Livewire\Forms\CommunicationForm;
 use FluxErp\Models\Communication;
+use FluxErp\Models\MailAccount;
 use FluxErp\Models\Media;
 use FluxErp\Models\Tenant;
 use FluxErp\Models\User;
@@ -44,11 +45,20 @@ class GenericMail extends Mailable
             }
         }
 
-        $this->tenant ??= data_get($this->mailMessageForm, 'tenant_id')
-            ? resolve_static(Tenant::class, 'query')
-                ->whereKey(data_get($this->mailMessageForm, 'tenant_id'))
+        if ($tenantId = data_get($this->mailMessageForm, 'tenant_id')) {
+            $this->tenant ??= resolve_static(Tenant::class, 'query')
+                ->whereKey($tenantId)
+                ->first();
+        }
+
+        if ($mailAccountId = data_get($this->mailMessageForm, 'mail_account_id')) {
+            $this->tenant ??= resolve_static(MailAccount::class, 'query')
+                ->whereKey($mailAccountId)
                 ->first()
-            : resolve_static(Tenant::class, 'default');
+                ?->tenant;
+        }
+
+        $this->tenant ??= resolve_static(Tenant::class, 'default');
 
         $this->mailMessageForm = $this->mailMessageForm instanceof Arrayable
             ? $this->mailMessageForm->toArray()
