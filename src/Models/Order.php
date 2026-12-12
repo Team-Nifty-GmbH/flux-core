@@ -930,7 +930,7 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
             ->calculateTotalGrossPrice()
             ->calculateTotalsFromGrossPositions()
             ->calculateMargin()
-            ->when(! is_null($this->invoice_number), fn (Order $order) => $order->calculateBalance());
+            ->when(! is_null($this->invoice_number), fn (Order $order) => $order->calculatePaymentState());
     }
 
     /**
