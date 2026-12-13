@@ -45,7 +45,7 @@
         "prettier-plugin-blade": "^3.3.3",
         "prettier-plugin-tailwindcss": "^0.8.1",
         "pusher-js": "^8.6.0",
-        "qs": "^6.17.1",
+        "qs": "^6.17.2",
         "signature_pad": "^5.1.8",
         "tailwindcss": "^4.3.5",
         "uuid": "^14.0.3",
