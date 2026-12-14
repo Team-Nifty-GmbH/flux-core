@@ -53,7 +53,10 @@ class CommunicationView extends PrintableView
     // reaches none of them: embedImages keeps only data uris and the sanitizer drops css urls.
     protected function allowedRemoteHosts(): array
     {
-        return array_values(array_diff(parent::allowedRemoteHosts(), ['localhost', '127.0.0.1']));
+        return array_values(array_diff(
+            parent::allowedRemoteHosts(),
+            ['localhost', '127.0.0.1']
+        ));
     }
 
     protected function embedImages(?string $html): ?string
