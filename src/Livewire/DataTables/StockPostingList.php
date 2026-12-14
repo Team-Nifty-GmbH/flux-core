@@ -24,6 +24,7 @@ class StockPostingList extends BaseDataTable
 
     public array $formatters = [
         'posting' => 'coloredFloat',
+        'remaining_stock' => 'float',
         'stock' => 'coloredFloat',
     ];
 
