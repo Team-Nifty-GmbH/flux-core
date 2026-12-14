@@ -6,15 +6,18 @@ use FluxErp\Enums\CreditAccountPostingEnum;
 use FluxErp\Models\Contact;
 use FluxErp\Models\ContactBankConnection;
 use FluxErp\Models\LedgerAccount;
+use FluxErp\Models\Lot;
 use FluxErp\Models\Order;
 use FluxErp\Models\OrderPosition;
 use FluxErp\Models\Price;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\Product;
+use FluxErp\Models\StorageArea;
 use FluxErp\Models\Tenant;
 use FluxErp\Models\Unit;
 use FluxErp\Models\VatRate;
 use FluxErp\Models\Warehouse;
+use FluxErp\Rules\ExistsWithForeign;
 use FluxErp\Rules\ModelExists;
 use FluxErp\Rules\Numeric;
 use FluxErp\Rulesets\FluxRuleset;
@@ -114,6 +117,28 @@ class UpdateOrderPositionRuleset extends FluxRuleset
                 'integer',
                 'nullable',
                 app(ModelExists::class, ['model' => Warehouse::class, 'subject' => OrderPosition::class]),
+            ],
+            'storage_area_id' => [
+                'exclude_if:is_free_text,true',
+                'integer',
+                'nullable',
+                app(ModelExists::class, ['model' => StorageArea::class, 'subject' => OrderPosition::class]),
+                app(ExistsWithForeign::class, [
+                    'foreignAttribute' => 'warehouse_id',
+                    'table' => 'storage_areas',
+                    'baseTable' => 'order_positions',
+                ]),
+            ],
+            'lot_id' => [
+                'exclude_if:is_free_text,true',
+                'integer',
+                'nullable',
+                app(ModelExists::class, ['model' => Lot::class, 'subject' => OrderPosition::class]),
+                app(ExistsWithForeign::class, [
+                    'foreignAttribute' => 'product_id',
+                    'table' => 'lots',
+                    'baseTable' => 'order_positions',
+                ]),
             ],
 
             'amount' => [

@@ -168,6 +168,86 @@
                                             />
                                         </div>
                                     @endif
+                                    @if (\FluxErp\Enums\OrderTypeEnum::tryFrom(data_get($order->order_type, 'order_type_enum') ?? '')?->postsStockIn())
+                                        <div
+                                            class="space-y-4"
+                                            x-data="{
+                                                storageAreaWarehouseIds: @js(resolve_static(\FluxErp\Models\Warehouse::class, 'query')->where('requires_storage_area', true)->pluck('id')),
+                                                setStockReceiptSearch(warehouseId, productId) {
+                                                    $nextTick(() => {
+                                                        $tallstackuiSelect('order-position-storage-area-id').mergeRequestParams({
+                                                            searchFields: ['code', 'name'],
+                                                            where: [
+                                                                ['warehouse_id', '=', warehouseId],
+                                                                ['is_storage_location', '=', true],
+                                                                ['is_active', '=', true],
+                                                            ],
+                                                        });
+                                                        $tallstackuiSelect('order-position-lot-id').mergeRequestParams({
+                                                            searchFields: ['lot_number'],
+                                                            where: [['product_id', '=', productId]],
+                                                            whereNull: ['blocked_at'],
+                                                        });
+                                                    });
+                                                },
+                                            }"
+                                            x-effect="
+                                                setStockReceiptSearch(
+                                                    $wire.orderPosition
+                                                        .warehouse_id,
+                                                    $wire.orderPosition
+                                                        .product_id,
+                                                )
+                                            "
+                                        >
+                                            <div
+                                                id="order-position-storage-area-id"
+                                                x-cloak
+                                                x-show="
+                                                    $wire.orderPosition
+                                                        .product_id &&
+                                                    (storageAreaWarehouseIds.includes(
+                                                        $wire.orderPosition
+                                                            .warehouse_id,
+                                                    ) ||
+                                                        $wire.orderPosition
+                                                            .storage_area_id)
+                                                "
+                                            >
+                                                <x-flux::warehouse.storage-area-select
+                                                    model="orderPosition.storage_area_id"
+                                                    storage-location-only
+                                                />
+                                            </div>
+                                            <div
+                                                id="order-position-lot-id"
+                                                x-cloak
+                                                x-show="
+                                                    $wire.orderPosition
+                                                        .product_id &&
+                                                    ($wire.orderPosition
+                                                        .is_lot_tracked ||
+                                                        $wire.orderPosition
+                                                            .lot_id)
+                                                "
+                                            >
+                                                <x-select.styled
+                                                    wire:model="orderPosition.lot_id"
+                                                    :label="__('Lot')"
+                                                    select="label:lot_number|value:id"
+                                                    unfiltered
+                                                    :request="[
+                                                        'url' => route('search', \FluxErp\Models\Lot::class),
+                                                        'method' => 'POST',
+                                                        'params' => [
+                                                            'searchFields' => ['lot_number'],
+                                                            'whereNull' => ['blocked_at'],
+                                                        ],
+                                                    ]"
+                                                />
+                                            </div>
+                                        </div>
+                                    @endif
                                 </div>
                             @show
                         </div>
