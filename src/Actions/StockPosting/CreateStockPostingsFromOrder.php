@@ -122,8 +122,8 @@ class CreateStockPostingsFromOrder extends FluxAction
                 $allocation = $allocator->allocate($open);
 
                 foreach ($allocation as $item) {
-                    $stockPosting = $item['stockPosting'];
-                    $posting = $item['amount'];
+                    $stockPosting = data_get($item, 'stockPosting');
+                    $posting = data_get($item, 'amount');
 
                     CreateStockPosting::make([
                         'lot_id' => $stockPosting->lot_id,
@@ -171,8 +171,8 @@ class CreateStockPostingsFromOrder extends FluxAction
                 $allocation = $allocator->allocate($open);
 
                 foreach ($allocation as $item) {
-                    $stockPosting = $item['stockPosting'];
-                    $posting = $item['amount'];
+                    $stockPosting = data_get($item, 'stockPosting');
+                    $posting = data_get($item, 'amount');
 
                     $orderPosition->reservedStock()->attach($stockPosting->id, ['reserved_amount' => $posting]);
 
