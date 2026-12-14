@@ -93,6 +93,8 @@ class SerialNumber extends Component
             return;
         }
 
+        $this->mount($this->serialNumber->id);
+
         $this->toast()
             ->success(__(':model saved', ['model' => __('Serial Number')]))
             ->send();
