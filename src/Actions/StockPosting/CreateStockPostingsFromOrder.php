@@ -81,7 +81,7 @@ class CreateStockPostingsFromOrder extends FluxAction
             // Check if stock is already reserved.
             if (bccomp($open, $reserved) <= 0) {
                 if ($postStock) {
-                    $this->postReservedStock($orderPosition, $open, $order->order_number);
+                    $this->postReservedStock($orderPosition, $open, $description);
                 }
 
                 continue;
@@ -110,7 +110,7 @@ class CreateStockPostingsFromOrder extends FluxAction
 
             if ($postStock) {
                 // Post reserved stock
-                $this->postReservedStock($orderPosition, $open, $order->order_number);
+                $this->postReservedStock($orderPosition, $open, $description);
 
                 // Post remaining stock
                 $open = bcsub($open, $reserved);
