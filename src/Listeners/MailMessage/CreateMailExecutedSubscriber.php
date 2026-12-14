@@ -86,7 +86,10 @@ class CreateMailExecutedSubscriber
         $created = [];
         $createdPdfs = [];
         foreach ($attachments as $attachment) {
-            if (! $this->isInvoiceFile($attachment) || $this->isInvoiceDataOfPdf($attachment, $createdPdfs)) {
+            if (
+                ! $this->isInvoiceFile($attachment)
+                || $this->isInvoiceDataOfPdf($attachment, $createdPdfs)
+            ) {
                 continue;
             }
 
@@ -343,7 +346,7 @@ class CreateMailExecutedSubscriber
         $stem = fn (Media $media): string => Str::lower(pathinfo($media->file_name, PATHINFO_FILENAME));
 
         return count($pdfs) === 1
-            || collect($pdfs)->contains(fn (Media $pdf): bool => $stem($pdf) === $stem($attachment));
+            || array_find($pdfs, fn (Media $pdf): bool => $stem($pdf) === $stem($attachment)) !== null;
     }
 
     protected function isInvoiceFile(Media $attachment): bool
