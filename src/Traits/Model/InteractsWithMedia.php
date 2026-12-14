@@ -68,10 +68,7 @@ trait InteractsWithMedia
                         )
                     )
                     ->map(fn ($media) => [
-                        'name' => Str::of($media)
-                            ->afterLast('.')
-                            ->headline()
-                            ->toString(),
+                        'name' => __(Str::of($media)->afterLast('.')->headline()->toString()),
                         'slug' => $media,
                     ])
                     ->toArray(),
@@ -107,7 +104,7 @@ trait InteractsWithMedia
 
                 if (! array_key_exists($part, $cursor) || ! is_array($cursor[$part])) {
                     $cursor[$part] = [
-                        'name' => Str::headline($part),
+                        'name' => __(Str::headline($part)),
                         'slug' => $childSlug,
                     ];
                 }

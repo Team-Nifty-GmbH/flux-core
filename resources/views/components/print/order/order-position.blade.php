@@ -83,18 +83,23 @@
                 {{ $rowBottomPadding }}
             "
         >
-            @if (bccomp($position->total_base_net_price ?? 0, $position->total_net_price ?? 0, 2) === 1)
+            @php
+                $totalBasePrice = $isNet ? $position->total_base_net_price : $position->total_base_gross_price;
+                $totalPrice = $isNet ? $position->total_net_price : $position->total_gross_price;
+            @endphp
+
+            @if (! is_null($totalBasePrice) && bccomp($totalBasePrice, $totalPrice ?? 0, 2) === 1)
                 <div style="font-size: 12px; white-space: nowrap">
                     <div style="text-decoration: line-through">
-                        {{ Number::currency($isNet ? $position->total_base_net_price : $position->total_base_gross_price) }}
+                        {{ Number::currency($totalBasePrice) }}
                     </div>
                     <div>
-                        -{{ Number::percentage(bcmul(diff_percentage($position->total_base_net_price, $position->total_net_price), 100), maxPrecision: 2) }}
+                        -{{ Number::percentage(bcmul(diff_percentage($totalBasePrice, $totalPrice), 100), maxPrecision: 2) }}
                     </div>
                 </div>
             @endif
 
-            {{ $showPrice ? Number::currency($isNet ? $position->total_net_price : $position->total_gross_price) : null }}
+            {{ $showPrice ? Number::currency($totalPrice) : null }}
         </td>
     </tr>
     @foreach ($descriptionChunks as $chunk)
