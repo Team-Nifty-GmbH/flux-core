@@ -122,7 +122,7 @@ class GenericMail extends Mailable
             data_set(
                 $this->mailMessageForm,
                 'subject',
-                render_editor_blade(
+                render_mail_subject(
                     data_get($this->mailMessageForm, 'subject'),
                     $bladeParameters ?? []
                 )
