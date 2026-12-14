@@ -1,11 +1,13 @@
 <?php
 
+use FluxErp\Actions\Order\ToggleLock;
 use FluxErp\Actions\Transaction\DeleteTransaction;
 use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Models\Address;
 use FluxErp\Models\Contact;
 use FluxErp\Models\Currency;
 use FluxErp\Models\Order;
+use FluxErp\Models\OrderPosition;
 use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\Pivots\OrderTransaction;
@@ -224,4 +226,39 @@ test('deleting a transaction assigned to a deleted order removes the assignment'
     expect(OrderTransaction::query()->where('transaction_id', $transaction->getKey())->exists())->toBeFalse()
         ->and(Transaction::onlyTrashed()->whereKey($transaction->getKey())->exists())->toBeTrue()
         ->and(Order::withTrashed()->whereKey($this->order->getKey())->first()->payment_state)->toBeInstanceOf(Open::class);
+});
+
+test('recalculating a locked invoice settles a stale overpaid state once the balance is zero', function (): void {
+    $order = $this->order;
+
+    OrderPosition::factory()->create([
+        'order_id' => $order->getKey(),
+        'tenant_id' => $this->dbTenant->getKey(),
+        'is_free_text' => false,
+        'is_alternative' => false,
+        'amount' => 1,
+        'unit_net_price' => 100,
+        'unit_gross_price' => 100,
+        'total_net_price' => 100,
+        'total_gross_price' => 100,
+        'vat_rate_percentage' => 0,
+    ]);
+
+    ($this->assignPayment)(100);
+
+    Order::query()
+        ->whereKey($order->getKey())
+        ->update([
+            'payment_state' => Overpaid::$name,
+            'balance' => -0.01,
+        ]);
+
+    ToggleLock::make(['id' => $order->getKey(), 'is_locked' => true])
+        ->validate()
+        ->execute();
+
+    $order->refresh();
+
+    expect(bccomp((string) $order->balance, '0', 2))->toBe(0)
+        ->and($order->payment_state)->toBeInstanceOf(Paid::class);
 });
