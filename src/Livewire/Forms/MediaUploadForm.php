@@ -24,6 +24,11 @@ class MediaUploadForm extends MediaForm
 
     protected bool $force = false;
 
+    public function __get(string $name): mixed
+    {
+        return $this->{$name};
+    }
+
     public function __set(string $name, $value): void
     {
         $this->{$name} = $value;
