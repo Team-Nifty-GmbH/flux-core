@@ -49,13 +49,11 @@ class CommunicationView extends PrintableView
             );
     }
 
-    // The mail body is content from outside: no resources from local or own hosts
+    // The layout around the mail still loads its stylesheets and images from the own hosts. The mail body
+    // reaches none of them: embedImages keeps only data uris and the sanitizer drops css urls.
     protected function allowedRemoteHosts(): array
     {
-        return [
-            'fonts.googleapis.com',
-            'fonts.gstatic.com',
-        ];
+        return array_values(array_diff(parent::allowedRemoteHosts(), ['localhost', '127.0.0.1']));
     }
 
     protected function embedImages(?string $html): ?string
