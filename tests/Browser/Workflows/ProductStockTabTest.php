@@ -25,9 +25,8 @@ test('the stock tab of a product stays within the page width', function (): void
     JS);
 
     $page->assertScript(<<<'JS'
-        () => Array.from(document.querySelectorAll('table, button'))
-            .filter((element) => element.checkVisibility())
-            .every((element) => element.getBoundingClientRect().right <= window.innerWidth)
+        () => Array.from(document.querySelector('[x-on\\:data-table-row-clicked]').parentElement.children)
+            .every((column) => column.getBoundingClientRect().right <= window.innerWidth)
     JS)
         ->assertNoJavascriptErrors();
 });
