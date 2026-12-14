@@ -53,8 +53,12 @@ class DeleteMediaFolder extends FluxAction
             ->whereKey($this->getData('id'))
             ->first(['id', 'is_readonly']);
 
-        if ($mediaFolder?->isReadOnly()
-            || $mediaFolder?->getAllDescendantsQuery()->where('is_readonly', true)->exists()
+        if (
+            $mediaFolder?->isReadOnly()
+            || $mediaFolder
+                ?->getAllDescendantsQuery()
+                ->where('is_readonly', true)
+                ->exists()
         ) {
             throw ValidationException::withMessages([
                 'id' => ['Folder is read-only'],
