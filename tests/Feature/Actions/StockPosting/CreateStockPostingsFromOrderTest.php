@@ -192,3 +192,25 @@ test('a sales order never takes stock from a transit storage area', function ():
         ->and($inTransit->reserved_stock)->toEqual(0)
         ->and(StockPosting::query()->where('parent_id', $inTransit->getKey())->exists())->toBeFalse();
 });
+
+test('a sales order of a service books no stock', function (): void {
+    $this->product->update(['is_service' => true, 'is_nos' => false]);
+    $order = ($this->makeOrder)(OrderTypeEnum::Order, '3');
+
+    CreateStockPostingsFromOrder::make(['id' => $order->getKey()])
+        ->validate()
+        ->execute();
+
+    expect(StockPosting::query()->where('product_id', $this->product->getKey())->exists())->toBeFalse();
+});
+
+test('a purchase order of a service books no stock', function (): void {
+    $this->product->update(['is_service' => true]);
+    $order = ($this->makeOrder)(OrderTypeEnum::Purchase, '3');
+
+    CreateStockPostingsFromOrder::make(['id' => $order->getKey()])
+        ->validate()
+        ->execute();
+
+    expect(StockPosting::query()->where('product_id', $this->product->getKey())->exists())->toBeFalse();
+});
