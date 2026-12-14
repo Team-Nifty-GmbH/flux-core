@@ -523,7 +523,14 @@ abstract class FolderTree extends Component
 
         $media = $this->findMedia(data_get($subject, 'id'));
 
-        if (! $media || ! $targetModel || ($targetType === 'folder' && ! $this->isTreeFolder($targetModel))) {
+        if (
+            ! $media
+            || ! $targetModel
+            || (
+                $targetType === 'folder'
+                && ! $this->isTreeFolder($targetModel)
+            )
+        ) {
             $this->toast()
                 ->error(__('Move failed'), __('Media not found.'))
                 ->send();
