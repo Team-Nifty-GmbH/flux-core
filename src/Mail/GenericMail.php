@@ -54,7 +54,7 @@ class GenericMail extends Mailable
         if ($mailAccountId = data_get($this->mailMessageForm, 'mail_account_id')) {
             $this->tenant ??= resolve_static(MailAccount::class, 'query')
                 ->whereKey($mailAccountId)
-                ->first()
+                ->first(['id', 'tenant_id'])
                 ?->tenant;
         }
 
