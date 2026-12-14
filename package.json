@@ -40,7 +40,7 @@
         "laravel-vite-plugin": "^3.2.1",
         "leaflet": "^1.9.4",
         "leaflet.markercluster": "^2.0.0",
-        "playwright": "^1.65.2",
+        "playwright": "^1.66.0",
         "prettier": "^3.10.3",
         "prettier-plugin-blade": "^3.3.3",
         "prettier-plugin-tailwindcss": "^0.8.1",
