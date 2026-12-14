@@ -57,8 +57,12 @@ class CreateStockPosting extends FluxAction
 
             foreach ($allocation as $item) {
                 UpdateStockPosting::make([
-                    'id' => $item['stockPosting']->id,
-                    'remaining_stock' => bcsub((string) $item['stockPosting']->remaining_stock, $item['amount'], 10),
+                    'id' => data_get($item, 'stockPosting.id'),
+                    'remaining_stock' => bcsub(
+                        (string) data_get($item, 'stockPosting.remaining_stock'),
+                        data_get($item, 'amount'),
+                        10
+                    ),
                 ])
                     ->validate()
                     ->execute();
