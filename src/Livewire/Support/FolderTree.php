@@ -255,7 +255,13 @@ abstract class FolderTree extends Component
             $attributes['slug'] = $this->collectionSegment($attributes, $path);
             $replace = Str::replaceLast(Str::afterLast($path, '.'), $attributes['slug'], $path);
 
-            if ($path !== $replace && ($this->collectionIsReadOnly($path) || $this->collectionIsReadOnly($replace))) {
+            if (
+                $path !== $replace
+                && (
+                    $this->collectionIsReadOnly($path)
+                    || $this->collectionIsReadOnly($replace)
+                )
+            ) {
                 $this->toast()
                     ->error(__('Error'), __('This operation is not allowed.'))
                     ->send();
