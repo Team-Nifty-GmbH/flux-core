@@ -2,6 +2,7 @@
 
 namespace FluxErp\Livewire\Forms;
 
+use Error;
 use FluxErp\Actions\FluxAction;
 use FluxErp\Actions\Media\ReplaceMedia;
 use FluxErp\Actions\Media\UploadMedia;
@@ -26,7 +27,11 @@ class MediaUploadForm extends MediaForm
 
     public function __get(string $name): mixed
     {
-        return $this->{$name};
+        if ($name !== 'file') {
+            throw new Error('Cannot access protected property ' . static::class . '::$' . $name);
+        }
+
+        return $this->file;
     }
 
     public function __set(string $name, $value): void
