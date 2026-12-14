@@ -1,8 +1,19 @@
 <?php
 
+use FluxErp\Actions\BlockedFile\BlockFile;
+use FluxErp\Actions\Media\DeleteMedia;
+use FluxErp\Actions\Media\DeleteMediaCollection;
+use FluxErp\Livewire\Order\Attachments as OrderAttachments;
+use FluxErp\Models\Address;
+use FluxErp\Models\Contact;
+use FluxErp\Models\Currency;
 use FluxErp\Models\Media;
 use FluxErp\Models\MediaFolder;
+use FluxErp\Models\Order;
+use FluxErp\Models\OrderType;
+use FluxErp\Models\PaymentType;
 use FluxErp\Models\Permission;
+use FluxErp\Models\PriceList;
 use FluxErp\Models\Product;
 use FluxErp\Tests\Livewire\FolderTreeReadonlyTestClass;
 use FluxErp\Tests\Livewire\FolderTreeTestClass;
@@ -84,12 +95,14 @@ test('can move media from one folder to another', function (): void {
         'model_type' => morph_alias(Product::class),
         'model_id' => $this->product->getKey(),
     ]);
+    $this->product->mediaFolders()->attach($sourceFolder->getKey());
 
     $targetFolder = MediaFolder::create([
         'name' => 'Target Folder',
         'model_type' => morph_alias(Product::class),
         'model_id' => $this->product->getKey(),
     ]);
+    $this->product->mediaFolders()->attach($targetFolder->getKey());
 
     $media = $sourceFolder
         ->addMedia(UploadedFile::fake()->image('test.jpg'))
@@ -134,6 +147,7 @@ test('can move media from parent model to folder', function (): void {
         'model_type' => morph_alias(Product::class),
         'model_id' => $this->product->getKey(),
     ]);
+    $this->product->mediaFolders()->attach($targetFolder->getKey());
 
     $media = $this->product
         ->addMedia(UploadedFile::fake()->image('test.jpg'))
@@ -177,6 +191,7 @@ test('same-folder drag keeps the existing media row', function (): void {
         'model_type' => morph_alias(Product::class),
         'model_id' => $this->product->getKey(),
     ]);
+    $this->product->mediaFolders()->attach($folder->getKey());
 
     $media = $folder
         ->addMedia(UploadedFile::fake()->image('a.jpg'))
@@ -337,6 +352,7 @@ test('cannot move to readonly folder', function (): void {
         'model_type' => morph_alias(Product::class),
         'model_id' => $this->product->getKey(),
     ]);
+    $this->product->mediaFolders()->attach($sourceFolder->getKey());
 
     $readonlyFolder = MediaFolder::create([
         'name' => 'Readonly Folder',
@@ -344,6 +360,7 @@ test('cannot move to readonly folder', function (): void {
         'model_id' => $this->product->getKey(),
         'is_readonly' => true,
     ]);
+    $this->product->mediaFolders()->attach($readonlyFolder->getKey());
 
     $media = $sourceFolder
         ->addMedia(UploadedFile::fake()->image('test.jpg'))
@@ -379,12 +396,14 @@ test('cannot move when component is readonly', function (): void {
         'model_type' => morph_alias(Product::class),
         'model_id' => $this->product->getKey(),
     ]);
+    $this->product->mediaFolders()->attach($sourceFolder->getKey());
 
     $targetFolder = MediaFolder::create([
         'name' => 'Target Folder',
         'model_type' => morph_alias(Product::class),
         'model_id' => $this->product->getKey(),
     ]);
+    $this->product->mediaFolders()->attach($targetFolder->getKey());
 
     $media = $sourceFolder
         ->addMedia(UploadedFile::fake()->image('test.jpg'))
@@ -418,6 +437,7 @@ test('returns false when media not found', function (): void {
         'model_type' => morph_alias(Product::class),
         'model_id' => $this->product->getKey(),
     ]);
+    $this->product->mediaFolders()->attach($targetFolder->getKey());
 
     $subject = [
         'id' => 999999,
@@ -443,6 +463,7 @@ test('returns false when subject path cannot be determined', function (): void {
         'model_type' => morph_alias(Product::class),
         'model_id' => $this->product->getKey(),
     ]);
+    $this->product->mediaFolders()->attach($targetFolder->getKey());
 
     $subject = [
         'id' => 1,
@@ -468,6 +489,7 @@ test('returns false when target path cannot be determined', function (): void {
         'model_type' => morph_alias(Product::class),
         'model_id' => $this->product->getKey(),
     ]);
+    $this->product->mediaFolders()->attach($sourceFolder->getKey());
 
     $media = $sourceFolder
         ->addMedia(UploadedFile::fake()->image('test.jpg'))
@@ -543,6 +565,7 @@ test('cannot move folder to collection', function (): void {
         'model_type' => morph_alias(Product::class),
         'model_id' => $this->product->getKey(),
     ]);
+    $this->product->mediaFolders()->attach($folder->getKey());
 
     $subject = [
         'id' => $folder->getKey(),
@@ -663,6 +686,322 @@ test('the tree is rendered with the component instead of fetched afterwards', fu
 
     $component->assertSeeHtml('$wire.mediaTree')
         ->assertDontSeeHtml('tree="$wire.getTree()"');
+});
+
+test('cannot move media out of a readonly folder', function (): void {
+    Storage::fake('local');
+
+    $readonlyFolder = MediaFolder::create([
+        'name' => 'Readonly Folder',
+        'model_type' => morph_alias(Product::class),
+        'model_id' => $this->product->getKey(),
+    ]);
+    $this->product->mediaFolders()->attach($readonlyFolder->getKey());
+
+    $targetFolder = MediaFolder::create([
+        'name' => 'Target Folder',
+        'model_type' => morph_alias(Product::class),
+        'model_id' => $this->product->getKey(),
+    ]);
+    $this->product->mediaFolders()->attach($targetFolder->getKey());
+
+    $media = $readonlyFolder
+        ->addMedia(UploadedFile::fake()->image('test.jpg'))
+        ->toMediaCollection('files');
+
+    $readonlyFolder->update(['is_readonly' => true]);
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call(
+            'moveItem',
+            [
+                'id' => $media->getKey(),
+                'name' => $media->name,
+                'file_name' => $media->file_name,
+                'collection_name' => $media->collection_name,
+            ],
+            [
+                'id' => $targetFolder->getKey(),
+                'name' => $targetFolder->name,
+                'slug' => $targetFolder->slug,
+            ],
+            null,
+            null
+        )
+        ->assertReturned(false);
+
+    expect($media->refresh()->model_id)->toBe($readonlyFolder->getKey());
+});
+
+test('cannot move media into a subfolder of a readonly folder', function (): void {
+    Storage::fake('local');
+
+    $sourceFolder = MediaFolder::create([
+        'name' => 'Source Folder',
+        'model_type' => morph_alias(Product::class),
+        'model_id' => $this->product->getKey(),
+    ]);
+    $this->product->mediaFolders()->attach($sourceFolder->getKey());
+
+    $readonlyFolder = MediaFolder::create([
+        'name' => 'Readonly Folder',
+        'model_type' => morph_alias(Product::class),
+        'model_id' => $this->product->getKey(),
+        'is_readonly' => true,
+    ]);
+    $this->product->mediaFolders()->attach($readonlyFolder->getKey());
+
+    $subfolder = MediaFolder::create([
+        'name' => 'Subfolder',
+        'parent_id' => $readonlyFolder->getKey(),
+    ]);
+
+    $media = $sourceFolder
+        ->addMedia(UploadedFile::fake()->image('test.jpg'))
+        ->toMediaCollection('files');
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call(
+            'moveItem',
+            [
+                'id' => $media->getKey(),
+                'name' => $media->name,
+                'file_name' => $media->file_name,
+                'collection_name' => $media->collection_name,
+            ],
+            [
+                'id' => $subfolder->getKey(),
+                'name' => $subfolder->name,
+                'slug' => $subfolder->slug,
+            ],
+            null,
+            null
+        )
+        ->assertReturned(false);
+
+    expect($media->refresh()->model_id)->toBe($sourceFolder->getKey());
+});
+
+function folderTreeMediaNode(Media $media): array
+{
+    return [
+        'id' => $media->getKey(),
+        'name' => $media->name,
+        'file_name' => $media->file_name,
+        'collection_name' => $media->collection_name,
+    ];
+}
+
+function folderTreeFolderNode(MediaFolder $folder): array
+{
+    return [
+        'id' => $folder->getKey(),
+        'name' => $folder->name,
+        'slug' => $folder->slug,
+    ];
+}
+
+test('media in a folder of another record cannot be renamed or moved through this tree', function (): void {
+    Storage::fake('local');
+    $this->user->givePermissionTo(Permission::findOrCreate('action.media.update', 'web'));
+
+    $foreignProduct = Product::factory()->create();
+    $foreignFolder = MediaFolder::create(['name' => 'Foreign']);
+    $foreignProduct->mediaFolders()->attach($foreignFolder->getKey());
+    $foreignSubfolder = MediaFolder::create(['name' => 'Foreign sub', 'parent_id' => $foreignFolder->getKey()]);
+
+    $ownFolder = MediaFolder::create(['name' => 'Own']);
+    $this->product->mediaFolders()->attach($ownFolder->getKey());
+
+    $component = Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()]);
+
+    foreach ([$foreignFolder, $foreignSubfolder] as $folder) {
+        $media = $folder->addMedia(UploadedFile::fake()->image('test.jpg'))->toMediaCollection($folder->slug);
+
+        $component
+            ->call('saveMedia', ['id' => $media->getKey(), 'name' => 'Renamed'])
+            ->assertReturned(false)
+            ->call('moveItem', folderTreeMediaNode($media), folderTreeFolderNode($ownFolder), null, null)
+            ->assertReturned(false);
+
+        expect($media->refresh())
+            ->name->not->toBe('Renamed')
+            ->model_id->toBe($folder->getKey());
+    }
+});
+
+test('own media cannot be moved into a folder of another record', function (): void {
+    Storage::fake('local');
+
+    $foreignFolder = MediaFolder::create(['name' => 'Foreign']);
+    Product::factory()->create()->mediaFolders()->attach($foreignFolder->getKey());
+
+    $media = $this->product->addMedia(UploadedFile::fake()->image('test.jpg'))->toMediaCollection('files');
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call('moveItem', folderTreeMediaNode($media), folderTreeFolderNode($foreignFolder), null, null)
+        ->assertReturned(false);
+
+    expect($media->refresh())
+        ->model_type->toBe(morph_alias(Product::class))
+        ->model_id->toBe($this->product->getKey());
+});
+
+test('media in a subfolder of an own folder can be renamed through this tree', function (): void {
+    Storage::fake('local');
+    $this->user->givePermissionTo(Permission::findOrCreate('action.media.update', 'web'));
+
+    $folder = MediaFolder::create(['name' => 'Own']);
+    $this->product->mediaFolders()->attach($folder->getKey());
+    $subfolder = MediaFolder::create(['name' => 'Own sub', 'parent_id' => $folder->getKey()]);
+    $media = $subfolder->addMedia(UploadedFile::fake()->image('test.jpg'))->toMediaCollection($subfolder->slug);
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call('saveMedia', ['id' => $media->getKey(), 'name' => 'Renamed'])
+        ->assertReturned(fn (mixed $returned): bool => data_get($returned, 'name') === 'Renamed');
+
+    expect($media->refresh()->name)->toBe('Renamed');
+});
+
+test('a collection id never matches a folder by its leading digits', function (): void {
+    $folder = MediaFolder::create(['name' => 'Locked', 'is_readonly' => true, 'max_files' => 1]);
+    $this->product->mediaFolders()->attach($folder->getKey());
+    $collectionId = $folder->getKey() . 'a4f2b1-0b6c-4d1d-9f3a-2c5b7d8c9f01';
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call('readOnly', $collectionId, 'files')
+        ->assertReturned(false)
+        ->call('hasSingleFile', $collectionId, 'files')
+        ->assertReturned(false)
+        ->call('readOnly', $folder->getKey(), 'files')
+        ->assertReturned(true);
+});
+
+test('a collection holding a read-only folder cannot be renamed or moved', function (bool $lockSubfolder): void {
+    $folder = MediaFolder::create(['name' => 'Docs', 'parent_collection' => 'files']);
+    $this->product->mediaFolders()->attach($folder->getKey());
+    $subfolder = MediaFolder::create(['name' => 'Signed', 'parent_id' => $folder->getKey()]);
+    MediaFolder::query()
+        ->whereKey(($lockSubfolder ? $subfolder : $folder)->getKey())
+        ->update(['is_readonly' => true]);
+    $collection = ['id' => Str::uuid()->toString(), 'name' => 'Files', 'slug' => 'files'];
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call('saveFolder', array_merge($collection, ['name' => 'Renamed', 'path' => 'files']))
+        ->assertReturned(false)
+        ->call('moveItem', $collection, ['id' => Str::uuid()->toString(), 'name' => 'Images', 'slug' => 'images'], 'files', 'images')
+        ->assertReturned(false);
+
+    expect($folder->refresh()->parent_collection)->toBe('files');
+})->with(['locked folder' => [false], 'locked subfolder' => [true]]);
+
+test('a collection holding only writable folders can be renamed', function (): void {
+    $folder = MediaFolder::create(['name' => 'Docs', 'parent_collection' => 'files']);
+    $this->product->mediaFolders()->attach($folder->getKey());
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call('saveFolder', [
+            'id' => Str::uuid()->toString(),
+            'name' => 'Renamed',
+            'path' => 'files',
+        ])
+        ->assertReturned(fn (mixed $returned): bool => data_get($returned, 'slug') === 'renamed');
+
+    expect($folder->refresh()->parent_collection)->toBe('renamed');
+});
+
+test('media of another record cannot be deleted or blocked through this tree', function (): void {
+    Storage::fake('local');
+    $this->user->givePermissionTo([
+        Permission::findOrCreate('action.' . DeleteMedia::name(), 'web'),
+        Permission::findOrCreate('action.' . BlockFile::name(), 'web'),
+    ]);
+
+    $media = Product::factory()->create()
+        ->addMedia(UploadedFile::fake()->image('test.jpg'))
+        ->toMediaCollection('images');
+    $ownMedia = $this->product->addMedia(UploadedFile::fake()->image('own.jpg'))->toMediaCollection('images');
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call('delete', $media->getKey())
+        ->assertReturned(false)
+        ->call('blockFile', $media->getKey())
+        ->assertReturned(false)
+        ->call('delete', $ownMedia->getKey())
+        ->assertReturned(true);
+
+    expect(Media::query()->whereKey($media->getKey())->exists())->toBeTrue()
+        ->and(Media::query()->whereKey($ownMedia->getKey())->exists())->toBeFalse();
+});
+
+test('nothing is moved or renamed into a read-only collection', function (): void {
+    Storage::fake('local');
+    $contact = Contact::factory()->create();
+    $order = Order::factory()->create([
+        'order_type_id' => OrderType::factory()->create()->getKey(),
+        'address_invoice_id' => Address::factory()->create(['contact_id' => $contact->getKey()])->getKey(),
+        'contact_id' => $contact->getKey(),
+        'payment_type_id' => PaymentType::factory()
+            ->hasAttached($this->dbTenant, relationship: 'tenants')
+            ->create()
+            ->getKey(),
+        'price_list_id' => PriceList::factory()->create()->getKey(),
+        'tenant_id' => $this->dbTenant->getKey(),
+        'currency_id' => Currency::factory()->create()->getKey(),
+        'language_id' => $this->defaultLanguage->getKey(),
+    ]);
+    $media = $order->addMedia(UploadedFile::fake()->createWithContent('a.pdf', "%PDF-1.4\n%%EOF"))
+        ->toMediaCollection('files');
+    $invoice = $order->addMedia(UploadedFile::fake()->createWithContent('invoice.pdf', "%PDF-1.4\n%%EOF"))
+        ->toMediaCollection('invoice');
+    $this->user->givePermissionTo(Permission::findOrCreate('action.' . DeleteMediaCollection::name(), 'web'));
+
+    Livewire::test(OrderAttachments::class, ['modelId' => $order->getKey()])
+        ->call('deleteCollection', Str::uuid()->toString(), 'Invoice')
+        ->assertReturned(false)
+        ->call('moveItem', ['id' => Str::uuid()->toString(), 'name' => 'Invoice', 'slug' => 'INVOICE'], ['id' => Str::uuid()->toString(), 'name' => 'Files', 'slug' => 'files'], 'INVOICE', 'files')
+        ->assertReturned(false)
+        ->call('saveFolder', ['id' => Str::uuid()->toString(), 'name' => 'Archive', 'path' => 'Invoice'])
+        ->assertReturned(false)
+        ->call('moveItem', folderTreeMediaNode($media), ['id' => null, 'name' => 'Signature', 'slug' => 'Signature'], null, 'Signature')
+        ->assertReturned(false)
+        ->call('moveItem', folderTreeMediaNode($media), ['id' => null, 'name' => 'Invoice', 'slug' => 'invoice'], null, 'invoice')
+        ->assertReturned(false)
+        ->call('saveFolder', ['id' => Str::uuid()->toString(), 'name' => 'Invoice', 'path' => 'files'])
+        ->assertReturned(false);
+
+    expect($media->refresh()->collection_name)->toBe('files')
+        ->and($invoice->fresh()?->collection_name)->toBe('invoice');
+});
+
+test('moving or deleting a collection only touches that collection and its subcollections', function (): void {
+    Storage::fake('local');
+    $this->user->givePermissionTo(Permission::findOrCreate('action.' . DeleteMediaCollection::name(), 'web'));
+
+    $images = $this->product->addMedia(UploadedFile::fake()->image('a.jpg'))->toMediaCollection('images');
+    $nested = $this->product->addMedia(UploadedFile::fake()->image('b.jpg'))->toMediaCollection('images.sub');
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call('moveItem', ['id' => Str::uuid()->toString(), 'name' => 'Ima', 'slug' => 'ima'], ['id' => Str::uuid()->toString(), 'name' => 'Files', 'slug' => 'files'], 'ima', 'files')
+        ->call('deleteCollection', Str::uuid()->toString(), 'image_')
+        ->call('deleteCollection', Str::uuid()->toString(), '%');
+
+    expect($images->fresh()?->collection_name)->toBe('images')
+        ->and($nested->fresh()?->collection_name)->toBe('images.sub');
+});
+
+test('a collection can be renamed to a name with a quote', function (): void {
+    Storage::fake('local');
+    $media = $this->product->addMedia(UploadedFile::fake()->image('a.jpg'))->toMediaCollection('files.sub');
+    $folder = MediaFolder::create(['name' => 'Docs', 'parent_collection' => 'files']);
+    $this->product->mediaFolders()->attach($folder->getKey());
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call('saveFolder', ['id' => Str::uuid()->toString(), 'name' => "Bob's", 'path' => 'files'])
+        ->assertReturned(fn (mixed $returned): bool => data_get($returned, 'slug') === "bob's");
+
+    expect($media->refresh()->collection_name)->toBe("bob's.sub")
+        ->and($folder->refresh()->parent_collection)->toBe("bob's");
 });
 
 test('saving a translated collection folder without renaming it keeps the collection name', function (): void {

@@ -2,6 +2,7 @@
 
 namespace FluxErp\Traits\Model;
 
+use FluxErp\Helpers\Helper;
 use FluxErp\Models\Media as FluxMedia;
 use FluxErp\Models\MediaFolder;
 use FluxErp\Models\Scopes\FamilyTreeScope;
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
+use Normalizer;
 use Spatie\Image\Enums\Fit;
 use Spatie\Image\Exceptions\InvalidManipulation;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
@@ -17,6 +19,11 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
 trait InteractsWithMedia
 {
     use \Spatie\MediaLibrary\InteractsWithMedia;
+
+    public function mediaFolders(): MorphToMany
+    {
+        return $this->morphToMany(MediaFolder::class, 'model', 'media_folder_model');
+    }
 
     public function addMediaCollection(string $name): MediaCollection
     {
@@ -130,9 +137,52 @@ trait InteractsWithMedia
         return resolve_static(FluxMedia::class, 'class');
     }
 
-    public function mediaFolders(): MorphToMany
+    public function hasReadOnlyMedia(string $collectionName): bool
     {
-        return $this->morphToMany(MediaFolder::class, 'model', 'media_folder_model');
+        // the database compares case and accent insensitive, so check the names it actually matches
+        return $this->isReadOnlyMediaCollection($collectionName)
+            || $this->media()
+                ->where(function (Builder $query) use ($collectionName): void {
+                    $query->where(
+                        'collection_name',
+                        'LIKE',
+                        resolve_static(Helper::class, 'escapeLike', [$collectionName]) . '.%'
+                    )
+                        ->orWhere('collection_name', $collectionName);
+                })
+                ->distinct()
+                ->pluck('collection_name')
+                ->contains(fn (string $name): bool => $this->isReadOnlyMediaCollection($name))
+            || $this->mediaFolders()
+                ->where(function (Builder $query) use ($collectionName): void {
+                    $query->where(
+                        'parent_collection',
+                        'LIKE',
+                        resolve_static(Helper::class, 'escapeLike', [$collectionName]) . '.%'
+                    )
+                        ->orWhere('parent_collection', $collectionName);
+                })
+                ->get(['media_folders.id', 'media_folders.is_readonly'])
+                ->contains(fn (MediaFolder $folder): bool => $folder->is_readonly
+                    || $folder->getAllDescendantsQuery()->where('is_readonly', true)->exists()
+                );
+    }
+
+    public function isReadOnlyMediaCollection(string $collectionName): bool
+    {
+        // compare the base collection the way the database does: ignoring case, accents and padding
+        $normalize = fn (string $name): string => Str::of(Normalizer::normalize($name, Normalizer::FORM_KC) ?: $name)
+            ->replaceMatches('/\p{C}/u', '')
+            ->before('.')
+            ->ascii()
+            ->lower()
+            ->trim()
+            ->toString();
+
+        return $this->getRegisteredMediaCollections()
+            ->contains(fn (object $collection): bool => data_get($collection, 'readOnly') === true
+                && $normalize($collection->name) === $normalize($collectionName)
+            );
     }
 
     /**
