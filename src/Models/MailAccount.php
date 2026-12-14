@@ -15,6 +15,7 @@ use Illuminate\Contracts\Mail\Mailer;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Mail;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
@@ -343,10 +344,7 @@ class MailAccount extends FluxModel
     protected function isNewSentFolder(Folder $folder, ?string $sentPath): bool
     {
         $isSent = is_null($sentPath)
-            ? in_array($folder->name, [
-                'Sent', 'Sent Items', 'Sent Messages', 'Sent Mail',
-                'Gesendet', 'Gesendete Elemente', 'Gesendete Objekte', 'Gesendete Nachrichten',
-            ])
+            ? in_array($folder->name, $this->sentFolderNames())
             : $folder->path === $sentPath;
 
         return $isSent
@@ -356,15 +354,38 @@ class MailAccount extends FluxModel
     }
 
     /**
+     * @return array<int, string>
+     */
+    protected function sentFolderNames(): array
+    {
+        return resolve_static(Language::class, 'query')
+            ->pluck('language_code')
+            ->push(app()->getLocale())
+            ->unique()
+            ->flatMap(fn (string $locale): array => explode(
+                ',',
+                trans('Sent,Sent Items,Sent Messages,Sent Mail', [], $locale)
+            ))
+            ->map(fn (string $name): string => trim($name))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
      * Webklex keeps no SPECIAL-USE attribute on its folders, so the raw LIST answer is asked once per sync.
      * A server that does not answer it leaves the names to decide.
      */
     protected function specialUseSentPath(Client $client): ?string
     {
-        $folders = rescue(fn (): array => (array) $client->getConnection()->folders('', '*')->validatedData(), [], false);
+        $folders = rescue(
+            fn (): array => Arr::wrap($client->getConnection()->folders('', '*')->validatedData()),
+            [],
+            false
+        );
 
         foreach ($folders as $path => $folder) {
-            if (in_array('\\Sent', (array) data_get($folder, 'flags'), true)) {
+            if (in_array('\\Sent', Arr::wrap(data_get($folder, 'flags')), true)) {
                 return (string) $path;
             }
         }

@@ -1,5 +1,6 @@
 <?php
 
+use FluxErp\Models\Language;
 use FluxErp\Models\MailAccount;
 use FluxErp\Models\MailFolder;
 use Webklex\PHPIMAP\Client;
@@ -100,6 +101,7 @@ test('the folder sync marks an english sent folder', function (): void {
 });
 
 test('the folder sync marks a german sent folder by its name', function (string $name): void {
+    Language::factory()->create(['language_code' => 'de']);
     $mailAccount = MailAccount::factory()->create();
 
     syncFoldersFromServer($mailAccount, ['INBOX', $name]);
