@@ -25,3 +25,27 @@ test('renders successfully', function (): void {
     Livewire::test(SerialNumberView::class, ['id' => $serialNumber->id])
         ->assertOk();
 });
+
+test('saving keeps the form and stores the changed serial number', function (): void {
+    $serialNumber = SerialNumber::factory()->create(['serial_number' => 'SN-OLD']);
+
+    Livewire::test(SerialNumberView::class, ['id' => $serialNumber->id])
+        ->call('startEdit')
+        ->set('serialNumber.serial_number', 'SN-NEW')
+        ->call('save')
+        ->assertOk()
+        ->assertHasNoErrors()
+        ->assertSet('edit', false)
+        ->assertSet('serialNumber.id', $serialNumber->id)
+        ->assertSet('serialNumber.serial_number', 'SN-NEW');
+
+    expect($serialNumber->refresh()->serial_number)->toBe('SN-NEW');
+});
+
+test('the general tab binds read only to the edit state of the page', function (): void {
+    $serialNumber = SerialNumber::factory()->create();
+
+    Livewire::test(SerialNumberView::class, ['id' => $serialNumber->id])
+        ->assertSeeHtml('x-bind:readonly="!$wire.edit"')
+        ->assertDontSeeHtml('isEditing');
+});

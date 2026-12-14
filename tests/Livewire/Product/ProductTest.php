@@ -524,3 +524,14 @@ test('adding a property keeps the existing ones when the form holds them as a pl
     expect($this->product->productProperties()->pluck('product_properties.id')->sort()->values()->all())
         ->toBe($expected);
 });
+
+test('the general tab offers the serial number switch and saves it', function (): void {
+    Livewire::test(Product::class, ['id' => $this->product->id])
+        ->assertSeeHtml('wire:model="product.has_serial_numbers"')
+        ->set('product.has_serial_numbers', true)
+        ->call('save')
+        ->assertOk()
+        ->assertHasNoErrors();
+
+    expect($this->product->refresh()->has_serial_numbers)->toBeTrue();
+});
