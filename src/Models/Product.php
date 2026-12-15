@@ -59,6 +59,7 @@ class Product extends FluxModel implements HasMedia, HasMediaForeignKey, Interac
 
     protected array $inheritableFields = [
         'cover_media_id',
+        'ledger_account_id',
         'purchase_unit_id',
         'reference_unit_id',
         'unit_id',
@@ -236,6 +237,11 @@ class Product extends FluxModel implements HasMedia, HasMediaForeignKey, Interac
     public function coverMedia(): BelongsTo
     {
         return $this->belongsTo(Media::class, 'cover_media_id');
+    }
+
+    public function ledgerAccount(): BelongsTo
+    {
+        return $this->belongsTo(LedgerAccount::class);
     }
 
     public function lots(): HasMany

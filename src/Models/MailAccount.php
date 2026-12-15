@@ -6,6 +6,7 @@ use FluxErp\Actions\MailFolder\CreateMailFolder;
 use FluxErp\Actions\MailFolder\DeleteMailFolder;
 use FluxErp\Actions\MailFolder\UpdateMailFolder;
 use FluxErp\Events\MailAccount\Connecting;
+use FluxErp\Mail\MailDriverManager;
 use FluxErp\Models\Pivots\MailAccountUser;
 use FluxErp\Traits\Model\HasPackageFactory;
 use FluxErp\Traits\Model\HasUserModification;
@@ -137,7 +138,7 @@ class MailAccount extends FluxModel
      */
     public function connect(): ?Client
     {
-        if ($this->isSyncPaused()) {
+        if (! $this->usesImap() || $this->isSyncPaused()) {
             return null;
         }
 
@@ -303,6 +304,15 @@ class MailAccount extends FluxModel
             );
 
         return $folderIds;
+    }
+
+    public function usesImap(): bool
+    {
+        return in_array(
+            $this->protocol ?: 'imap',
+            app(MailDriverManager::class)->imapFamilyDriverNames(),
+            true
+        );
     }
 
     // Protected methods

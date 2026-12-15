@@ -89,10 +89,11 @@
                 :request="$receiverSearchRequest"
             />
             <div class="grow">
-                <x-input
+                <x-flux::editor
                     wire:model="mailMessage.subject"
-                    class="w-full"
+                    scope="mail"
                     :label="__('Subject')"
+                    :buttons="[]"
                 />
             </div>
             <hr />

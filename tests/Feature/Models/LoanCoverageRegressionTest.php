@@ -7,7 +7,9 @@ use FluxErp\Models\Loan;
 use FluxErp\Models\LoanInstallment;
 use FluxErp\Models\Pivots\LoanInstallmentTransaction;
 use FluxErp\Models\Transaction;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 beforeEach(function (): void {
     $this->loan = Loan::factory()->create([
@@ -168,4 +170,54 @@ test('the migration recalculates remaining and progress from the partial repayme
 
     expect($this->loan->refresh()->remaining)->toEqual(9000)
         ->and($this->loan->progress)->toEqual(0.25);
+});
+
+test('the migration recalculates remaining on sqlite', function (): void {
+    config(['database.connections.sqlite_migration' => [
+        'driver' => 'sqlite',
+        'database' => ':memory:',
+        'prefix' => '',
+    ]]);
+    $defaultConnection = DB::getDefaultConnection();
+    DB::setDefaultConnection('sqlite_migration');
+
+    try {
+        Schema::create('loans', function (Blueprint $table): void {
+            $table->id();
+            $table->decimal('amount', 40, 10);
+            $table->decimal('remaining', 40, 10)->nullable();
+            $table->decimal('progress', 40, 10)->nullable();
+        });
+        Schema::create('loan_installments', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('loan_id');
+            $table->decimal('principal_amount', 40, 10);
+            $table->decimal('interest_amount', 40, 10);
+            $table->boolean('is_paid')->default(false);
+            $table->timestamp('deleted_at')->nullable();
+        });
+        Schema::create('loan_installment_transaction', function (Blueprint $table): void {
+            $table->id('pivot_id');
+            $table->unsignedBigInteger('loan_installment_id');
+            $table->decimal('amount', 40, 10);
+            $table->boolean('is_accepted')->default(false);
+        });
+        DB::table('loans')->insert(['id' => 1, 'amount' => 12000, 'remaining' => 12000, 'progress' => 0]);
+        DB::table('loan_installments')->insert([
+            ['id' => 1, 'loan_id' => 1, 'principal_amount' => 6000, 'interest_amount' => 60],
+            ['id' => 2, 'loan_id' => 1, 'principal_amount' => 6000, 'interest_amount' => 30],
+        ]);
+        DB::table('loan_installment_transaction')->insert([
+            ['loan_installment_id' => 1, 'amount' => -3060, 'is_accepted' => true],
+            ['loan_installment_id' => 2, 'amount' => 500, 'is_accepted' => true],
+        ]);
+
+        (require __DIR__ . '/../../../database/migrations/2026_11_25_000001_recalculate_remaining_of_loans.php')->up();
+
+        $loan = DB::table('loans')->where('id', 1)->first();
+    } finally {
+        DB::setDefaultConnection($defaultConnection);
+    }
+
+    expect(bccomp('9000', (string) $loan->remaining, 2))->toBe(0);
 });

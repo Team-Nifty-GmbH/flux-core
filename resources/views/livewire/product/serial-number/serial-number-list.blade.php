@@ -1,4 +1,4 @@
-<x-modal id="create-serial-number-modal">
+<x-modal id="create-serial-number-modal" :title="__('New Serial Number')">
     <div class="flex flex-col gap-1.5">
         <x-select.styled
             :label="__('Product')"
@@ -61,14 +61,15 @@
             light
             flat
             :text="__('Cancel')"
-            x-on:click="$closeModal('create-serial-number-modal')"
+            x-on:click="$tsui.close.modal('create-serial-number-modal')"
         />
         <x-button
             color="indigo"
             :text="__('Save')"
             x-on:click="
                 $wire.save().then((success) => {
-                    if (success) $closeModal('create-serial-number-modal');
+                    if (success)
+                        $tsui.close.modal('create-serial-number-modal');
                 })
             "
         />
