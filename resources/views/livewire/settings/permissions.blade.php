@@ -49,7 +49,9 @@
                 wire:model="roleForm.has_sanctum_mirror"
                 :label="__('Also for API and AI')"
                 :hint="__('Keeps a role of the same name for API and AI clients with the same permissions and users.')"
-                x-on:change="$wire.permissions = await $wire.getPermissionTree()"
+                x-on:change="
+                    $wire.permissions = await $wire.getPermissionTree()
+                "
             />
         </div>
         <div>
