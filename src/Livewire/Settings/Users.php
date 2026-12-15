@@ -3,6 +3,7 @@
 namespace FluxErp\Livewire\Settings;
 
 use FluxErp\Actions\User\CreateUser;
+use FluxErp\Actions\User\SendUserInvitation;
 use FluxErp\Actions\User\UpdateUser;
 use FluxErp\Livewire\DataTables\UserList;
 use FluxErp\Livewire\Forms\UserForm;
@@ -39,7 +40,38 @@ class Users extends UserList
                 ->icon('pencil')
                 ->when(resolve_static(UpdateUser::class, 'canPerformAction', [false]))
                 ->wireClick('edit(record.id)'),
+            DataTableButton::make()
+                ->text(__('Resend invitation'))
+                ->color('indigo')
+                ->icon('envelope')
+                ->attributes([
+                    'x-cloak',
+                    'x-show' => 'record.invited_at',
+                    'wire:click' => 'resendInvitation(record.id)',
+                ])
+                ->when(resolve_static(SendUserInvitation::class, 'canPerformAction', [false])),
         ];
+    }
+
+    #[Renderless]
+    public function resendInvitation(User $user): void
+    {
+        try {
+            SendUserInvitation::make(['id' => $user->getKey()])
+                ->checkPermission()
+                ->validate()
+                ->execute();
+        } catch (ValidationException|UnauthorizedException $e) {
+            exception_to_notifications($e, $this);
+
+            return;
+        }
+
+        $this->toast()
+            ->success(__('Invitation sent'))
+            ->send();
+
+        $this->loadData();
     }
 
     #[Renderless]
