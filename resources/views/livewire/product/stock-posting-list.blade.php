@@ -37,6 +37,7 @@
 >
     <x-modal
         id="create-stock-posting-modal"
+        :title="__('New Stock Posting')"
         x-on:open="
             $tallstackuiSelect('stock-posting-storage-area-id').clear();
             setStorageAreaSearch();
@@ -198,7 +199,10 @@
                     ]"
                 />
             @endif
-            <x-number wire:model="stockTransfer.amount" :label="__('Amount')" />
+            <x-number
+                wire:model="stockTransfer.amount"
+                :label="__('Quantity')"
+            />
             <x-textarea
                 wire:model="stockTransfer.description"
                 :label="__('Description')"

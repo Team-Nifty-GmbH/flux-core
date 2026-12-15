@@ -13,7 +13,7 @@ class RichTextSanitizer
             return null;
         }
 
-        return strtr(
+        $sanitized = strtr(
             new HtmlSanitizer(
                 new HtmlSanitizerConfig()
                     ->allowSafeElements()
@@ -37,6 +37,14 @@ class RichTextSanitizer
             )
                 ->sanitize($html),
             ['&#43;' => '+', '&#61;' => '=', '&#64;' => '@', '&#96;' => '`']
+        );
+
+        // Quotes are harmless in text, only an attribute value needs them encoded. Every attribute value
+        // leaves the sanitizer with < and > encoded, so everything between tags is text.
+        return preg_replace_callback(
+            '/[^<>]+(?=<|$)/',
+            fn (array $text): string => strtr($text[0], ['&#34;' => '"', '&#039;' => '\'']),
+            $sanitized
         );
     }
 }

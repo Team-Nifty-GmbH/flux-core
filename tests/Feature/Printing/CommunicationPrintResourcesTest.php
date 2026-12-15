@@ -3,7 +3,6 @@
 use FluxErp\Actions\Printing;
 use FluxErp\Models\Communication;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Str;
 
 function printCommunicationView(Communication $communication, bool $html): mixed
 {
@@ -46,27 +45,8 @@ test('the communication print keeps only embedded images of the mail', function 
         ->not->toContain($media->getUrl());
 });
 
-test('the communication print loads no resources from local or own hosts', function (): void {
-    $communication = Communication::factory()->create([
-        'communication_type_enum' => 'mail',
-        'to' => [],
-        'html_body' => '<p>Hello</p>',
-    ]);
-
-    $hosts = printCommunicationView($communication, false)
-        ->pdf
-        ->getDomPDF()
-        ->getOptions()
-        ->getAllowedRemoteHosts();
-
-    expect($hosts)
-        ->not->toContain('localhost')
-        ->not->toContain('127.0.0.1')
-        ->not->toContain(Str::after(config('app.url'), '://'));
-});
-
-test('the communication print loads no resources from own hosts when remote hosts are configured', function (): void {
-    config(['dompdf.options.allowed_remote_hosts' => ['localhost', 'app.example.com']]);
+test('the communication print loads the template resources from own hosts but none from local hosts', function (): void {
+    config(['app.url' => 'https://flux.example.com']);
 
     $communication = Communication::factory()->create([
         'communication_type_enum' => 'mail',
@@ -81,8 +61,46 @@ test('the communication print loads no resources from own hosts when remote host
             ->getOptions()
             ->getAllowedRemoteHosts()
     )
+        ->toContain('flux.example.com')
         ->not->toContain('localhost')
-        ->not->toContain('app.example.com');
+        ->not->toContain('127.0.0.1');
+});
+
+test('the communication print loads no local hosts when remote hosts are configured', function (): void {
+    config(['dompdf.options.allowed_remote_hosts' => ['localhost', '127.0.0.1', 'app.example.com']]);
+
+    $communication = Communication::factory()->create([
+        'communication_type_enum' => 'mail',
+        'to' => [],
+        'html_body' => '<p>Hello</p>',
+    ]);
+
+    expect(
+        printCommunicationView($communication, false)
+            ->pdf
+            ->getDomPDF()
+            ->getOptions()
+            ->getAllowedRemoteHosts()
+    )
+        ->toContain('app.example.com')
+        ->not->toContain('localhost')
+        ->not->toContain('127.0.0.1');
+});
+
+test('the communication print drops css urls from the mail', function (): void {
+    $communication = Communication::factory()->create([
+        'communication_type_enum' => 'mail',
+        'to' => [],
+        'html_body' => '<p style="color: red; background-image: url(https://flux.example.com/track.gif)">Hello</p>'
+            . '<div style="background: U\\52L(https://flux.example.com/escaped.gif)">World</div>',
+    ]);
+
+    expect(printCommunicationView($communication, true)->toHtml())
+        ->toContain('Hello')
+        ->toContain('World')
+        ->toContain('color: red')
+        ->not->toContain('flux.example.com/track.gif')
+        ->not->toContain('flux.example.com/escaped.gif');
 });
 
 test('the communication print renders a full mail document the same with and without images', function (): void {

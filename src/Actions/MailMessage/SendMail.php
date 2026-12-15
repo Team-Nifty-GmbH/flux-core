@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\SerializableClosure\SerializableClosure;
 use Laravel\SerializableClosure\Serializers\Signed;
@@ -118,10 +119,18 @@ class SendMail extends DispatchableFluxAction
             $templateValue = html_entity_decode($template->{$field} ?? '');
             $givenValue = html_entity_decode($this->getData($field) ?? '');
 
-            if (! $givenValue || $givenValue === $templateValue) {
-                $this->data[$field] = $templateData
-                    ? (string) render_editor_blade($templateValue, $templateData, true)
-                    : $templateValue;
+            $isUnchanged = $field === 'subject'
+                ? Str::squish(strip_tags($givenValue)) === Str::squish(strip_tags($templateValue))
+                : $givenValue === $templateValue;
+
+            if (! $givenValue || $isUnchanged) {
+                try {
+                    $this->data[$field] = $templateData
+                        ? (string) render_editor_blade($templateValue, $templateData, true)
+                        : $templateValue;
+                } catch (Throwable) {
+                    $errors[$field] = ['The template could not be rendered, check the variables it uses.'];
+                }
 
                 continue;
             }
@@ -253,6 +262,15 @@ class SendMail extends DispatchableFluxAction
             if ($template) {
                 $this->applyTemplate($template);
             }
+        }
+
+        if (! blank($this->getData('subject'))) {
+            $this->data['subject'] = render_mail_subject(
+                $this->getData('subject'),
+                $bladeParameters instanceof SerializableClosure
+                    ? $bladeParameters->getClosure()()
+                    : $bladeParameters ?? []
+            );
         }
 
         // a path is attached as it is, so it may only point at a staged upload
