@@ -238,8 +238,74 @@ test('purchase invoice from mail message only for invoice files', function (): v
         ->values()
         ->all();
 
-    expect($fileNames)->toBe(['invoice.pdf', 'receipt.png', 'xrechnung.xml']);
+    expect($fileNames)->toBe(['invoice.pdf', 'receipt.png']);
 });
+
+test('purchase invoice from mail message skips an e-invoice xml next to its pdf', function (
+    array $attachments,
+    array $expected
+): void {
+    Event::fake('action.executed: ' . CreateMailMessage::class);
+
+    $mailFolder = MailFolder::factory()->create([
+        'mail_account_id' => $this->mailAccount->getKey(),
+        'can_create_purchase_invoice' => true,
+    ]);
+
+    $action = CreateMailMessage::make([
+        'mail_account_id' => $this->mailAccount->getKey(),
+        'mail_folder_id' => $mailFolder->getKey(),
+        'from' => 'Supplier <' . $this->address->email_primary . '>',
+        'to' => [$this->mailAccount->email],
+        'subject' => Str::uuid()->toString(),
+        'text_body' => faker()->text(),
+        'communication_type_enum' => 'mail',
+        'date' => now()->format('Y-m-d H:i:s'),
+        'tags' => [],
+    ]);
+    $message = $action->validate()->execute();
+
+    $knownPdf = "%PDF-1.4\n" . Str::uuid();
+    PurchaseInvoice::factory()->create(['hash' => md5($knownPdf)]);
+
+    foreach ($attachments as $fileName) {
+        $message->addMediaFromString(
+            match (true) {
+                $fileName === 'AGB.pdf' => $knownPdf,
+                str_ends_with($fileName, '.pdf') => "%PDF-1.4\n" . random_bytes(2048),
+                default => '<?xml version="1.0"?><Invoice>' . Str::uuid() . '</Invoice>',
+            }
+        )
+            ->usingFileName($fileName)
+            ->toMediaCollection('attachments');
+    }
+    $message->refresh();
+
+    (new CreateMailExecutedSubscriber())->handle($action);
+
+    $fileNames = PurchaseInvoice::query()
+        ->whereHas('communications', fn (Builder $query) => $query->whereKey($message->getKey()))
+        ->with('media')
+        ->get()
+        ->map(fn (PurchaseInvoice $purchaseInvoice) => $purchaseInvoice->getFirstMedia('purchase_invoice')?->file_name)
+        ->sort()
+        ->values()
+        ->all();
+
+    expect($fileNames)->toBe($expected);
+})->with([
+    'pdf with xml' => [['RE-1001.pdf', 'xrechnung.xml'], ['RE-1001.pdf']],
+    'xml only' => [['xrechnung.xml'], ['xrechnung.xml']],
+    'two pdfs with matching xml' => [
+        ['RE-1001.pdf', 'RE-1001.xml', 'RE-1002.pdf', 're-1002.XML'],
+        ['RE-1001.pdf', 'RE-1002.pdf'],
+    ],
+    'two pdfs with unmatched xml' => [
+        ['RE-1001.pdf', 'RE-1002.pdf', 'xrechnung.xml'],
+        ['RE-1001.pdf', 'RE-1002.pdf', 'xrechnung.xml'],
+    ],
+    'xml next to an already imported pdf' => [['AGB.pdf', 'xrechnung.xml'], ['xrechnung.xml']],
+]);
 
 test('create ticket from mail message', function (): void {
     Event::fake('action.executed: ' . CreateMailMessage::class);

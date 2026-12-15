@@ -56,7 +56,7 @@ class CreateMediaFolder extends FluxAction
                 ->first(['id', 'max_files', 'is_readonly']);
 
             // Disallow creating folder into a readonly folder
-            if ($parentFolder?->is_readonly) {
+            if ($parentFolder?->isReadOnly()) {
                 $errors[] = 'Folder is read-only';
             }
 

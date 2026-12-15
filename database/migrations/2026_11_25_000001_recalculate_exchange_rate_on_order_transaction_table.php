@@ -11,7 +11,11 @@ return new class() extends Migration
             ->whereNotNull('order_currency_amount')
             ->where('amount', '<>', 0)
             ->update([
-                'exchange_rate' => DB::raw('TRUNCATE(order_currency_amount / amount, 10)'),
+                'exchange_rate' => DB::raw(
+                    DB::getDriverName() === 'sqlite'
+                        ? 'CAST(order_currency_amount * 10000000000 / amount AS INTEGER) / 10000000000.0'
+                        : 'TRUNCATE(order_currency_amount / amount, 10)'
+                ),
             ]);
     }
 

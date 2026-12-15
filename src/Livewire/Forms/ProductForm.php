@@ -69,6 +69,8 @@ class ProductForm extends FluxForm
 
     public ?bool $is_shipping_item = false;
 
+    public ?int $ledger_account_id = null;
+
     public ?int $max_delivery_time = null;
 
     public ?float $max_purchase = null;
