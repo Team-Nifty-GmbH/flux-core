@@ -42,7 +42,11 @@
                             wire:model="userForm.is_active"
                             class="col-span-2"
                         />
-                        <div x-show="! $wire.userForm.id" x-cloak class="col-span-2">
+                        <div
+                            x-show="!$wire.userForm.id"
+                            x-cloak
+                            class="col-span-2"
+                        >
                             <x-toggle
                                 :label="__('Send invitation')"
                                 :hint="__('The user gets a mail with a link to set the password, valid for seven days.')"
@@ -50,7 +54,7 @@
                             />
                         </div>
                         <div
-                            x-show="! $wire.userForm.send_invitation"
+                            x-show="!$wire.userForm.send_invitation"
                             x-cloak
                             class="col-span-2 flex flex-col gap-4"
                         >
