@@ -36,14 +36,12 @@ trait HasAttributeTranslations
                 return;
             }
 
-            // Localized in bulk once the model lands in its TranslatableCollection.
             $model->pendingTranslationLanguageId = $languageId;
         });
 
         static::saving(function (Model $model): void {
             $languageId = static::resolveLanguageId();
 
-            // A model still pending holds base values, treating them as translations would delete the real ones.
             if (is_null($languageId)
                 || $model->translations !== null
                 || ! is_null($model->pendingTranslationLanguageId)
@@ -146,7 +144,6 @@ trait HasAttributeTranslations
                     ->where('language_code', $locale)
                     ->value('id') ?? 0;
 
-                // A locale without language is cached as 0 for a short while only, so it heals on its own.
                 Cache::memo()->put($cacheKey, $languageId, $languageId ? null : now()->addMinutes(10));
             }
 
@@ -188,14 +185,6 @@ trait HasAttributeTranslations
             ->value('value');
     }
 
-    public function pullPendingTranslationLanguageId(): ?int
-    {
-        $languageId = $this->pendingTranslationLanguageId;
-        $this->pendingTranslationLanguageId = null;
-
-        return $languageId;
-    }
-
     public function isTranslatable(string $attribute): bool
     {
         return in_array($attribute, $this->getTranslatableAttributes());
@@ -227,5 +216,13 @@ trait HasAttributeTranslations
     public function newCollection(array $models = []): Collection
     {
         return app(TranslatableCollection::class, ['items' => $models]);
+    }
+
+    public function pullPendingTranslationLanguageId(): ?int
+    {
+        $languageId = $this->pendingTranslationLanguageId;
+        $this->pendingTranslationLanguageId = null;
+
+        return $languageId;
     }
 }

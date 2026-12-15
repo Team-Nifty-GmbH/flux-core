@@ -33,8 +33,8 @@ class TranslatableCollection extends Collection
         foreach ($this->items as $model) {
             if (! $model instanceof Model
                 || ! method_exists($model, 'pullPendingTranslationLanguageId')
-                || is_null($languageId = $model->pullPendingTranslationLanguageId())
                 || is_null($model->getKey())
+                || is_null($languageId = $model->pullPendingTranslationLanguageId())
             ) {
                 continue;
             }
@@ -55,7 +55,6 @@ class TranslatableCollection extends Collection
 
                 foreach ($models as $model) {
                     if ($modelTranslations = $translations->get($model->getKey())) {
-                        // Only loaded columns, a translation must not add a column a partial select left out.
                         $model->fill(array_intersect_key(
                             $modelTranslations->pluck('value', 'attribute')->all(),
                             $model->getAttributes()
