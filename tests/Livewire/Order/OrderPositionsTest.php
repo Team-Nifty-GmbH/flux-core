@@ -599,6 +599,211 @@ test('move position with parent converts zero-based index', function (): void {
         ->and($updatedPosition->sort_number)->toEqual(1);
 });
 
+test('move position lands at dropped index when sort numbers have gaps', function (): void {
+    OrderPosition::factory()->count(4)->create([
+        'order_id' => $this->order->id,
+        'tenant_id' => $this->dbTenant->getKey(),
+        'is_free_text' => false,
+        'is_alternative' => false,
+    ]);
+
+    $positions = $this->order->orderPositions()->ordered()->get();
+    foreach ($positions->values() as $index => $position) {
+        DB::table('order_positions')->where('id', $position->id)->update(['sort_number' => $index * 2 + 1]);
+    }
+
+    $first = $positions->first();
+
+    Livewire::test(OrderPositions::class, ['order' => $this->orderForm])
+        ->call('movePosition', $first, $positions->count() - 1)
+        ->assertOk()
+        ->assertHasNoErrors();
+
+    $sorted = $this->order->orderPositions()->ordered()->get();
+    expect($sorted->last()->id)->toEqual($first->id)
+        ->and($sorted->pluck('sort_number')->all())->toEqual(range(1, $positions->count()));
+});
+
+test('setting a sort number beyond the last position keeps numbering contiguous', function (): void {
+    OrderPosition::factory()->count(3)->create([
+        'order_id' => $this->order->id,
+        'tenant_id' => $this->dbTenant->getKey(),
+        'is_free_text' => false,
+        'is_alternative' => false,
+    ]);
+
+    $first = $this->order->orderPositions()->ordered()->first();
+
+    UpdateOrderPosition::make(['id' => $first->id, 'sort_number' => 99])
+        ->validate()
+        ->execute();
+
+    $sorted = $this->order->orderPositions()->ordered()->get();
+    expect($sorted->last()->id)->toEqual($first->id)
+        ->and($sorted->pluck('sort_number')->all())->toEqual(range(1, $sorted->count()));
+});
+
+test('move position to an index matching its stale sort number still moves it', function (): void {
+    OrderPosition::factory()->count(4)->create([
+        'order_id' => $this->order->id,
+        'tenant_id' => $this->dbTenant->getKey(),
+        'is_free_text' => false,
+        'is_alternative' => false,
+    ]);
+
+    $positions = $this->order->orderPositions()->ordered()->get()->values();
+    foreach ($positions as $index => $position) {
+        DB::table('order_positions')->where('id', $position->id)->update(['sort_number' => $index * 2 + 1]);
+    }
+
+    // Second row has sort_number 3, dropped at index 2 which is slot 3
+    Livewire::test(OrderPositions::class, ['order' => $this->orderForm])
+        ->call('movePosition', $positions[1]->fresh(), 2)
+        ->assertOk()
+        ->assertHasNoErrors();
+
+    $sorted = $this->order->orderPositions()->ordered()->get();
+    expect($sorted->pluck('id')->all())
+        ->toEqual([
+            $positions[0]->id,
+            $positions[2]->id,
+            $positions[1]->id,
+            ...$positions->slice(3)->pluck('id')->all(),
+        ])
+        ->and($sorted->pluck('sort_number')->all())->toEqual(range(1, $positions->count()));
+});
+
+test('setting a sort number with gaps where the clamped target equals the stale value moves the position', function (): void {
+    // Together with the fixture position: three rows, numbered 1, 3, 5 below
+    OrderPosition::factory()->count(2)->create([
+        'order_id' => $this->order->id,
+        'tenant_id' => $this->dbTenant->getKey(),
+        'is_free_text' => false,
+        'is_alternative' => false,
+    ]);
+
+    $positions = $this->order->orderPositions()->ordered()->get()->values();
+    foreach ($positions as $index => $position) {
+        DB::table('order_positions')->where('id', $position->id)->update(['sort_number' => $index * 2 + 1]);
+    }
+
+    UpdateOrderPosition::make(['id' => $positions[1]->id, 'sort_number' => 99])
+        ->validate()
+        ->execute();
+
+    // 99 clamps to 3, which equals the stale sort_number of the middle row
+    $sorted = $this->order->orderPositions()->ordered()->get();
+    expect($sorted->pluck('id')->all())
+        ->toEqual([$positions[0]->id, $positions[2]->id, $positions[1]->id])
+        ->and($sorted->pluck('sort_number')->all())->toEqual(range(1, $positions->count()));
+});
+
+test('editing a position keeps its place when sort numbers have gaps', function (): void {
+    OrderPosition::factory()->count(2)->create([
+        'order_id' => $this->order->id,
+        'tenant_id' => $this->dbTenant->getKey(),
+        'price_list_id' => $this->priceList->id,
+        'vat_rate_id' => $this->vatRate->id,
+        'is_free_text' => false,
+        'is_alternative' => false,
+    ]);
+
+    $positions = $this->order->orderPositions()->ordered()->get()->values();
+    foreach ($positions as $index => $position) {
+        DB::table('order_positions')->where('id', $position->id)->update(['sort_number' => $index * 2 + 1]);
+    }
+
+    Livewire::test(OrderPositions::class, ['order' => $this->orderForm])
+        ->call('editOrderPosition', $positions[1]->fresh())
+        ->set('orderPosition.name', 'renamed')
+        ->call('addOrderPosition')
+        ->assertHasNoErrors();
+
+    expect($positions[1]->fresh()->name)->toEqual('renamed')
+        ->and($this->order->orderPositions()->ordered()->pluck('id')->all())
+        ->toEqual($positions->pluck('id')->all());
+});
+
+test('dropping a position on its own place renumbers the slug positions', function (): void {
+    OrderPosition::factory()->count(2)->create([
+        'order_id' => $this->order->id,
+        'tenant_id' => $this->dbTenant->getKey(),
+        'is_free_text' => false,
+        'is_alternative' => false,
+    ]);
+
+    $positions = $this->order->orderPositions()->ordered()->get()->values();
+    foreach ($positions as $index => $position) {
+        DB::table('order_positions')->where('id', $position->id)->update(['sort_number' => $index * 2 + 1]);
+    }
+    $this->order->recalculateOrderPositionSlugPositions();
+
+    Livewire::test(OrderPositions::class, ['order' => $this->orderForm])
+        ->call('movePosition', $positions[2]->fresh(), 2)
+        ->assertHasNoErrors();
+
+    expect(
+        $this->order->orderPositions()
+            ->ordered()
+            ->pluck('slug_position')
+            ->map(fn (string $slug): int => (int) $slug)
+            ->all()
+    )->toEqual([1, 2, 3]);
+});
+
+test('requesting the slot a position already holds renumbers the slug positions', function (): void {
+    OrderPosition::factory()->count(2)->create([
+        'order_id' => $this->order->id,
+        'tenant_id' => $this->dbTenant->getKey(),
+        'is_free_text' => false,
+        'is_alternative' => false,
+    ]);
+
+    $positions = $this->order->orderPositions()->ordered()->get()->values();
+    foreach ($positions as $index => $position) {
+        DB::table('order_positions')->where('id', $position->id)->update(['sort_number' => $index * 2 + 1]);
+    }
+    $this->order->recalculateOrderPositionSlugPositions();
+
+    UpdateOrderPosition::make(['id' => $positions[1]->id, 'sort_number' => 2])
+        ->validate()
+        ->execute();
+
+    expect(
+        $this->order->orderPositions()
+            ->ordered()
+            ->pluck('slug_position')
+            ->map(fn (string $slug): int => (int) $slug)
+            ->all()
+    )->toEqual([1, 2, 3]);
+});
+
+test('moving into another group lands at the slot equal to the old sort number', function (): void {
+    $attributes = [
+        'order_id' => $this->order->id,
+        'tenant_id' => $this->dbTenant->getKey(),
+        'is_free_text' => false,
+        'is_alternative' => false,
+    ];
+
+    $moved = OrderPosition::factory()->create($attributes);
+    $group = OrderPosition::factory()->create(array_merge($attributes, ['is_free_text' => true]));
+    $firstChild = OrderPosition::factory()->create(array_merge($attributes, ['parent_id' => $group->id]));
+    $secondChild = OrderPosition::factory()->create(array_merge($attributes, ['parent_id' => $group->id]));
+
+    expect($moved->fresh()->sort_number)->toEqual(2);
+
+    Livewire::test(OrderPositions::class, ['order' => $this->orderForm])
+        ->call('movePosition', $moved->fresh(), 1, $group->id)
+        ->assertHasNoErrors();
+
+    $children = $this->order->orderPositions()->where('parent_id', $group->id)->ordered()->get();
+    expect($children->pluck('id')->all())->toEqual([$firstChild->id, $moved->id, $secondChild->id])
+        ->and($children->pluck('sort_number')->all())->toEqual([1, 2, 3])
+        ->and($this->order->orderPositions()->whereNull('parent_id')->ordered()->pluck('sort_number')->all())
+        ->toEqual([1, 2]);
+});
+
 test('quick add order position', function (): void {
     $orderPositionCount = $this->order->orderPositions()->count();
 
@@ -718,6 +923,17 @@ test('switch view to table', function (): void {
 
     $data = $component->instance()->getDataForTesting();
     expect($data)->not->toBeEmpty();
+});
+
+test('switch view back to table renders the positions', function (): void {
+    $name = $this->order->orderPositions()->first()->name;
+
+    Livewire::test(OrderPositions::class, ['order' => $this->orderForm])
+        ->assertSee($name)
+        ->call('switchView', 'list')
+        ->call('switchView', 'table')
+        ->assertOk()
+        ->assertSee($name);
 });
 
 test('add order position uses product translation based on order language', function (): void {
