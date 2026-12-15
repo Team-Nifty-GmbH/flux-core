@@ -35,12 +35,24 @@ class UpdateRolePermissions extends FluxAction
             ->whereKey($this->data['id'])
             ->first();
 
+        $sanctumOnlyPermissions = $role->sanctumOnlyPermissionIds($this->data['permissions']);
+        $permissions = array_diff($this->data['permissions'], $sanctumOnlyPermissions);
+
         if ($this->data['give']) {
-            $role->givePermissionTo($this->data['permissions']);
+            $role->givePermissionTo($permissions);
         } else {
-            foreach ($this->data['permissions'] as $permission) {
+            foreach ($permissions as $permission) {
                 $role->revokePermissionTo($permission);
             }
+        }
+
+        $role->syncSanctumMirror();
+
+        if ($sanctumOnlyPermissions) {
+            $mirror = $role->sanctumMirror();
+            $this->data['give']
+                ? $mirror->givePermissionTo($sanctumOnlyPermissions)
+                : $mirror->revokePermissionTo($sanctumOnlyPermissions);
         }
 
         return $role->permissions->toArray();

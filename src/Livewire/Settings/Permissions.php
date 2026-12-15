@@ -119,6 +119,15 @@ class Permissions extends RoleList
             ->pluck('id', 'name')
             ->toArray();
 
+        // A role mirrored to sanctum also grants the permissions that exist there only.
+        if ($this->roleForm->has_sanctum_mirror && $this->roleForm->guard_name !== 'sanctum') {
+            $permissions += Permission::query()
+                ->where('guard_name', 'sanctum')
+                ->whereNotIn('name', array_keys($permissions))
+                ->pluck('id', 'name')
+                ->toArray();
+        }
+
         return $this->preparePermissions(Arr::undotToTree(
             array: $permissions,
             translate: fn (string $key) => $key === 'get' ? __('permission.get') : __(Str::headline($key))

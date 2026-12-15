@@ -41,11 +41,7 @@ class UpdateUserRoles extends FluxAction
 
         if ($this->data['sync'] ?? false) {
             $user->syncRoles($roles);
-
-            return $user->roles->toArray();
-        }
-
-        if ($this->data['assign']) {
+        } elseif ($this->data['assign']) {
             $user->assignRole($roles);
         } else {
             foreach ($roles as $role) {
@@ -53,6 +49,12 @@ class UpdateUserRoles extends FluxAction
             }
         }
 
-        return $user->roles->toArray();
+        // A sync also detaches the mirror roles, so every mirror is brought back in line.
+        resolve_static(Role::class, 'query')
+            ->where('has_sanctum_mirror', true)
+            ->get()
+            ->each(fn (Role $role) => $role->syncSanctumMirror());
+
+        return $user->fresh()->roles->toArray();
     }
 }
