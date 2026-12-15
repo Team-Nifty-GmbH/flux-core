@@ -216,3 +216,25 @@ test('posting reserved stock describes the withdrawal with order type and number
         ->description
     )->toBe(__('Order') . ' ' . $order->refresh()->order_number);
 });
+
+test('a sales order of a service books no stock', function (): void {
+    $this->product->update(['is_service' => true, 'is_nos' => false]);
+    $order = ($this->makeOrder)(OrderTypeEnum::Order, '3');
+
+    CreateStockPostingsFromOrder::make(['id' => $order->getKey()])
+        ->validate()
+        ->execute();
+
+    expect(StockPosting::query()->where('product_id', $this->product->getKey())->exists())->toBeFalse();
+});
+
+test('a purchase order of a service books no stock', function (): void {
+    $this->product->update(['is_service' => true]);
+    $order = ($this->makeOrder)(OrderTypeEnum::Purchase, '3');
+
+    CreateStockPostingsFromOrder::make(['id' => $order->getKey()])
+        ->validate()
+        ->execute();
+
+    expect(StockPosting::query()->where('product_id', $this->product->getKey())->exists())->toBeFalse();
+});
