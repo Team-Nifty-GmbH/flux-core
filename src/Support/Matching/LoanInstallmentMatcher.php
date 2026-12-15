@@ -43,16 +43,16 @@ class LoanInstallmentMatcher
         $iban = $this->normalizeIban($transaction);
         $purpose = strtolower($transaction->purpose ?? '');
 
-        if (blank($iban) && blank($purpose)) {
+        // Only a debit repays a loan. A credit from the creditor is the mirror booking of the payout or of a
+        // repayment, so it is never suggested; a real chargeback is rare enough to be assigned by hand.
+        if ((blank($iban) && blank($purpose)) || bccomp((string) $transaction->balance, '0', 2) !== -1) {
             return null;
         }
 
+        $amount = bcabs((string) $transaction->balance);
+
         $installment = resolve_static(LoanInstallment::class, 'query')
-            ->when(
-                $this->isChargeback($transaction),
-                fn (Builder $query) => $query->covered(),
-                fn (Builder $query) => $query->unsettled()
-            )
+            ->unsettled()
             ->whereHas(
                 'loan',
                 fn (Builder $query) => $query->where(function (Builder $query) use ($iban, $purpose): void {
@@ -75,9 +75,10 @@ class LoanInstallmentMatcher
                         );
                 })
             )
+            // Closest by what is still open, so a part already repaid does not draw the next full rate.
             ->orderByRaw(
-                'ABS(ROUND(principal_amount + interest_amount, 2) - ROUND(?, 2))',
-                [bcabs((string) $transaction->balance)]
+                'ABS(ROUND(principal_amount + interest_amount, 2) - ' . LoanInstallment::coverageSql() . ' - ROUND(?, 2))',
+                [$amount]
             )
             ->orderByRaw('ABS(DATEDIFF(due_date, ?))', [$transaction->booking_date?->format('Y-m-d')])
             ->first();
@@ -87,11 +88,6 @@ class LoanInstallmentMatcher
         }
 
         return null;
-    }
-
-    protected function isChargeback(Transaction $transaction): bool
-    {
-        return bccomp((string) $transaction->balance, '0', 2) === 1;
     }
 
     protected function isPlausible(Transaction $transaction, LoanInstallment $installment, string $purpose): bool

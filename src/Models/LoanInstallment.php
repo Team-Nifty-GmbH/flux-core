@@ -109,6 +109,23 @@ class LoanInstallment extends FluxModel implements InteractsWithDataTables
         return bcround(bcadd((string) $this->principal_amount, (string) $this->interest_amount, 9), 2);
     }
 
+    /**
+     * Writes is_paid from the accepted repayments, so it says the same as the settled scope does.
+     */
+    public function syncIsPaid(): static
+    {
+        $covered = (string) static::query()
+            ->withoutGlobalScopes()
+            ->whereKey($this->getKey())
+            ->selectRaw(static::coverageSql() . ' AS covered')
+            ->value('covered');
+
+        $this->forceFill(['is_paid' => bccomp($covered, $this->getTotalAmount(), 2) !== -1])
+            ->saveQuietly();
+
+        return $this;
+    }
+
     public function recalculateLoan(): void
     {
         $this->loan()
