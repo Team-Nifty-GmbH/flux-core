@@ -45,11 +45,11 @@ class LoanInstallmentMatcher
 
         // Only a debit repays a loan. A credit from the creditor is the mirror booking of the payout or of a
         // repayment, so it is never suggested; a real chargeback is rare enough to be assigned by hand.
-        if ((blank($iban) && blank($purpose)) || bccomp((string) $transaction->balance, '0', 2) !== -1) {
+        if ((blank($iban) && blank($purpose))
+            || bccomp((string) $transaction->balance, '0', 2) !== -1
+        ) {
             return null;
         }
-
-        $amount = bcabs((string) $transaction->balance);
 
         $installment = resolve_static(LoanInstallment::class, 'query')
             ->unsettled()
@@ -78,7 +78,7 @@ class LoanInstallmentMatcher
             // Closest by what is still open, so a part already repaid does not draw the next full rate.
             ->orderByRaw(
                 'ABS(ROUND(principal_amount + interest_amount, 2) - ' . LoanInstallment::coverageSql() . ' - ROUND(?, 2))',
-                [$amount]
+                [bcabs((string) $transaction->balance)]
             )
             ->orderByRaw('ABS(DATEDIFF(due_date, ?))', [$transaction->booking_date?->format('Y-m-d')])
             ->first();

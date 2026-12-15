@@ -13,6 +13,7 @@ use FluxErp\Traits\Model\SoftDeletes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 use TeamNiftyGmbH\DataTable\Contracts\InteractsWithDataTables;
 
 class LoanInstallment extends FluxModel implements InteractsWithDataTables
@@ -109,23 +110,6 @@ class LoanInstallment extends FluxModel implements InteractsWithDataTables
         return bcround(bcadd((string) $this->principal_amount, (string) $this->interest_amount, 9), 2);
     }
 
-    /**
-     * Writes is_paid from the accepted repayments, so it says the same as the settled scope does.
-     */
-    public function syncIsPaid(): static
-    {
-        $covered = (string) static::query()
-            ->withoutGlobalScopes()
-            ->whereKey($this->getKey())
-            ->selectRaw(static::coverageSql() . ' AS covered')
-            ->value('covered');
-
-        $this->forceFill(['is_paid' => bccomp($covered, $this->getTotalAmount(), 2) !== -1])
-            ->saveQuietly();
-
-        return $this;
-    }
-
     public function recalculateLoan(): void
     {
         $this->loan()
@@ -134,6 +118,23 @@ class LoanInstallment extends FluxModel implements InteractsWithDataTables
             ->calculateTotalInterest()
             ->calculateProgress()
             ->save();
+    }
+
+    /**
+     * Writes is_paid from the accepted repayments, so it says the same as the settled scope does.
+     */
+    public function syncIsPaid(): static
+    {
+        $covered = (string) static::query()
+            ->withoutGlobalScopesExcept([SoftDeletingScope::class])
+            ->whereKey($this->getKey())
+            ->selectRaw(static::coverageSql() . ' AS covered')
+            ->value('covered');
+
+        $this->forceFill(['is_paid' => bccomp($covered, $this->getTotalAmount(), 2) !== -1])
+            ->saveQuietly();
+
+        return $this;
     }
 
     // Scopes
