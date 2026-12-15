@@ -61,6 +61,21 @@ test('a pattern ending in a star matches every permission below it', function ()
     RoleTemplate::unregister('bookkeeping');
 });
 
+test('a pattern with a leading exclamation mark excludes permissions', function (): void {
+    Permission::findOrCreate('action.agent.create', 'web');
+    Permission::findOrCreate('action.agent_rule.create', 'web');
+    Permission::findOrCreate('action.order.create', 'web');
+    RoleTemplate::register(key: 'owner', name: 'Owner', permissions: ['action.*', '!action.agent.*']);
+
+    $role = CreateRoleFromTemplate::make(['template' => 'owner'])->validate()->execute();
+
+    expect($role->permissions->pluck('name')->all())
+        ->toContain('action.order.create', 'action.agent_rule.create')
+        ->not->toContain('action.agent.create');
+
+    RoleTemplate::unregister('owner');
+});
+
 test('a template takes a different name for the role', function (): void {
     $role = CreateRoleFromTemplate::make(['template' => 'front-desk', 'name' => 'Reception'])
         ->validate()

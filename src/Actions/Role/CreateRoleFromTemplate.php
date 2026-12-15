@@ -52,17 +52,28 @@ class CreateRoleFromTemplate extends FluxAction
 
     /**
      * Permission ids by name for exact names and patterns ending in *, e.g.
-     * action.transaction.*.
+     * action.transaction.*. A leading ! excludes, e.g. "*" with "!action.aos_*".
      */
     protected function matching(string $guard, array $patterns): Collection
     {
+        [$excludes, $includes] = collect($patterns)
+            ->partition(fn (string $pattern): bool => str_starts_with($pattern, '!'));
+
+        $where = fn (string $pattern): array => str_ends_with($pattern, '*')
+            ? ['like', addcslashes(Str::beforeLast($pattern, '*'), '%_\\') . '%']
+            : ['=', $pattern];
+
         return resolve_static(Permission::class, 'query')
             ->where('guard_name', $guard)
-            ->where(function (Builder $query) use ($patterns): void {
-                foreach ($patterns as $pattern) {
-                    str_ends_with($pattern, '*')
-                        ? $query->orWhereLike('name', addcslashes(Str::beforeLast($pattern, '*'), '%_\\') . '%')
-                        : $query->orWhere('name', $pattern);
+            ->where(function (Builder $query) use ($includes, $where): void {
+                foreach ($includes as $pattern) {
+                    $query->orWhere('name', ...$where($pattern));
+                }
+            })
+            ->where(function (Builder $query) use ($excludes, $where): void {
+                foreach ($excludes as $pattern) {
+                    [$operator, $value] = $where(Str::after($pattern, '!'));
+                    $query->where('name', $operator === 'like' ? 'not like' : '!=', $value);
                 }
             })
             ->pluck('id', 'name');

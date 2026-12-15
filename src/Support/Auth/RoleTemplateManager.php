@@ -22,7 +22,8 @@ class RoleTemplateManager
     }
 
     /**
-     * Permissions are names or patterns ending in * (action.transaction.*). Names
+     * Permissions are names or patterns ending in * (action.transaction.*), a leading !
+     * excludes ("!action.agent.*"). Names
      * that exist under the sanctum guard only (e.g. for API servers) end up on the
      * sanctum mirror, names that do not exist are skipped.
      */
