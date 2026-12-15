@@ -41,6 +41,26 @@ test('a template creates a mirrored role with the permissions that exist', funct
         ->toBe(['api.reports', 'orders.get']);
 });
 
+test('a pattern ending in a star matches every permission below it', function (): void {
+    Permission::findOrCreate('action.transaction.create', 'web');
+    Permission::findOrCreate('action.transaction.update', 'web');
+    Permission::findOrCreate('action.transactions_export.create', 'web');
+    Permission::findOrCreate('action.purchase_invoice.create', 'web');
+    Permission::findOrCreate('action.purchaseXinvoice.create', 'web');
+    RoleTemplate::register(
+        key: 'bookkeeping',
+        name: 'Bookkeeping',
+        permissions: ['action.transaction.*', 'action.purchase_invoice.*'],
+    );
+
+    $role = CreateRoleFromTemplate::make(['template' => 'bookkeeping'])->validate()->execute();
+
+    expect($role->permissions->pluck('name')->sort()->values()->all())
+        ->toBe(['action.purchase_invoice.create', 'action.transaction.create', 'action.transaction.update']);
+
+    RoleTemplate::unregister('bookkeeping');
+});
+
 test('a template takes a different name for the role', function (): void {
     $role = CreateRoleFromTemplate::make(['template' => 'front-desk', 'name' => 'Reception'])
         ->validate()
