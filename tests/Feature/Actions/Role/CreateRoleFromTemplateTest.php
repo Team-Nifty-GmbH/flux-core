@@ -82,3 +82,11 @@ test('a template does not create the same role twice', function (): void {
 
     expect(Role::query()->where('name', 'Front Desk')->where('guard_name', 'web')->count())->toBe(1);
 });
+
+test('the role takes the translated template name', function (): void {
+    app()->setLocale('de');
+    app('translator')->addLines(['*.Front Desk' => 'Empfang'], 'de');
+
+    expect(CreateRoleFromTemplate::make(['template' => 'front-desk'])->validate()->execute()->name)
+        ->toBe('Empfang');
+});

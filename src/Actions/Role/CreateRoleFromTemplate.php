@@ -70,6 +70,7 @@ class CreateRoleFromTemplate extends FluxAction
 
     protected function prepareForValidation(): void
     {
-        $this->data['name'] ??= RoleTemplate::get($this->getData('template') ?? '')['name'] ?? null;
+        $name = RoleTemplate::get($this->getData('template') ?? '')['name'] ?? null;
+        $this->data['name'] ??= $name ? __($name) : null;
     }
 }
