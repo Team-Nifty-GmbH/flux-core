@@ -221,3 +221,41 @@ test('the migration recalculates remaining on sqlite', function (): void {
 
     expect(bccomp('9000', (string) $loan->remaining, 2))->toBe(0);
 });
+
+test('the migration writes is_paid from the accepted repayments', function (): void {
+    $third = $this->loan->installments()->create([
+        'sequence' => 3,
+        'due_date' => now()->addMonths(2)->toDateString(),
+        'principal_amount' => 1000,
+        'interest_amount' => 0,
+    ]);
+
+    LoanInstallmentTransaction::create([
+        'loan_installment_id' => $this->first->getKey(),
+        'transaction_id' => tx(-6060)->getKey(),
+        'amount' => -6060,
+        'is_accepted' => true,
+    ]);
+    LoanInstallmentTransaction::create([
+        'loan_installment_id' => $this->second->getKey(),
+        'transaction_id' => tx(-3000)->getKey(),
+        'amount' => -3000,
+        'is_accepted' => true,
+    ]);
+
+    // The state the instances are in: covered but never marked, and marked by hand
+    // although only part of it was repaid.
+    DB::table('loan_installments')->where('id', $this->first->getKey())->update(['is_paid' => false]);
+    DB::table('loan_installments')->where('id', $this->second->getKey())->update(['is_paid' => true]);
+    // Marked paid by hand without any assignment: nothing to recompute from.
+    DB::table('loan_installments')->where('id', $third->getKey())->update(['is_paid' => true]);
+
+    $migration = require __DIR__ . '/../../../database/migrations/2026_12_15_000001_sync_is_paid_of_loan_installments.php';
+    $migration->up();
+    $migration->up();
+
+    expect(DB::table('loan_installments')->where('id', $this->first->getKey())->value('is_paid'))->toBe(1)
+        ->and(DB::table('loan_installments')->where('id', $this->second->getKey())->value('is_paid'))->toBe(0)
+        ->and(DB::table('loan_installments')->where('id', $third->getKey())->value('is_paid'))->toBe(1)
+        ->and($this->loan->refresh()->remaining)->toEqual(3030);
+});
