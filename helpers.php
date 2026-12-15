@@ -716,6 +716,17 @@ if (! function_exists('render_editor_blade')) {
             $isTemplate ? html_entity_decode($html) : $html
         ) ?? $html;
 
+        if ($isTemplate) {
+            // The editor writes a variable as {{ <id> }} when it turns its content into plain text
+            $converted = preg_replace_callback(
+                '/\{\{\s*([\w.\-]+)\s*\}\}/',
+                fn (array $matches): string => ($expression = FluxErp\Facades\Editor::resolveById($matches[1]))
+                    ? '{{ ' . $expression . ' }}'
+                    : $matches[0],
+                $converted
+            ) ?? $converted;
+        }
+
         $rendered = $isTemplate
             ? Illuminate\Support\Facades\Blade::render($converted, $data)
             : $converted;
