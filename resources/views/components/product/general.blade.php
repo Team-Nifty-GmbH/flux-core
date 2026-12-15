@@ -67,6 +67,16 @@
                 />
                 <x-flux::product.inheritance-indicator
                     :product="$this->product->getProductModel()"
+                    field="has_serial_numbers"
+                >
+                    <x-toggle
+                        x-bind:disabled="!isEditing"
+                        :label="__('Has Serial Numbers')"
+                        wire:model="product.has_serial_numbers"
+                    />
+                </x-flux::product.inheritance-indicator>
+                <x-flux::product.inheritance-indicator
+                    :product="$this->product->getProductModel()"
                     field="is_active_export_to_web_shop"
                 >
                     <x-checkbox

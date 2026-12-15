@@ -733,6 +733,15 @@ if (! function_exists('render_editor_blade')) {
     }
 }
 
+if (! function_exists('render_mail_subject')) {
+    function render_mail_subject(?string $subject, array $data = [], bool $isTemplate = false): string
+    {
+        return Illuminate\Support\Str::squish(
+            html_entity_decode(strip_tags((string) render_editor_blade($subject, $data, $isTemplate)))
+        );
+    }
+}
+
 if (! function_exists('split_html_for_print')) {
     /**
      * Splits rendered HTML into top-level chunks so the PDF renderer can
