@@ -34,7 +34,7 @@ class SendUserInvitation extends FluxAction
         $url = route('password.reset', [
             'token' => Password::broker('user-invitations')->createToken($user),
             'email' => $user->email,
-            'invitation' => 1,
+            'invitation' => true,
         ]);
 
         $user->forceFill(['invited_at' => now()])->save();

@@ -27,7 +27,7 @@ test('creates an active user when the active checkbox is left untouched', functi
     $this->assertDatabaseHas('users', ['email' => 'lisa.kohl@example.com', 'is_active' => true]);
 });
 
-test('invites a user without password and user code', function (): void {
+test('invites a user without password', function (): void {
     Mail::fake();
 
     Livewire::test(Users::class)
@@ -35,6 +35,7 @@ test('invites a user without password and user code', function (): void {
         ->set('userForm.firstname', 'Jane')
         ->set('userForm.lastname', 'Doe')
         ->set('userForm.email', 'jane.doe@example.com')
+        ->set('userForm.user_code', 'JD')
         ->set('userForm.send_invitation', true)
         ->call('save')
         ->assertReturned(true);

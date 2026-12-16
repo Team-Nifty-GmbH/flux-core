@@ -19,6 +19,7 @@ function inviteUser(array $data = []): User
         'email' => 'jane.doe@example.com',
         'firstname' => 'Jane',
         'lastname' => 'Doe',
+        'user_code' => 'JD',
         'send_invitation' => true,
     ], $data))->validate()->execute();
 }
@@ -35,11 +36,10 @@ function invitationUrl(): string
     return $url;
 }
 
-test('inviting a user needs no password and no user code and sends the invitation', function (): void {
+test('inviting a user needs no password and sends the invitation', function (): void {
     $user = inviteUser();
 
     expect($user->invited_at)->not->toBeNull()
-        ->and($user->user_code)->toBe('JD')
         ->and($user->password)->not->toBeEmpty();
 
     Mail::assertQueued(UserInvitation::class, fn (UserInvitation $mail): bool => $mail->hasTo('jane.doe@example.com')
@@ -56,10 +56,18 @@ test('without an invitation password and user code stay required', function (): 
     Mail::assertNothingQueued();
 });
 
-test('a generated user code avoids codes that are taken', function (): void {
-    User::factory()->create(['user_code' => 'JD']);
+test('inviting a user still requires a user code', function (): void {
+    CreateUser::assertValidationErrors(
+        [
+            'email' => 'jane.doe@example.com',
+            'firstname' => 'Jane',
+            'lastname' => 'Doe',
+            'send_invitation' => true,
+        ],
+        'user_code'
+    );
 
-    expect(inviteUser()->user_code)->toBe('JD2');
+    Mail::assertNothingQueued();
 });
 
 test('the invitation link sets the password, ends the invitation and works only once', function (): void {

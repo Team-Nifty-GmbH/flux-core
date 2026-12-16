@@ -48,9 +48,25 @@ class Users extends UserList
                     'x-cloak',
                     'x-show' => 'record.invited_at',
                     'wire:click' => 'resendInvitation(record.id)',
+                    'wire:flux-confirm.type.warning' => __('Resend the invitation? The previous link stops working.'),
                 ])
                 ->when(resolve_static(SendUserInvitation::class, 'canPerformAction', [false])),
         ];
+    }
+
+    #[Renderless]
+    public function edit(User $user): void
+    {
+        if ($user->exists) {
+            $this->redirectRoute('settings.users.edit', ['user' => $user->getKey()], navigate: true);
+
+            return;
+        }
+
+        $this->userForm->reset();
+        $this->js(<<<'JS'
+            $tsui.open.modal('create-user-modal');
+        JS);
     }
 
     #[Renderless]
@@ -72,21 +88,6 @@ class Users extends UserList
             ->send();
 
         $this->loadData();
-    }
-
-    #[Renderless]
-    public function edit(User $user): void
-    {
-        if ($user->exists) {
-            $this->redirectRoute('settings.users.edit', ['user' => $user->getKey()], navigate: true);
-
-            return;
-        }
-
-        $this->userForm->reset();
-        $this->js(<<<'JS'
-            $tsui.open.modal('create-user-modal');
-        JS);
     }
 
     #[Renderless]

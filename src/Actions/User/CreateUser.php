@@ -69,26 +69,7 @@ class CreateUser extends FluxAction
         // An invited user sets the password through the invitation link.
         if ($this->getData('send_invitation')) {
             $this->data['password'] ??= Str::password(32);
-            $this->data['user_code'] ??= $this->generateUserCode();
         }
-    }
-
-    protected function generateUserCode(): ?string
-    {
-        $initials = Str::upper(
-            Str::substr($this->getData('firstname') ?? '', 0, 1) . Str::substr($this->getData('lastname') ?? '', 0, 1)
-        );
-
-        if (! $initials) {
-            return null;
-        }
-
-        $userCode = $initials;
-        for ($i = 2; resolve_static(User::class, 'query')->where('user_code', $userCode)->exists(); $i++) {
-            $userCode = $initials . $i;
-        }
-
-        return $userCode;
     }
 
     protected function validateData(): void
