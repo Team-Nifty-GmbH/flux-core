@@ -13,8 +13,6 @@ return new class() extends Migration
 {
     public function up(): void
     {
-        $this->ensureDecryptable();
-
         foreach ($this->columns() as $table => $columns) {
             $widen = array_filter(
                 $columns,
@@ -28,32 +26,38 @@ return new class() extends Migration
                     }
                 });
             }
-
-            $this->transform(
-                $table,
-                $columns,
-                fn (string $value): string => $this->isCiphertext($value)
-                    ? $value
-                    : Crypt::encryptString($value)
-            );
         }
 
-        $this->removeFromActivityLog();
+        DB::transaction(function (): void {
+            foreach ($this->columns() as $table => $columns) {
+                $this->transform(
+                    $table,
+                    $columns,
+                    fn (string $value): string => $this->isCiphertext($value)
+                        ? tap($value, fn (string $value) => $this->decrypt($value))
+                        : Crypt::encryptString($value)
+                );
+            }
+
+            $this->removeFromActivityLog();
+        });
     }
 
     public function down(): void
     {
-        $this->ensureDecryptable();
+        DB::transaction(function (): void {
+            foreach ($this->columns() as $table => $columns) {
+                $this->transform(
+                    $table,
+                    $columns,
+                    fn (string $value): string => $this->isCiphertext($value)
+                        ? $this->decrypt($value)
+                        : $value
+                );
+            }
+        });
 
         foreach ($this->columns() as $table => $columns) {
-            $this->transform(
-                $table,
-                $columns,
-                fn (string $value): string => $this->isCiphertext($value)
-                    ? $this->decrypt($value)
-                    : $value
-            );
-
             Schema::table($table, function (Blueprint $table) use ($columns): void {
                 foreach ($columns as $column) {
                     $table->string($column)->nullable()->change();
@@ -64,15 +68,15 @@ return new class() extends Migration
 
     protected function columns(): array
     {
-        return array_filter([
+        return [
             'employees' => [
                 'social_security_number',
                 'tax_identification_number',
                 'health_insurance_member_number',
                 'iban',
             ],
-            'users' => Schema::hasColumn('users', 'iban') ? ['iban'] : [],
-        ]);
+            'users' => ['iban'],
+        ];
     }
 
     protected function decrypt(string $value): string
@@ -84,23 +88,6 @@ return new class() extends Migration
                 'A value is encrypted with another key than the current APP_KEY. '
                 . 'Set the previous key in APP_PREVIOUS_KEYS and run the migration again.',
                 previous: $e
-            );
-        }
-    }
-
-    protected function ensureDecryptable(): void
-    {
-        foreach ($this->columns() as $table => $columns) {
-            $this->transform(
-                $table,
-                $columns,
-                function (string $value): string {
-                    if ($this->isCiphertext($value)) {
-                        $this->decrypt($value);
-                    }
-
-                    return $value;
-                }
             );
         }
     }
@@ -126,10 +113,7 @@ return new class() extends Migration
     protected function removeFromActivityLog(): void
     {
         $tableName = config('activitylog.table_name', 'activity_log');
-        $jsonColumns = array_filter(
-            ['properties', 'attribute_changes'],
-            fn (string $column): bool => Schema::hasColumn($tableName, $column)
-        );
+        $jsonColumns = ['properties', 'attribute_changes'];
 
         foreach ($this->columns() as $table => $columns) {
             DB::table($tableName)
@@ -155,7 +139,7 @@ return new class() extends Migration
                                 foreach (['attributes', 'old'] as $key) {
                                     $logged = data_get($changes, $key);
 
-                                    if (! $logged instanceof stdClass) {
+                                    if (! is_object($logged)) {
                                         continue;
                                     }
 
