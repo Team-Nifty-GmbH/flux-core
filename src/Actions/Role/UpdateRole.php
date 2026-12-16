@@ -6,6 +6,8 @@ use FluxErp\Actions\FluxAction;
 use FluxErp\Models\Role;
 use FluxErp\Rulesets\Role\UpdateRoleRuleset;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
+use Illuminate\Validation\ValidationException;
 
 class UpdateRole extends FluxAction
 {
@@ -22,19 +24,18 @@ class UpdateRole extends FluxAction
     public function performAction(): Model
     {
         $role = resolve_static(Role::class, 'query')
-            ->whereKey($this->data['id'])
+            ->whereKey($this->getData('id'))
             ->first();
 
-        $previousName = $role->name;
         $previouslyMirrored = $role->mirrorsToSanctum();
 
         $role->fill($this->data);
         $role->save();
 
         if ($previouslyMirrored && ! $role->mirrorsToSanctum()) {
-            $role->deleteSanctumMirror($previousName);
-        } elseif ($previouslyMirrored && $previousName !== $role->name) {
-            $role->sanctumMirror($previousName)?->update(['name' => $role->name]);
+            $role->deleteSanctumMirror();
+        } elseif ($role->wasChanged('name')) {
+            $role->sanctumMirror()?->update(['name' => $role->name]);
         }
 
         $sanctumOnlyPermissions = null;
@@ -58,5 +59,24 @@ class UpdateRole extends FluxAction
         $this->data['guard_name'] = resolve_static(Role::class, 'query')
             ->whereKey($this->getData('id'))
             ->value('guard_name');
+    }
+
+    protected function validateData(): void
+    {
+        parent::validateData();
+
+        $role = resolve_static(Role::class, 'query')
+            ->whereKey($this->getData('id'))
+            ->first()
+            ->fill(Arr::only($this->getData(), ['name', 'has_sanctum_mirror']));
+
+        if ($role->mirrorsToSanctum() && $role->sanctumMirrorNameTaken()) {
+            throw ValidationException::withMessages([
+                $role->isDirty('has_sanctum_mirror') ? 'has_sanctum_mirror' : 'name' => [
+                    __('A role with this name already exists for API clients.'),
+                ],
+            ])
+                ->errorBag('updateRole');
+        }
     }
 }
