@@ -49,24 +49,30 @@ test('update bank connection sets whether and where it is shown on documents', f
         ->and($updated->order_column)->toBe(3);
 });
 
-test('the migration keeps only the first bank connection of each tenant on documents', function (): void {
+test('the migration keeps only the first active real bank account of each tenant on documents', function (): void {
     $migration = require __DIR__ . '/../../../../database/migrations/2026_12_16_000001_add_is_shown_on_documents_to_bank_connections_table.php';
     $migration->down();
 
     $otherTenant = Tenant::factory()->create();
 
+    $cashBook = BankConnection::factory()->create(['iban' => null, 'is_virtual' => true]);
+    $closed = BankConnection::factory()->create(['is_active' => false]);
     $first = BankConnection::factory()->create();
     $second = BankConnection::factory()->create();
     $otherFirst = BankConnection::factory()->create();
     $unassigned = BankConnection::factory()->create();
 
+    $cashBook->tenants()->attach($this->dbTenant->getKey());
+    $closed->tenants()->attach($this->dbTenant->getKey());
     $first->tenants()->attach($this->dbTenant->getKey());
     $second->tenants()->attach($this->dbTenant->getKey());
     $otherFirst->tenants()->attach($otherTenant->getKey());
 
     $migration->up();
 
-    expect($first->refresh()->is_shown_on_documents)->toBeTrue()
+    expect($cashBook->refresh()->is_shown_on_documents)->toBeFalse()
+        ->and($closed->refresh()->is_shown_on_documents)->toBeFalse()
+        ->and($first->refresh()->is_shown_on_documents)->toBeTrue()
         ->and($second->refresh()->is_shown_on_documents)->toBeFalse()
         ->and($otherFirst->refresh()->is_shown_on_documents)->toBeTrue()
         ->and($unassigned->refresh()->is_shown_on_documents)->toBeFalse();
