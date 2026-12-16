@@ -19,6 +19,7 @@ class TransactionList extends BaseDataTable
 
     public array $enabledCols = [
         'bank_connection.name',
+        'bank_connection.tenants.name',
         'value_date',
         'amount',
         'counterpart_name',
