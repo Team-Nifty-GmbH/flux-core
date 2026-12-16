@@ -221,7 +221,7 @@
                                     <x-select.styled
                                         :disabled="! resolve_static(\FluxErp\Actions\Ticket\UpdateTicket::class, 'canPerformAction', [false])"
                                         class="pb-4"
-                                        wire:model="ticket.authenticatable_id"
+                                        wire:model.live="ticket.authenticatable_id"
                                         required
                                         select="label:label|value:id"
                                         unfiltered

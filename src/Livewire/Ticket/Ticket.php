@@ -2,6 +2,7 @@
 
 namespace FluxErp\Livewire\Ticket;
 
+use FluxErp\Actions\Ticket\UpdateTicket;
 use FluxErp\Htmlables\TabButton;
 use FluxErp\Livewire\Forms\TicketForm;
 use FluxErp\Models\Address;
@@ -168,6 +169,41 @@ class Ticket extends Component
         $this->syncAuthorSelect();
 
         $this->skipRender();
+    }
+
+    #[Renderless]
+    public function updatedTicketAuthenticatableId(): void
+    {
+        if (! $this->ticket->authenticatable_id) {
+            return;
+        }
+
+        try {
+            $ticket = UpdateTicket::make([
+                'id' => $this->ticket->id,
+                'authenticatable_type' => $this->ticket->authenticatable_type,
+                'authenticatable_id' => $this->ticket->authenticatable_id,
+            ])
+                ->checkPermission()
+                ->validate()
+                ->execute();
+        } catch (ValidationException|UnauthorizedException $e) {
+            exception_to_notifications($e, $this, form: $this->ticket);
+
+            return;
+        }
+
+        $this->ticket->authenticatable = array_merge(
+            $ticket->authenticatable->toArray(),
+            [
+                'avatar_url' => $ticket->authenticatable->getAvatarUrl(),
+                'name' => $ticket->authenticatable->getLabel(),
+            ]
+        );
+
+        $this->toast()
+            ->success(__(':model saved', ['model' => __('Author')]))
+            ->send();
     }
 
     protected function syncAuthorSelect(): void
