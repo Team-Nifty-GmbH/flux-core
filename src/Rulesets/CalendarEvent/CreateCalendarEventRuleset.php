@@ -2,8 +2,10 @@
 
 namespace FluxErp\Rulesets\CalendarEvent;
 
+use FluxErp\Enums\CalendarEventStatusEnum;
 use FluxErp\Models\Calendar;
 use FluxErp\Models\CalendarEvent;
+use FluxErp\Rules\EnumRule;
 use FluxErp\Rules\ModelExists;
 use FluxErp\Rules\MorphClassExists;
 use FluxErp\Rules\MorphExists;
@@ -44,6 +46,13 @@ class CreateCalendarEventRuleset extends FluxRuleset
             ],
             'title' => 'required|string',
             'description' => 'string|nullable',
+            'location' => 'string|max:255|nullable',
+            'status' => [
+                'sometimes',
+                'required',
+                app(EnumRule::class, ['type' => CalendarEventStatusEnum::class]),
+            ],
+            'reminder_minutes' => 'integer|min:0|nullable',
             'start' => 'required|date',
             'end' => 'required|date|after_or_equal:start',
             'is_all_day' => 'boolean',

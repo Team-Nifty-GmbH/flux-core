@@ -33,6 +33,12 @@ class CalendarEventForm extends FluxForm
 
     public ?string $description = null;
 
+    public ?string $location = null;
+
+    public ?string $status = 'busy';
+
+    public ?int $reminder_minutes = null;
+
     public ?array $repeat = [
         'interval' => 1,
         'unit' => 'days',
@@ -59,8 +65,6 @@ class CalendarEventForm extends FluxForm
     public ?string $edit_component = null;
 
     public ?string $original_start = null;
-
-    public ?string $status = null;
 
     public ?int $repetition = null;
 
