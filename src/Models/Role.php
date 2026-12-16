@@ -8,6 +8,7 @@ use FluxErp\Traits\Model\HasWidgets;
 use FluxErp\Traits\Model\Notifiable;
 use FluxErp\Traits\Model\ResolvesRelationsThroughContainer;
 use FluxErp\Traits\Scout\Searchable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Spatie\Permission\Models\Role as SpatieRole;
 use TeamNiftyGmbH\DataTable\Contracts\InteractsWithDataTables;
@@ -50,9 +51,9 @@ class Role extends SpatieRole implements InteractsWithDataTables
     }
 
     // Public methods
-    public function deleteSanctumMirror(?string $name = null): void
+    public function deleteSanctumMirror(): void
     {
-        $this->sanctumMirror($name)?->delete();
+        $this->sanctumMirror()?->delete();
     }
 
     public function getAvatarUrl(): ?string
@@ -94,12 +95,24 @@ class Role extends SpatieRole implements InteractsWithDataTables
         }
     }
 
-    public function sanctumMirror(?string $name = null): ?static
+    public function sanctumMirror(): ?static
     {
         return static::query()
-            ->where('name', $name ?? $this->name)
+            ->where('parent_id', $this->getKey())
             ->where('guard_name', 'sanctum')
             ->first();
+    }
+
+    public function sanctumMirrorNameTaken(): bool
+    {
+        return static::query()
+            ->where(fn (Builder $query) => $query
+                ->whereNull('parent_id')
+                ->orWhere('parent_id', '!=', $this->getKey())
+            )
+            ->where('name', $this->name)
+            ->where('guard_name', 'sanctum')
+            ->exists();
     }
 
     /**
@@ -121,7 +134,7 @@ class Role extends SpatieRole implements InteractsWithDataTables
     }
 
     /**
-     * Brings the role of the same name under the sanctum guard in line with this one,
+     * Brings the sanctum role linked to this one by parent_id in line with it,
      * creating it if needed: the same users, this role's permissions as far as they
      * exist under sanctum, and the permissions that exist under sanctum only. Those
      * are $sanctumOnlyPermissionIds when given, else the ones the mirror already has.
@@ -133,7 +146,17 @@ class Role extends SpatieRole implements InteractsWithDataTables
         }
 
         $mirror = $this->sanctumMirror()
-            ?? resolve_static(static::class, 'create', [['name' => $this->name, 'guard_name' => 'sanctum']]);
+            ?? resolve_static(
+                static::class,
+                'create',
+                [
+                    [
+                        'name' => $this->name,
+                        'guard_name' => 'sanctum',
+                        'parent_id' => $this->getKey(),
+                    ],
+                ]
+            );
 
         $sanctumOnlyPermissionIds ??= resolve_static(Permission::class, 'query')
             ->whereKey($mirror->permissions()->pluck('permissions.id'))
@@ -156,6 +179,8 @@ class Role extends SpatieRole implements InteractsWithDataTables
                 ->all()
         );
 
-        $mirror->users()->sync($this->users()->pluck('users.id'));
+        $mirror
+            ->users()
+            ->sync($this->users()->pluck('users.id'));
     }
 }

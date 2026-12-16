@@ -180,3 +180,66 @@ test('a sanctum role cannot mirror itself', function (): void {
 
     expect(Role::query()->where('name', 'Api Client')->exists())->toBeFalse();
 });
+
+test('the sanctum role is linked to the role it mirrors', function (): void {
+    $role = CreateRole::make([
+        'name' => 'Front Desk',
+        'guard_name' => 'web',
+        'has_sanctum_mirror' => true,
+    ])->validate()->execute();
+
+    expect(sanctumMirrorOf('Front Desk')->parent_id)->toBe($role->getKey());
+});
+
+test('a sanctum role of the same name that is not the mirror blocks switching the mirror on', function (): void {
+    $role = CreateRole::make([
+        'name' => 'Front Desk',
+        'guard_name' => 'web',
+        'permissions' => [$this->webOrders->getKey()],
+    ])->validate()->execute();
+    $foreign = Role::create(['name' => 'Front Desk', 'guard_name' => 'sanctum']);
+    $foreign->givePermissionTo($this->sanctumOnly);
+
+    UpdateRole::assertValidationErrors(
+        ['id' => $role->getKey(), 'has_sanctum_mirror' => true],
+        'has_sanctum_mirror'
+    );
+
+    expect($foreign->fresh()->parent_id)->toBeNull()
+        ->and($foreign->fresh()->permissions->pluck('name')->all())->toBe(['api.reports']);
+});
+
+test('a mirrored role cannot be renamed to the name of a foreign sanctum role', function (): void {
+    $role = CreateRole::make([
+        'name' => 'Front Desk',
+        'guard_name' => 'web',
+        'has_sanctum_mirror' => true,
+    ])->validate()->execute();
+    Role::create(['name' => 'Reception', 'guard_name' => 'sanctum']);
+
+    UpdateRole::assertValidationErrors(['id' => $role->getKey(), 'name' => 'Reception'], 'name');
+
+    expect(sanctumMirrorOf('Front Desk')->parent_id)->toBe($role->getKey());
+});
+
+test('updating the roles of a user leaves mirrors of other roles alone', function (): void {
+    $frontDesk = CreateRole::make([
+        'name' => 'Front Desk',
+        'guard_name' => 'web',
+        'has_sanctum_mirror' => true,
+    ])->validate()->execute();
+    CreateRole::make([
+        'name' => 'Warehouse',
+        'guard_name' => 'web',
+        'has_sanctum_mirror' => true,
+        'permissions' => [$this->webOrders->getKey()],
+    ])->validate()->execute();
+    sanctumMirrorOf('Warehouse')->givePermissionTo($this->sanctumProducts);
+
+    UpdateUserRoles::make(['user_id' => $this->otherUser->getKey(), 'roles' => [$frontDesk->getKey()]])
+        ->validate()->execute();
+
+    expect(sanctumMirrorOf('Front Desk')->users->pluck('id')->all())->toBe([$this->otherUser->getKey()])
+        ->and(sanctumMirrorOf('Warehouse')->permissions->pluck('name')->sort()->values()->all())
+        ->toBe(['orders.get', 'products.get']);
+});
