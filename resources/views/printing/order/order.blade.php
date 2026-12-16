@@ -458,4 +458,12 @@
         !!}
         </div>
     @show
+    @section('terms-and-conditions')
+        @if ($termsAndConditions ?? null)
+            <div style="break-before: page; page-break-before: always; font-size: 9px; line-height: 12px">
+                <div style="font-size: 12px; font-weight: 600; padding-bottom: 8px">{{ __('Terms and Conditions') }}</div>
+                {!! $termsAndConditions !!}
+            </div>
+        @endif
+    @show
 </main>
