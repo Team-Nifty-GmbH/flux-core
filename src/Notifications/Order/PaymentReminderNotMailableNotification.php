@@ -38,7 +38,7 @@ class PaymentReminderNotMailableNotification extends SubscribableNotification im
     {
         return __(
             'Payment reminder for invoice :invoice_number not sent',
-            ['invoice_number' => data_get($this->model, 'invoice_number', '')],
+            ['invoice_number' => data_get($this->model, 'invoice_number') ?? ''],
         );
     }
 }

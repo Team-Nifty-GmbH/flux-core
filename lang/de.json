@@ -2175,7 +2175,7 @@
     "Payment Reminder Email Subject": "Zahlungserinnerungs-E-Mail Betreff",
     "Payment Reminder Email Text": "Zahlungserinnerungs-E-Mail",
     "Payment reminder for invoice :invoice_number could not be sent: :reason": "Mahnung zu Rechnung :invoice_number konnte nicht versendet werden: :reason",
-    "Payment reminder for invoice :invoice_number not sent": "⚠️ Mahnung für Rechnung :invoice_number nicht versendet",
+    "Payment reminder for invoice :invoice_number not sent": "Mahnung für Rechnung :invoice_number nicht versendet",
     "Payment Reminder Level": "Mahnstufe",
     "Payment Reminder Level set successfully": "Mahnstufe erfolgreich gesetzt",
     "Payment Reminder Next Date": "Nächstes Mahndatum",
