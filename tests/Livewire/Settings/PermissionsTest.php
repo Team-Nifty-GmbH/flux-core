@@ -69,3 +69,21 @@ test('creates a role from a registered template', function (): void {
 
     RoleTemplate::unregister('front-desk');
 });
+
+test('creates a role from a template under the name given in the modal', function (): void {
+    Permission::findOrCreate('orders.get', 'web');
+    RoleTemplate::register(key: 'front-desk', name: 'Front Desk', permissions: ['orders.get']);
+
+    Livewire::test(Permissions::class)
+        ->set('roleTemplate', 'front-desk')
+        ->assertSet('roleTemplateName', 'Front Desk')
+        ->set('roleTemplateName', 'Reception')
+        ->call('createFromTemplate')
+        ->assertReturned(true)
+        ->assertSet('roleTemplateName', null);
+
+    expect(Role::query()->where('name', 'Reception')->where('guard_name', 'web')->exists())->toBeTrue()
+        ->and(Role::query()->where('name', 'Front Desk')->exists())->toBeFalse();
+
+    RoleTemplate::unregister('front-desk');
+});

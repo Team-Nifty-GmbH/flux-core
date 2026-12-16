@@ -29,6 +29,8 @@ class Permissions extends RoleList
 
     public ?string $roleTemplate = null;
 
+    public ?string $roleTemplateName = null;
+
     protected function getTableActions(): array
     {
         return [
@@ -84,6 +86,29 @@ class Permissions extends RoleList
                 ])
                 ->when(resolve_static(DeleteRole::class, 'canPerformAction', [false])),
         ];
+    }
+
+    #[Renderless]
+    public function createFromTemplate(): bool
+    {
+        try {
+            CreateRoleFromTemplate::make([
+                'template' => $this->roleTemplate,
+                'name' => $this->roleTemplateName,
+            ])
+                ->checkPermission()
+                ->validate()
+                ->execute();
+        } catch (ValidationException|UnauthorizedException $e) {
+            exception_to_notifications($e, $this);
+
+            return false;
+        }
+
+        $this->reset('roleTemplate', 'roleTemplateName');
+        $this->loadData();
+
+        return true;
     }
 
     #[Renderless]
@@ -150,26 +175,6 @@ class Permissions extends RoleList
     }
 
     #[Renderless]
-    public function createFromTemplate(): bool
-    {
-        try {
-            CreateRoleFromTemplate::make(['template' => $this->roleTemplate])
-                ->checkPermission()
-                ->validate()
-                ->execute();
-        } catch (ValidationException|UnauthorizedException $e) {
-            exception_to_notifications($e, $this);
-
-            return false;
-        }
-
-        $this->roleTemplate = null;
-        $this->loadData();
-
-        return true;
-    }
-
-    #[Renderless]
     public function save(): bool
     {
         try {
@@ -185,6 +190,13 @@ class Permissions extends RoleList
         return true;
     }
 
+    public function updatedRoleTemplate(): void
+    {
+        $name = data_get(RoleTemplate::get($this->roleTemplate ?? ''), 'name');
+
+        $this->roleTemplateName = $name ? __($name) : null;
+    }
+
     protected function getViewData(): array
     {
         return array_merge(
@@ -194,8 +206,10 @@ class Permissions extends RoleList
                 'roleTemplates' => collect(RoleTemplate::all())
                     ->map(fn (array $template, string $key): array => [
                         'value' => $key,
-                        'label' => __($template['name']),
-                        'description' => $template['description'] ? __($template['description']) : null,
+                        'label' => __(data_get($template, 'name')),
+                        'description' => ($description = data_get($template, 'description'))
+                            ? __($description)
+                            : null,
                     ])
                     ->values()
                     ->all(),

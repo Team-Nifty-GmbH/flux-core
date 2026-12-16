@@ -95,10 +95,10 @@
     <div class="flex flex-col gap-1.5">
         <x-select.styled
             :label="__('Template')"
-            wire:model="roleTemplate"
+            wire:model.live="roleTemplate"
             :options="$roleTemplates"
-            select="label:label|value:value|description:description"
         />
+        <x-input :label="__('Name')" wire:model="roleTemplateName" />
         <p class="text-sm text-gray-500 dark:text-gray-400">
             {{ __('The role is created once with the permissions of the template, also for API and AI. Afterwards it is yours to change.') }}
         </p>
@@ -116,8 +116,9 @@
             :text="__('Create')"
             x-on:click="
                 $wire.createFromTemplate().then((success) => {
-                    if (success)
+                    if (success) {
                         $tsui.close.modal('create-role-from-template-modal');
+                    }
                 })
             "
         />

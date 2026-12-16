@@ -2,6 +2,7 @@
 
 use FluxErp\Actions\Role\CreateRoleFromTemplate;
 use FluxErp\Facades\RoleTemplate;
+use FluxErp\Models\Language;
 use FluxErp\Models\Permission;
 use FluxErp\Models\Role;
 
@@ -98,10 +99,15 @@ test('a template does not create the same role twice', function (): void {
     expect(Role::query()->where('name', 'Front Desk')->where('guard_name', 'web')->count())->toBe(1);
 });
 
-test('the role takes the translated template name', function (): void {
-    app()->setLocale('de');
+test('the role takes the template name in the default language, whatever the locale of the user', function (): void {
+    Language::factory()->create(['language_code' => 'de', 'is_default' => true]);
     app('translator')->addLines(['*.Front Desk' => 'Empfang'], 'de');
+    app()->setLocale('en');
 
     expect(CreateRoleFromTemplate::make(['template' => 'front-desk'])->validate()->execute()->name)
         ->toBe('Empfang');
+});
+
+test('the permission name of the action uses underscores like every derived action name', function (): void {
+    expect(CreateRoleFromTemplate::name())->toBe('role.create_from_template');
 });

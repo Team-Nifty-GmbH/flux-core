@@ -4,6 +4,7 @@ namespace FluxErp\Actions\Role;
 
 use FluxErp\Actions\FluxAction;
 use FluxErp\Facades\RoleTemplate;
+use FluxErp\Models\Language;
 use FluxErp\Models\Permission;
 use FluxErp\Models\Role;
 use FluxErp\Rulesets\Role\CreateRoleFromTemplateRuleset;
@@ -20,7 +21,7 @@ class CreateRoleFromTemplate extends FluxAction
 
     public static function name(): string
     {
-        return 'role.create-from-template';
+        return 'role.create_from_template';
     }
 
     protected function getRulesets(): string|array
@@ -79,9 +80,16 @@ class CreateRoleFromTemplate extends FluxAction
             ->pluck('id', 'name');
     }
 
+    /**
+     * Without a name the role takes the template name in the default language of the
+     * instance, so the same template gives the same role whoever creates it.
+     */
     protected function prepareForValidation(): void
     {
-        $name = RoleTemplate::get($this->getData('template') ?? '')['name'] ?? null;
-        $this->data['name'] ??= $name ? __($name) : null;
+        $name = data_get(RoleTemplate::get($this->getData('template') ?? ''), 'name');
+
+        $this->data['name'] ??= $name
+            ? __($name, locale: resolve_static(Language::class, 'default')?->language_code)
+            : null;
     }
 }
