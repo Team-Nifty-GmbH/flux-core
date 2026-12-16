@@ -162,14 +162,14 @@ test('a variable value in the subject reaches the editor as text, not markup', f
 
 test('a template that can not be rendered keeps the mail open with the template text', function (): void {
     $template = EmailTemplate::factory()->create([
-        'subject' => 'Invoice {{ order.order_number }}',
+        'subject' => 'Invoice {{ order.unknown_field }}',
     ]);
 
     Livewire::actingAs($this->user)
         ->test(EditMail::class)
         ->call('createFromSession', singleTemplateMailInSession($template))
         ->assertOk()
-        ->assertSet('mailMessage.subject', 'Invoice {{ order.order_number }}');
+        ->assertSet('mailMessage.subject', 'Invoice {{ order.unknown_field }}');
 });
 
 function singleTemplateMailInSession(EmailTemplate $template, string $orderNumber = 'INV-4711'): string
