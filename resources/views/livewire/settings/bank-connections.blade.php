@@ -56,6 +56,16 @@
             wire:model="bankConnection.is_virtual"
             :label="__('Is Virtual')"
         />
+        <x-toggle
+            wire:model="bankConnection.is_shown_on_documents"
+            :label="__('Show on documents')"
+        />
+        <x-number
+            wire:model="bankConnection.order_column"
+            :label="__('Order on documents')"
+            :min="0"
+            step="1"
+        />
     </div>
     <x-slot:footer>
         <x-button
