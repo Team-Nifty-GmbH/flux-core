@@ -27,7 +27,7 @@ beforeEach(function (): void {
         ])->getKey(),
         'payment_type_id' => $paymentType->getKey(),
         'price_list_id' => PriceList::factory()->create()->getKey(),
-        'currency_id' => Currency::factory()->create(['is_default' => true])->getKey(),
+        'currency_id' => Currency::factory()->create(['is_default' => true, 'iso' => 'EUR'])->getKey(),
         'address_invoice_id' => $address->getKey(),
         'address_delivery_id' => $address->getKey(),
         'is_locked' => false,
