@@ -48,7 +48,7 @@ beforeEach(function (): void {
         ->hasAttached(factory: $tenant, relationship: 'tenants')
         ->create([
             'order_type_enum' => OrderTypeEnum::Order->value,
-            'print_layouts' => ['invoice'],
+            'print_layouts' => ['order-confirmation'],
         ]);
 
     $address = Address::factory()->create([

@@ -17,7 +17,7 @@ use FluxErp\Contracts\OffersPrinting;
 use FluxErp\Contracts\Targetable;
 use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Enums\PaymentRunTypeEnum;
-use FluxErp\Events\Order\DocumentSignedEvent;
+use FluxErp\Events\DocumentSignedEvent;
 use FluxErp\Events\Order\OrderApprovalRequestEvent;
 use FluxErp\Models\Pivots\AddressAddressTypeOrder;
 use FluxErp\Models\Pivots\OrderPaymentRun;
@@ -1538,7 +1538,11 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
         if ($this->orderType?->order_type_enum->isPurchase()) {
             $printViews = array_intersect_assoc(
                 $printViews,
-                array_merge(['supplier-order' => SupplierOrder::class], static::$registeredPrintViews)
+                array_merge(
+                    ['supplier-order' => SupplierOrder::class],
+                    static::$registeredPrintViews,
+                    $this->getDocumentTemplatePrintViews()
+                )
             );
         } else {
             $printViews = array_intersect_assoc(
@@ -1557,7 +1561,8 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                             ? CancellationConfirmation::class
                             : null,
                     ],
-                    static::$registeredPrintViews
+                    static::$registeredPrintViews,
+                    $this->getDocumentTemplatePrintViews()
                 )
             );
         }

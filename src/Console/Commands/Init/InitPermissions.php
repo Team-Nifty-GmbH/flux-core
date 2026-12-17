@@ -240,7 +240,7 @@ class InitPermissions extends Command
         foreach (Relation::morphMap() as $alias => $class) {
             $model = app($class);
             if ($model instanceof OffersPrinting) {
-                foreach ($model->getAvailableViews() as $key) {
+                foreach ([...$model->getAvailableViews(), 'document-template'] as $key) {
                     $id = $this->keepPermission(print_view_to_permission($key, $alias));
                     $this->keepPermission(print_view_to_permission($key, $alias), 'token');
 

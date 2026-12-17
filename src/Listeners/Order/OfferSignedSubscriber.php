@@ -2,7 +2,7 @@
 
 namespace FluxErp\Listeners\Order;
 
-use FluxErp\Events\Order\DocumentSignedEvent;
+use FluxErp\Events\DocumentSignedEvent;
 use FluxErp\Models\Order;
 use FluxErp\States\Order\Draft;
 use FluxErp\States\Order\InReview;
