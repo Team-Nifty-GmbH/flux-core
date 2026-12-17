@@ -15,6 +15,7 @@ use FluxErp\Support\Livewire\Attributes\DataTableForm;
 use FluxErp\Traits\Livewire\DataTable\DataTableHasFormEdit;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Number;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -157,27 +158,27 @@ class Accounting extends OrderTransactionList
     #[Renderless]
     public function saveTransaction(): bool
     {
-        try {
-            $this->transactionForm->save();
-        } catch (ValidationException|UnauthorizedException $e) {
-            exception_to_notifications($e, $this, form: $this->transactionForm);
-
-            return false;
-        }
+        $transactionId = $this->transactionForm->id;
+        $form = $this->transactionForm;
 
         try {
-            CreateOrderTransaction::make([
-                'order_id' => $this->order->id,
-                'transaction_id' => $this->transactionForm->id,
-                'amount' => $this->transactionForm->amount,
-                'is_accepted' => true,
-            ])
-                ->checkPermission()
-                ->validate()
-                ->execute();
+            DB::transaction(function () use (&$form): void {
+                $this->transactionForm->save();
+
+                $form = $this->orderTransactionForm;
+                CreateOrderTransaction::make([
+                    'order_id' => $this->order->id,
+                    'transaction_id' => $this->transactionForm->id,
+                    'amount' => $this->transactionForm->amount,
+                    'is_accepted' => true,
+                ])
+                    ->checkPermission()
+                    ->validate()
+                    ->execute();
+            });
         } catch (ValidationException|UnauthorizedException $e) {
-            exception_to_notifications($e, $this, form: $this->orderTransactionForm);
-            $this->deleteTransaction();
+            $this->transactionForm->id = $transactionId;
+            exception_to_notifications($e, $this, form: $form);
 
             return false;
         }

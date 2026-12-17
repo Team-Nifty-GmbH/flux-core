@@ -9,7 +9,6 @@ use Livewire\Attributes\Locked;
 
 class SepaMandateForm extends FluxForm
 {
-    #[Locked]
     public ?int $tenant_id = null;
 
     public ?int $contact_bank_connection_id = null;
@@ -21,6 +20,8 @@ class SepaMandateForm extends FluxForm
     public ?int $id = null;
 
     public ?string $sepa_mandate_type_enum = null;
+
+    public ?string $mandate_reference_number = null;
 
     public ?string $signed_date = null;
 

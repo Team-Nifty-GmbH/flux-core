@@ -61,6 +61,8 @@ return [
 
         // Events the Mercure hub keeps, so a client that slept can replay what it missed.
         'mercure_history_size' => (int) env('MERCURE_HISTORY_SIZE', 10000),
+
+        'mercure_timeout' => (float) env('MERCURE_TIMEOUT', 2),
     ],
 
     'fcm' => [

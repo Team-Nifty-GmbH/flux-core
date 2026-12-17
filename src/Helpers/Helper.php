@@ -107,6 +107,11 @@ class Helper
         }
     }
 
+    public static function escapeLike(string $value): string
+    {
+        return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $value);
+    }
+
     public static function getHtmlInputFieldTypes(): array
     {
         return [

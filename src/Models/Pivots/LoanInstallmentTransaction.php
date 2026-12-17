@@ -66,12 +66,14 @@ class LoanInstallmentTransaction extends FluxPivot
             resolve_static(LoanInstallment::class, 'query')
                 ->whereKey($previousInstallmentId)
                 ->first()
-                ?->recalculateLoan();
+                ?->syncIsPaid()
+                ->recalculateLoan();
         }
 
         $this->loanInstallment()
             ->first()
-            ?->recalculateLoan();
+            ?->syncIsPaid()
+            ->recalculateLoan();
 
         if ($this->is_accepted
             || $this->wasChanged('is_accepted')
