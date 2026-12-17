@@ -1,9 +1,12 @@
 <?php
 
+use FluxErp\Actions\Employee\CreateEmployee;
+use FluxErp\Actions\WorkTime\CreateLockedWorkTime;
 use FluxErp\Actions\WorkTime\CreateWorkTime;
 use FluxErp\Actions\WorkTime\DeleteWorkTime;
 use FluxErp\Actions\WorkTime\UpdateLockedWorkTime;
 use FluxErp\Actions\WorkTime\UpdateWorkTime;
+use FluxErp\Actions\WorkTimeModel\CreateWorkTimeModel;
 use FluxErp\Models\Task;
 use FluxErp\Models\Ticket;
 use FluxErp\Models\WorkTime;
@@ -224,4 +227,42 @@ test('restoring a locked work time books its cost on the task again', function (
     WorkTime::query()->withTrashed()->whereKey($wt->getKey())->first()->restore();
 
     expect($task->refresh()->total_cost)->toEqual(60);
+});
+
+test('a work time booked for an employee without user stays with that employee', function (): void {
+    $employee = CreateEmployee::make([
+        'firstname' => 'Alex',
+        'lastname' => 'Sample',
+        'employment_date' => '2025-01-01',
+        'tenant_id' => $this->dbTenant->getKey(),
+        'work_time_model_id' => CreateWorkTimeModel::make([
+            'name' => 'Standard',
+            'cycle_weeks' => 1,
+            'weekly_hours' => 40,
+            'annual_vacation_days' => 30,
+            'overtime_compensation' => 'payment',
+            'is_active' => true,
+        ])->validate()->execute()->getKey(),
+    ])->validate()->execute();
+
+    // The logged in user books the work time of an employee who has no login.
+    $wt = CreateLockedWorkTime::make([
+        'employee_id' => $employee->getKey(),
+        'started_at' => '2026-04-05 08:00:00',
+        'ended_at' => '2026-04-05 16:00:00',
+        'is_daily_work_time' => true,
+    ])->validate()->execute();
+
+    expect($wt->refresh())
+        ->employee_id->toBe($employee->getKey())
+        ->user_id->toBeNull();
+});
+
+test('a work time without user and employee still defaults to the authenticated user', function (): void {
+    $wt = CreateWorkTime::make([
+        'started_at' => '2026-04-05 08:00:00',
+        'is_daily_work_time' => true,
+    ])->execute();
+
+    expect($wt->refresh()->user_id)->toBe($this->user->getKey());
 });
