@@ -36,7 +36,7 @@ trait HasDefault
             return null;
         }
 
-        $model = app(static::class)->forceFill($attributes)->syncOriginal();
+        $model = app(static::class)->setRawAttributes($attributes, true);
         $model->exists = true;
 
         return $model;

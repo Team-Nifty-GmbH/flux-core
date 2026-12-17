@@ -34,6 +34,8 @@ class TenantForm extends FluxForm
 
     public bool $is_default = false;
 
+    public ?array $mail_theme = [];
+
     public ?string $name = null;
 
     public ?array $opening_hours = [];

@@ -90,6 +90,8 @@ class Tenants extends TenantList
                 ->text(__('Terms and Conditions')),
             TabButton::make('settings.tenant.sepa')
                 ->text(__('SEPA')),
+            TabButton::make('settings.tenant.mail-theme')
+                ->text(__('Mail Design')),
         ];
     }
 
@@ -149,6 +151,7 @@ class Tenants extends TenantList
             $tenant = $record->toArray();
             $tenant['bank_connections'] = array_column($tenant['bank_connections'], 'id');
             $tenant['opening_hours'] = $tenant['opening_hours'] ?? [];
+            $tenant['mail_theme'] = $tenant['mail_theme'] ?? [];
 
             $this->tenant->fill($tenant);
             $this->logo->fill($record->getMedia('logo')->first() ?? []);

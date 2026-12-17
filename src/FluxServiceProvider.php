@@ -20,6 +20,7 @@ use FluxErp\Http\Middleware\SetJobAuthenticatedUserMiddleware;
 use FluxErp\Livewire\Product\Product;
 use FluxErp\Mail\ImapHeaderDecoder;
 use FluxErp\Mail\MailDriverManager;
+use FluxErp\Mail\TenantMarkdown;
 use FluxErp\Models\Activity;
 use FluxErp\Models\Currency;
 use FluxErp\Models\Media;
@@ -61,6 +62,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Exceptions\Handler;
 use Illuminate\Foundation\Http\Middleware\InvokeDeferredCallbacks;
 use Illuminate\Http\Request as HttpRequest;
+use Illuminate\Mail\Markdown;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\RateLimiter;
@@ -150,6 +152,17 @@ class FluxServiceProvider extends ServiceProvider
         $this->registerExtensions();
         $this->app->booting(fn () => $this->censorFlareReports());
         $this->app->extend(Sender::class, fn (Sender $sender) => app(CensoringSender::class, ['sender' => $sender]));
+        $this->app->extend(Markdown::class, fn (Markdown $markdown) => app(
+            TenantMarkdown::class,
+            [
+                'view' => app('view'),
+                'options' => [
+                    'theme' => config('mail.markdown.theme', 'default'),
+                    'paths' => array_merge(config('mail.markdown.paths') ?? [], [flux_path('resources/views/mail')]),
+                    'extensions' => config('mail.markdown.extensions') ?? [],
+                ],
+            ]
+        ));
 
         app('livewire')->componentHook(SupportFormObjects::class);
         $this->app->bind(DatabaseNotification::class, Notification::class);
