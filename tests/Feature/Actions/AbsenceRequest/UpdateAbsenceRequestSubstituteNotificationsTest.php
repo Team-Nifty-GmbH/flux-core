@@ -110,3 +110,14 @@ test('update without a substitutes key sends no substitute notifications', funct
 
     Notification::assertNothingSent();
 });
+
+test('update does not notify an added substitute whose user is inactive', function (): void {
+    $this->addedUser->update(['is_active' => false]);
+
+    UpdateAbsenceRequest::make([
+        'id' => $this->absenceRequest->getKey(),
+        'substitutes' => [$this->keptEmployee->getKey(), $this->addedEmployee->getKey()],
+    ])->checkPermission()->validate()->execute();
+
+    Notification::assertNotSentTo($this->addedUser, AbsenceRequestSubstituteAssignedNotification::class);
+});

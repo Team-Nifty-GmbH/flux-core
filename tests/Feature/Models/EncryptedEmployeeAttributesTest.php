@@ -152,6 +152,32 @@ test('the migration refuses ciphertext of another key', function (): void {
         ->toBe($foreign);
 });
 
+test('the migration changes no value when it refuses ciphertext of another key', function (): void {
+    $foreign = foreignCiphertext('DE89370400440532013000');
+
+    DB::table('employees')
+        ->where('id', $this->employee->getKey())
+        ->update(['tax_identification_number' => '12345678901']);
+    DB::table('users')
+        ->where('id', $this->user->getKey())
+        ->update(['iban' => $foreign]);
+
+    expect(fn () => encryptEmployeeAttributesMigration()->up())
+        ->toThrow(RuntimeException::class)
+        ->and(
+            DB::table('employees')
+                ->where('id', $this->employee->getKey())
+                ->value('tax_identification_number')
+        )
+        ->toBe('12345678901')
+        ->and(
+            DB::table('users')
+                ->where('id', $this->user->getKey())
+                ->value('iban')
+        )
+        ->toBe($foreign);
+});
+
 test('the migration widens string columns to text', function (): void {
     Schema::table('employees', function (Illuminate\Database\Schema\Blueprint $table): void {
         $table->string('iban')

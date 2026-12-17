@@ -70,3 +70,25 @@ test('a mail account has at most one sent folder', function (): void {
         ->and($sent->refresh()->is_sent)->toBeFalse()
         ->and($otherSent->refresh()->is_sent)->toBeTrue();
 });
+
+test('a mail account has at most one trash and one junk folder', function (string $flag): void {
+    $otherAccount = MailAccount::factory()->create();
+    [$first, $second] = collect(['Trash', 'Papierkorb'])->map(fn (string $name) => CreateMailFolder::make([
+        'mail_account_id' => $this->mailAccount->getKey(),
+        'name' => $name,
+        'slug' => $name,
+        $flag => $name === 'Trash',
+    ])->validate()->execute());
+    $other = CreateMailFolder::make([
+        'mail_account_id' => $otherAccount->getKey(),
+        'name' => 'Trash',
+        'slug' => 'Trash',
+        $flag => true,
+    ])->validate()->execute();
+
+    UpdateMailFolder::make(['id' => $second->getKey(), $flag => true])->validate()->execute();
+
+    expect($second->refresh()->{$flag})->toBeTrue()
+        ->and($first->refresh()->{$flag})->toBeFalse()
+        ->and($other->refresh()->{$flag})->toBeTrue();
+})->with(['is_trash', 'is_junk']);

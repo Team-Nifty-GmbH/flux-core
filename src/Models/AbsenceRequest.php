@@ -4,6 +4,7 @@ namespace FluxErp\Models;
 
 use Carbon\Carbon;
 use FluxErp\Actions\EmployeeDay\CloseEmployeeDay;
+use FluxErp\Actions\EmployeeDay\DeleteEmployeeDay;
 use FluxErp\Enums\AbsenceRequestDayPartEnum;
 use FluxErp\Enums\AbsenceRequestStateEnum;
 use FluxErp\Enums\DayPartEnum;
@@ -19,6 +20,7 @@ use FluxErp\Traits\Model\Trackable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Spatie\MediaLibrary\HasMedia;
 use TeamNiftyGmbH\DataTable\Contracts\InteractsWithDataTables;
@@ -68,15 +70,7 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
 
             $absenceRequest->stateChangeComment = null;
 
-            $employeeDays = $absenceRequest->employeeDays()->pluck('date', 'id');
-            foreach ($employeeDays as $date) {
-                CloseEmployeeDay::make([
-                    'employee_id' => $absenceRequest->employee_id,
-                    'date' => $date,
-                ])
-                    ->validate()
-                    ->execute();
-            }
+            $employeeDays = $absenceRequest->recloseEmployeeDays();
 
             if ($absenceRequest->state === AbsenceRequestStateEnum::Approved) {
                 $current = $absenceRequest->start_date->copy();
@@ -95,6 +89,10 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
                     $current->addDay();
                 }
             }
+        });
+
+        static::deleted(function (AbsenceRequest $absenceRequest): void {
+            $absenceRequest->recloseEmployeeDays();
         });
     }
 
@@ -159,12 +157,15 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
         $current = ($date ?? $this->start_date)->copy();
         while ($current->lte($date ?? $this->end_date)) {
             if ($this->employee->isWorkDay($current)) {
-                $dayPartFraction = $this->getDayPartFractionByTime($current) ?? $dayPartFraction;
+                $fraction = $this->withoutHalfDayHoliday(
+                    $current,
+                    $this->getDayPartFractionByTime($current) ?? $dayPartFraction
+                );
 
                 // Apply the deduction rate to get the actual days affected
                 $totalDays = bcadd(
                     $totalDays,
-                    bcround(bcmul($dayPartFraction, $deductionRate), 2)
+                    bcround(bcmul($fraction, $deductionRate), 2)
                 );
             }
 
@@ -189,12 +190,15 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
         while ($current->lte($date ?? $this->end_date)) {
             if ($this->employee->isWorkDay($current)) {
                 $dailyHours = $this->employee->getWorkTimeModel($current)->getDailyWorkHours($current);
-                $dayPartFraction = $this->getDayPartFractionByTime($current) ?? $dayPartFraction;
+                $fraction = $this->withoutHalfDayHoliday(
+                    $current,
+                    $this->getDayPartFractionByTime($current) ?? $dayPartFraction
+                );
 
                 $totalHours = bcadd(
                     $totalHours,
                     bcmul(
-                        bcmul($dailyHours, $dayPartFraction),
+                        bcmul($dailyHours, $fraction),
                         $deductionRate
                     )
                 );
@@ -291,6 +295,61 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
             ->exists();
     }
 
+    public function recloseEmployeeDays(): Collection
+    {
+        $employeeDays = $this->employeeDays()->pluck('date', 'id');
+        if ($employeeDays->isEmpty()) {
+            return $employeeDays;
+        }
+
+        $employee = resolve_static(Employee::class, 'query')
+            ->withTrashed()
+            ->whereKey($this->employee_id)
+            ->first(['id', 'employment_date', 'termination_date', 'is_active', 'deleted_at']);
+
+        // The days of an inactive or archived employee stay as they are
+        if (! $employee || $employee->trashed() || ! $employee->is_active) {
+            return $employeeDays;
+        }
+
+        $approvedAbsenceRequests = resolve_static(AbsenceRequest::class, 'query')
+            ->where('employee_id', $this->employee_id)
+            ->where('state', AbsenceRequestStateEnum::Approved)
+            ->whereDate('start_date', '<=', $employeeDays->max())
+            ->whereDate('end_date', '>=', $employeeDays->min())
+            ->get(['id', 'start_date', 'end_date']);
+
+        foreach ($employeeDays as $employeeDayId => $date) {
+            // A future day without an approved absence request is closed again when it comes
+            if (! $employee->isEmployed($date)
+                || (
+                    $date->isFuture()
+                    && $approvedAbsenceRequests->doesntContain(
+                        fn (AbsenceRequest $absenceRequest) => $date->between(
+                            $absenceRequest->start_date,
+                            $absenceRequest->end_date
+                        )
+                    )
+                )
+            ) {
+                DeleteEmployeeDay::make(['id' => $employeeDayId])
+                    ->validate()
+                    ->execute();
+
+                continue;
+            }
+
+            CloseEmployeeDay::make([
+                'employee_id' => $this->employee_id,
+                'date' => $date,
+            ])
+                ->validate()
+                ->execute();
+        }
+
+        return $employeeDays;
+    }
+
     // Protected methods
     protected function getDayPartFractionByTime(Carbon $date): ?string
     {
@@ -319,5 +378,24 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
         }
 
         return null;
+    }
+
+    protected function withoutHalfDayHoliday(Carbon $date, string|int|float $fraction): string|int|float
+    {
+        $holiday = resolve_static(Holiday::class, 'query')
+            ->isHoliday($date, $this->employee->location_id)
+            ->where('is_half_day', true)
+            ->first(['id', 'day_part']);
+
+        if (! $holiday) {
+            return $fraction;
+        }
+
+        // The half covered by the holiday is no work time, so it can't be taken off
+        if ($this->day_part?->value === $holiday->day_part?->value) {
+            return 0;
+        }
+
+        return bccomp($fraction, '0.5', 2) === 1 ? '0.5' : $fraction;
     }
 }

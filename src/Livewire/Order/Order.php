@@ -130,6 +130,13 @@ class Order extends Component
                     ->whereHasTenant($this->order->tenant_id)
                     ->get(['id', 'name'])
                     ->toArray(),
+                'orderTypes' => resolve_static(OrderType::class, 'query')
+                    ->where('is_active', true)
+                    ->where('is_hidden', false)
+                    ->whereHasTenant($this->order->tenant_id)
+                    ->ordered()
+                    ->get(['id', 'name'])
+                    ->toArray(),
                 'languages' => resolve_static(Language::class, 'query')
                     ->get(['id', 'name'])
                     ->toArray(),
@@ -312,6 +319,7 @@ class Order extends Component
         $bankConnectionId = resolve_static(BankConnection::class, 'query')
             ->where('is_active', true)
             ->where('is_virtual', true)
+            ->orderByRaw('ledger_account_id IS NOT NULL')
             ->value('id');
 
         if (! $bankConnectionId) {
@@ -431,7 +439,7 @@ class Order extends Component
             ?? resolve_static(Language::class, 'default')->getKey();
         $this->{$orderFormName}->price_list_id = $contact?->price_list_id
             ?? resolve_static(PriceList::class, 'default')?->getKey();
-        $this->{$orderFormName}->payment_type_id = $contact?->payment_type_id;
+        $this->{$orderFormName}->payment_type_id = $contact?->getPaymentTypeId((bool) $isPurchase);
 
         if (! $replicate) {
             $this->order->contact_bank_connection_id = $contact?->contactBankConnections()
@@ -649,9 +657,10 @@ class Order extends Component
             'invoice_number',
         ];
 
+        // calculatePrices() also recalculates the payment state and balance of invoiced orders
         $order = resolve_static(OrderModel::class, 'query')
             ->whereKey($this->order->id)
-            ->first($columns);
+            ->first(array_merge($columns, ['payment_state', 'contract_total_amount']));
 
         $order->calculatePrices()->save();
 
@@ -1037,7 +1046,7 @@ class Order extends Component
             ->first();
         $this->order->address_invoice = $address->toArray();
 
-        $this->order->payment_type_id = data_get($this->order->address_invoice, 'contact.payment_type_id');
+        $this->order->payment_type_id = $address->contact?->getPaymentTypeId($this->order->isPurchase);
         $this->order->price_list_id = data_get($this->order->address_invoice, 'contact.price_list_id');
         $this->order->language_id = data_get($this->order->address_invoice, 'language_id')
             ?? $this->order->language_id

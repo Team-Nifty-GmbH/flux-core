@@ -36,15 +36,17 @@ trait RendersWidgets
 
     public array $params = [
         'timeFrame' => TimeFrameEnum::ThisMonth,
-        'dateRange' => [],
+        'dateRange' => null,
         'comparisonType' => ComparisonTypeEnum::Auto,
-        'comparisonRange' => [],
+        'comparisonRange' => null,
     ];
 
     public bool $sync = false;
 
     #[Locked]
     public array $widgets = [];
+
+    protected bool $hasRoleDashboards = true;
 
     public static function registerPreset(string $name, array $widgets): void
     {
@@ -90,7 +92,8 @@ trait RendersWidgets
     #[Computed]
     public function canEditRoleDashboards(): bool
     {
-        return PermissionSet::make()->allows(route_to_permission('settings.permissions', false));
+        return $this->hasRoleDashboards
+            && PermissionSet::make()->allows(route_to_permission('settings.permissions', false));
     }
 
     #[Js]

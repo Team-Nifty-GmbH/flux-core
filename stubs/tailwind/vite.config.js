@@ -9,7 +9,6 @@ export default defineConfig({
                 'resources/js/app.js',
                 '.{{ relative_path }}/resources/css/app.css',
                 '.{{ relative_path }}/resources/js/app.js',
-                '.{{ relative_path }}/resources/js/apex-charts.js',
                 '.{{ relative_path }}/resources/js/alpine.js',
                 '.{{ relative_path }}/resources/js/sw.js',
                 '.{{ relative_path }}/resources/js/web-push.js',

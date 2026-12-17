@@ -66,6 +66,7 @@ class Ticket extends Component
     #[Renderless]
     public function fetchTicket(?int $id = null): void
     {
+        $isRefresh = is_null($id);
         $id ??= $this->ticket->id;
 
         $states = app(TicketModel::class)->getStatesFor('state');
@@ -95,6 +96,10 @@ class Ticket extends Component
         $this->ticket->fill($ticketModel);
 
         $this->authorTypeContact = $this->ticket->authenticatable_type === morph_alias(Address::class);
+
+        if ($isRefresh) {
+            $this->syncAuthorSelect();
+        }
 
         $this->availableStates = collect($this->states)
             ->whereIn(
@@ -160,13 +165,19 @@ class Ticket extends Component
             : User::class
         );
         $this->ticket->authenticatable_id = null;
-        $route = route('search', $this->ticket->authenticatable_type);
+        $this->syncAuthorSelect();
+
+        $this->skipRender();
+    }
+
+    protected function syncAuthorSelect(): void
+    {
+        $route = route('search', $this->ticket->authenticatable_type ?? morph_alias(User::class));
 
         $this->js(<<<JS
             let component = Alpine.\$data(document.getElementById('author-select').querySelector('[x-data]'));
             component.request.url = '$route';
+            component.model && component.makeRequest().then(() => component.hydrate());
         JS);
-
-        $this->skipRender();
     }
 }

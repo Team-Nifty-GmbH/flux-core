@@ -410,3 +410,30 @@ test('create dialog follows an order type chosen after the contact', function ()
         ->set('order.order_type_id', $createOrderType(OrderTypeEnum::Offer))
         ->assertSet('order.address_delivery_id', $otherAddress->getKey());
 });
+
+test('create dialog takes the payment type of the contact that matches the order type', function (): void {
+    [$supplier] = createSupplierWithDeliveryAddress();
+    $salesPaymentType = PaymentType::factory()
+        ->hasAttached($this->dbTenant, relationship: 'tenants')
+        ->create(['is_sales' => true]);
+    $purchasePaymentType = PaymentType::factory()
+        ->hasAttached($this->dbTenant, relationship: 'tenants')
+        ->create(['is_purchase' => true]);
+    $supplier->update([
+        'payment_type_id' => $salesPaymentType->getKey(),
+        'purchase_payment_type_id' => $purchasePaymentType->getKey(),
+    ]);
+    $createOrderType = fn (OrderTypeEnum $orderTypeEnum): int => OrderType::factory()
+        ->create(['order_type_enum' => $orderTypeEnum, 'is_active' => true])
+        ->getKey();
+
+    Livewire::test(OrderList::class)
+        ->set('order.order_type_id', $createOrderType(OrderTypeEnum::Purchase))
+        ->set('order.contact_id', $supplier->getKey())
+        ->call('fetchContactData')
+        ->assertSet('order.payment_type_id', $purchasePaymentType->getKey())
+        ->set('order.order_type_id', $createOrderType(OrderTypeEnum::Order))
+        ->assertSet('order.payment_type_id', $salesPaymentType->getKey())
+        ->set('order.order_type_id', $createOrderType(OrderTypeEnum::PurchaseRefund))
+        ->assertSet('order.payment_type_id', $purchasePaymentType->getKey());
+});

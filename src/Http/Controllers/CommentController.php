@@ -4,6 +4,8 @@ namespace FluxErp\Http\Controllers;
 
 use FluxErp\Helpers\Helper;
 use FluxErp\Helpers\ResponseHelper;
+use FluxErp\Models\Comment;
+use FluxErp\Support\Html\RichTextSanitizer;
 use FluxErp\Traits\Model\Commentable;
 use Illuminate\Http\JsonResponse;
 
@@ -29,7 +31,26 @@ class CommentController extends Controller
 
         return ResponseHelper::createResponseFromBase(
             statusCode: 200,
-            data: $modelInstance->comments()->orderBy('comments.id', 'DESC')->paginate()
+            data: $modelInstance->comments()
+                ->orderBy('comments.id', 'DESC')
+                ->paginate()
+                // Rows written before comments were sanitized on save are still raw
+                ->through(fn (Comment $comment): Comment => $this->sanitize($comment))
         );
+    }
+
+    protected function sanitize(Comment $comment): Comment
+    {
+        $comment->comment = resolve_static(
+            RichTextSanitizer::class,
+            'sanitize',
+            ['html' => $comment->comment]
+        );
+
+        if ($comment->relationLoaded('children')) {
+            $comment->children->each(fn (Comment $child): Comment => $this->sanitize($child));
+        }
+
+        return $comment;
     }
 }

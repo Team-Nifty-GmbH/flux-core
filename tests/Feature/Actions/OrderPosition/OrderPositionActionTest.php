@@ -19,6 +19,8 @@ use FluxErp\Models\Product;
 use FluxErp\Models\Tag;
 use FluxErp\Models\VatRate;
 use FluxErp\Models\Warehouse;
+use Illuminate\Support\Arr;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
     Warehouse::factory()->create(['is_default' => true]);
@@ -844,6 +846,175 @@ test('create order position keeps a percentage differing from the vat rate of it
     expect($orderPosition->vat_rate_id)->toBeNull()
         ->and((float) $orderPosition->vat_rate_percentage)->toEqual(0.07)
         ->and((float) $orderPosition->total_gross_price)->toEqual(107.0);
+});
+
+test('fill order positions only takes position ids of its own order', function (): void {
+    $foreignOrder = Order::factory()->create($this->order->only([
+        'order_type_id',
+        'address_invoice_id',
+        'contact_id',
+        'payment_type_id',
+        'price_list_id',
+        'tenant_id',
+        'currency_id',
+        'language_id',
+        'is_locked',
+    ]));
+    $position = fn (Order $order): OrderPosition => CreateOrderPosition::make([
+        'order_id' => $order->getKey(),
+        'name' => 'Chili con Carne',
+        'vat_rate_id' => $this->vatRate->getKey(),
+        'amount' => 1,
+        'unit_price' => 4.90,
+    ])->validate()->execute();
+    $own = $position($this->order);
+    $foreign = $position($foreignOrder);
+    $fill = fn (OrderPosition $orderPosition) => FillOrderPositions::make([
+        'order_id' => $this->order->getKey(),
+        'order_positions' => [[
+            'id' => $orderPosition->getKey(),
+            'order_id' => $this->order->getKey(),
+            'name' => 'Chili sin Carne',
+            'vat_rate_id' => $this->vatRate->getKey(),
+            'amount' => 3,
+            'unit_price' => 4.90,
+        ]],
+    ])->validate()->execute();
+
+    expect(fn () => $fill($foreign))->toThrow(ValidationException::class)
+        ->and($foreign->refresh()->order_id)->toBe($foreignOrder->getKey())
+        ->and($foreign->name)->toBe('Chili con Carne');
+
+    $fill($own);
+
+    expect($own->refresh()->name)->toBe('Chili sin Carne')
+        ->and(bccomp($own->amount, '3', 2))->toBe(0);
+});
+
+test('fill order positions rejects foreign ids among children', function (): void {
+    $foreignOrder = Order::factory()->create($this->order->only([
+        'order_type_id',
+        'address_invoice_id',
+        'contact_id',
+        'payment_type_id',
+        'price_list_id',
+        'tenant_id',
+        'currency_id',
+        'language_id',
+        'is_locked',
+    ]));
+    $position = fn (Order $order): OrderPosition => CreateOrderPosition::make([
+        'order_id' => $order->getKey(),
+        'name' => 'Menu',
+        'vat_rate_id' => $this->vatRate->getKey(),
+        'amount' => 1,
+        'unit_price' => 4.90,
+    ])->validate()->execute();
+    $parent = $position($this->order);
+    $foreign = $position($foreignOrder);
+    $fill = fn (array $child) => FillOrderPositions::make([
+        'order_id' => $this->order->getKey(),
+        'order_positions' => [[
+            'id' => $parent->getKey(),
+            'order_id' => $this->order->getKey(),
+            'name' => 'Menu',
+            'vat_rate_id' => $this->vatRate->getKey(),
+            'amount' => 1,
+            'unit_price' => 4.90,
+            'children' => [array_merge([
+                'order_id' => $this->order->getKey(),
+                'name' => 'Dessert',
+                'vat_rate_id' => $this->vatRate->getKey(),
+                'amount' => 1,
+                'unit_price' => 2.50,
+            ], $child)],
+        ]],
+    ])->validate()->execute();
+
+    expect(fn () => $fill(['id' => $foreign->getKey()]))->toThrow(ValidationException::class)
+        ->and($foreign->refresh()->order_id)->toBe($foreignOrder->getKey())
+        ->and($foreign->parent_id)->toBeNull();
+});
+
+test('fill order positions validates bundle children against the order', function (): void {
+    $foreignOrder = Order::factory()->create($this->order->only([
+        'order_type_id',
+        'address_invoice_id',
+        'contact_id',
+        'payment_type_id',
+        'price_list_id',
+        'tenant_id',
+        'currency_id',
+        'language_id',
+        'is_locked',
+    ]));
+    $bundle = Product::factory()->create(['is_bundle' => true]);
+    $component = Product::factory()->create();
+    $parent = CreateOrderPosition::make([
+        'order_id' => $this->order->getKey(),
+        'name' => 'Menu',
+        'vat_rate_id' => $this->vatRate->getKey(),
+        'amount' => 1,
+        'unit_price' => 4.90,
+    ])->validate()->execute();
+    $foreign = CreateOrderPosition::make([
+        'order_id' => $foreignOrder->getKey(),
+        'name' => 'Dessert',
+        'vat_rate_id' => $this->vatRate->getKey(),
+        'amount' => 1,
+        'unit_price' => 2.50,
+    ])->validate()->execute();
+    $fill = fn (array $child, ?int $parentId) => FillOrderPositions::make([
+        'order_id' => $this->order->getKey(),
+        'order_positions' => [array_filter([
+            'id' => $parentId,
+            'order_id' => $this->order->getKey(),
+            'product_id' => $bundle->getKey(),
+            'name' => 'Menu',
+            'vat_rate_id' => $this->vatRate->getKey(),
+            'warehouse_id' => Warehouse::query()->where('is_default', true)->value('id'),
+            'amount' => 1,
+            'unit_price' => 4.90,
+            'children' => [array_merge([
+                'order_id' => $this->order->getKey(),
+                'product_id' => $component->getKey(),
+                'name' => 'Dessert',
+                'amount' => 1,
+                'amount_bundle' => 1,
+                'is_free_text' => true,
+                'is_bundle_position' => true,
+            ], $child)],
+        ])],
+    ])->validate()->execute();
+    $errorKeys = function (Closure $callback): string {
+        try {
+            $callback();
+        } catch (ValidationException $e) {
+            return implode(',', array_keys(Arr::dot($e->errors())));
+        }
+
+        return '';
+    };
+
+    expect($errorKeys(fn () => $fill(['id' => $foreign->getKey()], $parent->getKey())))
+        ->toBe($parent->getKey() . '.0.0.id.0')
+        ->and($errorKeys(fn () => $fill(['id' => $foreign->getKey()], null)))
+        ->toBe('0.0.0.id.0')
+        ->and($errorKeys(fn () => $fill(['order_id' => $foreignOrder->getKey()], $parent->getKey())))
+        ->toBe($parent->getKey() . '.0.0.order_id.0')
+        ->and($foreign->refresh()->order_id)->toBe($foreignOrder->getKey())
+        ->and($foreign->name)->toBe('Dessert')
+        ->and($foreign->parent_id)->toBeNull()
+        ->and($foreignOrder->orderPositions()->count())->toBe(1);
+
+    $fill([], $parent->getKey());
+    $child = $parent->refresh()->children()->sole();
+
+    $fill(['id' => $child->getKey(), 'order_id' => null, 'name' => 'Pudding'], $parent->getKey());
+
+    expect($child->refresh()->name)->toBe('Pudding')
+        ->and($child->order_id)->toBe($this->order->getKey())
+        ->and($parent->children()->sole()->getKey())->toBe($child->getKey());
 });
 
 test('fill order positions creates plain children', function (): void {

@@ -20,7 +20,6 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Lazy;
 use Livewire\Attributes\Renderless;
 use Livewire\Component;
-use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
 use RuntimeException;
 use Spatie\Permission\Exceptions\UnauthorizedException;
@@ -166,7 +165,11 @@ class Plugins extends Component
     {
         $packages = $this->file->stagedFiles;
         foreach ($packages as $package) {
-            $file = TemporaryUploadedFile::createFromLivewire(basename($package['media']));
+            $file = $this->file->stagedUpload(data_get($package, 'upload'));
+
+            if (is_null($file)) {
+                continue;
+            }
 
             try {
                 Upload::make(['packages' => [$file]])

@@ -160,3 +160,52 @@ test('stale folders are removed together with their stale subfolders', function 
         ->and(MailFolder::query()->whereKey([$parent->getKey(), $child->getKey(), $grandchild->getKey()])->exists())
         ->toBeFalse();
 });
+
+test('the folder sync marks english trash and junk folders', function (array $paths, string $trash, string $junk): void {
+    $mailAccount = MailAccount::factory()->create();
+
+    syncFoldersFromServer($mailAccount, $paths);
+
+    $folders = MailFolder::query()->where('mail_account_id', $mailAccount->getKey());
+
+    expect((clone $folders)->where('is_trash', true)->pluck('slug')->all())->toBe([$trash])
+        ->and((clone $folders)->where('is_junk', true)->pluck('slug')->all())->toBe([$junk]);
+})->with([
+    'dovecot' => [['INBOX', 'Trash', 'Junk', 'Archive'], 'Trash', 'Junk'],
+    'exchange' => [['INBOX', 'Deleted Items', 'Junk E-Mail'], 'Deleted Items', 'Junk E-Mail'],
+    'nested' => [['INBOX', 'INBOX.Deleted Messages', 'INBOX.Spam'], 'INBOX.Deleted Messages', 'INBOX.Spam'],
+]);
+
+test('the folder sync marks trash and junk folders that existed before', function (): void {
+    $mailAccount = MailAccount::factory()->create();
+    $trash = MailFolder::factory()->create(['mail_account_id' => $mailAccount->getKey(), 'name' => 'Trash', 'slug' => 'Trash']);
+    $junk = MailFolder::factory()->create(['mail_account_id' => $mailAccount->getKey(), 'name' => 'Junk', 'slug' => 'Junk']);
+
+    syncFoldersFromServer($mailAccount, ['INBOX', 'Trash', 'Junk']);
+
+    expect($trash->refresh()->is_trash)->toBeTrue()
+        ->and($junk->refresh()->is_junk)->toBeTrue();
+});
+
+test('the folder sync keeps trash and junk folders marked by hand', function (): void {
+    $mailAccount = MailAccount::factory()->create();
+    $papierkorb = MailFolder::factory()->create([
+        'mail_account_id' => $mailAccount->getKey(),
+        'name' => 'Papierkorb',
+        'slug' => 'Papierkorb',
+        'is_trash' => true,
+    ]);
+    $werbung = MailFolder::factory()->create([
+        'mail_account_id' => $mailAccount->getKey(),
+        'name' => 'Werbung',
+        'slug' => 'Werbung',
+        'is_junk' => true,
+    ]);
+
+    syncFoldersFromServer($mailAccount, ['Papierkorb', 'Werbung', 'Trash', 'Junk']);
+
+    expect($papierkorb->refresh()->is_trash)->toBeTrue()
+        ->and($werbung->refresh()->is_junk)->toBeTrue()
+        ->and(MailFolder::query()->where('slug', 'Trash')->value('is_trash'))->toBeFalse()
+        ->and(MailFolder::query()->where('slug', 'Junk')->value('is_junk'))->toBeFalse();
+});

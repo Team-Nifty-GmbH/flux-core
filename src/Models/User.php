@@ -144,6 +144,7 @@ class User extends FluxAuthenticatable implements HasLocalePreference, HasMedia,
             'force_two_factor' => 'boolean',
             'iban' => 'encrypted',
             'is_active' => 'boolean',
+            'invited_at' => 'datetime',
         ];
     }
 

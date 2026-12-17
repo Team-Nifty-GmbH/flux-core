@@ -313,6 +313,11 @@ class Contact extends FluxModel implements HasMedia, InteractsWithDataTables, Of
         return $this->mainAddress?->getLabel();
     }
 
+    public function getPaymentTypeId(bool $isPurchase): ?int
+    {
+        return ($isPurchase ? $this->purchase_payment_type_id : null) ?? $this->payment_type_id;
+    }
+
     public function getPrintViews(): array
     {
         return [

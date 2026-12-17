@@ -103,3 +103,28 @@ test('task thumbnail of an extremely flat image stays within its bounding box', 
 
     expect(array_slice(getimagesize($media->getPath('thumb')), 0, 2))->toBe([368, 1]);
 });
+
+test('getMediaAsTree translates folder names derived from collection names', function (): void {
+    app()->setLocale('de');
+
+    $address = Address::factory()->create([
+        'contact_id' => Contact::factory()->create()->getKey(),
+    ]);
+
+    foreach (['attachments', 'documents.attachments'] as $collection) {
+        Media::factory()->create([
+            'model_type' => $address->getMorphClass(),
+            'model_id' => $address->getKey(),
+            'collection_name' => $collection,
+        ]);
+    }
+
+    $tree = collect($address->getMediaAsTree());
+
+    expect(data_get($tree->firstWhere('slug', 'attachments'), 'name'))->toBe('Anhänge');
+
+    $documents = $tree->firstWhere('slug', 'documents');
+    expect(data_get($documents, 'name'))->toBe('Dokumente')
+        ->and(data_get(collect(data_get($documents, 'children'))->firstWhere('slug', 'documents.attachments'), 'name'))
+        ->toBe('Anhänge');
+});

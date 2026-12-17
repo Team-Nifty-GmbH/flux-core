@@ -48,7 +48,21 @@ class UpdateOrderPosition extends FluxAction
         $this->data['tenant_id'] ??= $order->tenant_id;
         $this->data['price_list_id'] ??= $order->price_list_id;
 
+        if ($orderPosition->exists
+            && array_key_exists('sort_number', $this->data)
+            && $this->getData('sort_number') != $orderPosition->sort_number
+        ) {
+            $orderPosition->closeSortGaps();
+        }
+
         $orderPosition->fill($this->data);
+
+        if ($orderPosition->exists
+            && $orderPosition->isDirty('parent_id')
+            && ! is_null($this->getData('sort_number'))
+        ) {
+            $orderPosition->sortOnSave();
+        }
 
         $product = null;
         if ($orderPosition->isDirty('product_id') && $orderPosition->product_id) {
@@ -107,6 +121,13 @@ class UpdateOrderPosition extends FluxAction
 
         unset($orderPosition->discounts, $orderPosition->unit_price);
         $orderPosition->save();
+
+        if (array_key_exists('sort_number', $this->data)
+            && ! $orderPosition->wasRecentlyCreated
+            && ! $orderPosition->wasChanged(['parent_id', 'sort_number'])
+        ) {
+            $orderPosition->order->recalculateOrderPositionSlugPositions();
+        }
 
         if ($orderPosition->wasChanged('amount') && bccomp($orderPosition->amount ?? 0, 0) === 1) {
             $children = resolve_static(OrderPosition::class, 'query')

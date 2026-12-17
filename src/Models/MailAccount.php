@@ -6,12 +6,14 @@ use FluxErp\Actions\MailFolder\CreateMailFolder;
 use FluxErp\Actions\MailFolder\DeleteMailFolder;
 use FluxErp\Actions\MailFolder\UpdateMailFolder;
 use FluxErp\Events\MailAccount\Connecting;
+use FluxErp\Mail\MailDriverManager;
 use FluxErp\Models\Pivots\MailAccountUser;
 use FluxErp\Traits\Model\HasPackageFactory;
 use FluxErp\Traits\Model\HasUserModification;
 use FluxErp\Traits\Model\HasUuid;
 use FluxErp\Traits\Model\LogsActivity;
 use Illuminate\Contracts\Mail\Mailer;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
@@ -82,6 +84,11 @@ class MailAccount extends FluxModel
         return $this->hasMany(MailFolder::class);
     }
 
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
+    }
+
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'mail_account_user')
@@ -131,7 +138,7 @@ class MailAccount extends FluxModel
      */
     public function connect(): ?Client
     {
-        if ($this->isSyncPaused()) {
+        if (! $this->usesImap() || $this->isSyncPaused()) {
             return null;
         }
 
@@ -299,6 +306,15 @@ class MailAccount extends FluxModel
         return $folderIds;
     }
 
+    public function usesImap(): bool
+    {
+        return in_array(
+            $this->protocol ?: 'imap',
+            app(MailDriverManager::class)->imapFamilyDriverNames(),
+            true
+        );
+    }
+
     // Protected methods
     protected function clearFailedLogins(): void
     {
@@ -341,6 +357,24 @@ class MailAccount extends FluxModel
                 ->exists();
     }
 
+    /**
+     * @return array<string, bool>
+     */
+    protected function junkAndTrashFlags(Folder $folder): array
+    {
+        $names = [
+            'is_junk' => ['Junk', 'Spam', 'Junk E-Mail', 'Junk Email'],
+            'is_trash' => ['Trash', 'Deleted Items', 'Deleted Messages', 'Deleted'],
+        ];
+
+        return collect($names)
+            ->filter(fn (array $folderNames, string $flag): bool => in_array($folder->name, $folderNames)
+                && ! $this->mailFolders()->where($flag, true)->exists()
+            )
+            ->map(fn (): bool => true)
+            ->all();
+    }
+
     protected function syncFolder(Folder $folder, ?int $parentId = null): array
     {
         $folderIds = [];
@@ -363,6 +397,7 @@ class MailAccount extends FluxModel
             // selecting it fails. Keep it for the tree, but never sync its messages.
             ...($folder->no_select ? ['is_active' => false] : []),
             ...(! $mailFolder && $this->isNewSentFolder($folder) ? ['is_sent' => true] : []),
+            ...$this->junkAndTrashFlags($folder),
         ])
             ->validate()
             ->execute();

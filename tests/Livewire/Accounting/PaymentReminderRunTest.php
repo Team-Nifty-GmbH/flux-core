@@ -418,3 +418,9 @@ test('orders that cannot be sent stay in the list instead of looking sent', func
 
     Queue::assertNotPushed(SendPaymentReminderJob::class);
 });
+
+test('payment reminder run sizes the level filter on a wrapper element', function (): void {
+    // TallStackUI does not pass `class` to the outer element of the select
+    Livewire::test(PaymentReminderRun::class)
+        ->assertSeeHtmlInOrder(['<div class="w-44">', 'filterLevel']);
+});

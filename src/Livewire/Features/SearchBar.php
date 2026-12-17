@@ -11,11 +11,17 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
+use Laravel\Scout\Builder;
+use Laravel\Scout\EngineManager;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Renderless;
 use Livewire\Component;
 use Livewire\WithPagination;
+use Meilisearch\Contracts\HybridSearchOptions;
+use Meilisearch\Contracts\SearchQuery;
+use ReflectionMethod;
 
 class SearchBar extends Component
 {
@@ -110,10 +116,24 @@ class SearchBar extends Component
         if ($this->search) {
             if (is_array($this->searchModel)) {
                 $return = [];
+                $ids = config('scout.driver') === 'meilisearch'
+                    ? $this->searchMeilisearchIds()
+                    : null;
                 foreach ($this->searchModel as $model) {
+                    if (! is_null($ids) && ! data_get($ids, $model)) {
+                        continue;
+                    }
+
                     try {
-                        $result = resolve_static($model, 'search', ['query' => $this->search])
-                            ->toEloquentBuilder()
+                        $result = (
+                            is_null($ids)
+                                ? resolve_static($model, 'search', ['query' => $this->search])
+                                    ->toEloquentBuilder()
+                                : resolve_static($model, 'query')
+                                    ->whereKey($ids[$model])
+                                    ->orderByRaw('FIELD(' . app($model)->getKeyName() . ', '
+                                        . implode(',', array_map('intval', $ids[$model])) . ')')
+                        )
                             ->latest()
                             ->limit(5)
                             ->get()
@@ -161,5 +181,74 @@ class SearchBar extends Component
             $models,
             fn (string $model): bool => user_can_view_model_detail($model)
         ));
+    }
+
+    /**
+     * The matching ids per model from one Meilisearch multi search instead of one request per
+     * model. With semantic search the query is embedded here once per scoutQueryVector
+     * implementation; otherwise every index calls the embedder again, one after another.
+     */
+    protected function searchMeilisearchIds(): array
+    {
+        $builders = array_map(
+            fn (string $model) => resolve_static($model, 'search', ['query' => $this->search]),
+            $this->searchModel
+        );
+
+        $vectors = [];
+        $queries = array_map(function (Builder $builder) use (&$vectors): SearchQuery {
+            $query = new SearchQuery()
+                ->setIndexUid($builder->index ?: $builder->model->searchableAs())
+                ->setQuery($builder->query)
+                ->setLimit(20)
+                ->setAttributesToRetrieve([$builder->model->getScoutKeyName()]);
+
+            if (! $hybrid = data_get($builder->options, 'hybrid')) {
+                return $query;
+            }
+
+            $method = new ReflectionMethod($builder->model, 'scoutQueryVector');
+            $implementation = $method->getFileName() . ':' . $method->getStartLine();
+            if (! array_key_exists($implementation, $vectors)) {
+                $vectors[$implementation] = $builder->model::scoutQueryVector($this->search);
+            }
+
+            // Without a vector the search stays keyword only, Meilisearch would otherwise embed the
+            // query per index.
+            if ($vector = $vectors[$implementation]) {
+                $query->setVector($vector)
+                    ->setHybrid(
+                        new HybridSearchOptions()
+                            ->setEmbedder(data_get($hybrid, 'embedder'))
+                            ->setSemanticRatio(data_get($hybrid, 'semanticRatio'))
+                    )
+                    ->setRankingScoreThreshold(
+                        data_get($builder->options, 'rankingScoreThreshold')
+                    );
+            }
+
+            return $query;
+        }, $builders);
+
+        try {
+            $results = data_get(
+                app(EngineManager::class)
+                    ->engine()
+                    ->multiSearch($queries),
+                'results'
+            ) ?? [];
+        } catch (Exception) {
+            return [];
+        }
+
+        $ids = [];
+        foreach ($builders as $index => $builder) {
+            $ids[get_class($builder->model)] = Arr::pluck(
+                data_get($results, $index . '.hits') ?? [],
+                $builder->model->getScoutKeyName()
+            );
+        }
+
+        return $ids;
     }
 }

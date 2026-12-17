@@ -124,6 +124,14 @@ class SepaMandates extends SepaMandateList
         $this->sepaMandate->reset();
         if (! is_null($sepaMandate)) {
             $this->sepaMandate->fill($sepaMandate);
+        } else {
+            $this->sepaMandate->tenant_id = $this->contact->tenants
+                ? resolve_static(Tenant::class, 'query')
+                    ->whereKey($this->contact->tenants)
+                    ->orderByRaw('is_default DESC, FIELD(id, ' . implode(',', $this->contact->tenants) . ')')
+                    ->value('id')
+                : resolve_static(Tenant::class, 'default')
+                    ?->getKey();
         }
 
         $this->modalOpen('edit-sepa-mandate-modal');
@@ -131,13 +139,6 @@ class SepaMandates extends SepaMandateList
 
     public function save(): bool
     {
-        $this->sepaMandate->tenant_id = $this->contact->tenants
-            ? resolve_static(Tenant::class, 'query')
-                ->whereKey($this->contact->tenants)
-                ->orderByRaw('is_default DESC, FIELD(id, ' . implode(',', $this->contact->tenants) . ')')
-                ->value('id')
-            : resolve_static(Tenant::class, 'default')
-                ?->getKey();
         $this->sepaMandate->contact_id = $this->contact->id;
 
         try {
@@ -212,6 +213,14 @@ class SepaMandates extends SepaMandateList
             'contactBankConnections' => resolve_static(ContactBankConnection::class, 'query')
                 ->where('contact_id', $this->contact->id)
                 ->get(['id', 'iban', 'bank_name']),
+            'tenants' => resolve_static(Tenant::class, 'query')
+                ->when(
+                    $this->contact->tenants,
+                    fn (Builder $query) => $query->whereKey($this->contact->tenants),
+                    fn (Builder $query) => $query->where('is_active', true)
+                )
+                ->orderByDesc('is_default')
+                ->get(['id', 'name']),
         ]);
     }
 }

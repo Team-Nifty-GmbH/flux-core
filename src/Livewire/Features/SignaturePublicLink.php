@@ -95,17 +95,15 @@ class SignaturePublicLink extends Component
                 'collection_name' => 'signature',
                 'disk' => 'local',
                 'stagedFiles' => [
-                    array_merge(
-                        $this->signature->stagedFiles[0],
-                        [
-                            'name' => 'signature-' . $this->printView,
-                            'file_name' => data_get(
-                                $this->signature->stagedFiles[0],
-                                'temporary_filename',
-                                Uuid::uuid4()->toString()
-                            ) . '.png',
-                        ]
-                    ),
+                    [
+                        'upload' => data_get($this->signature->stagedFiles, '0.upload'),
+                        'name' => 'signature-' . $this->printView,
+                        'file_name' => data_get(
+                            $this->signature->stagedFiles,
+                            '0.temporary_filename',
+                            Uuid::uuid4()->toString()
+                        ) . '.png',
+                    ],
                 ],
             ]);
 
