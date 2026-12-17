@@ -193,6 +193,13 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
         return $this->getVacationDaysBalance(now());
     }
 
+    public function getDailyWorkHours(Carbon $date): string
+    {
+        $assignment = $this->getWorkTimeModelAssignment($date);
+
+        return $assignment?->workTimeModel?->getDailyWorkHours($date, $assignment->valid_from) ?? 0;
+    }
+
     public function getDescription(): ?string
     {
         $parts = array_filter([
@@ -384,8 +391,7 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
 
         while ($current->lte($endDate)) {
             if ($this->isWorkDay($current)) {
-                $workTimeModel = $this->getWorkTimeModel($current);
-                $workHours = bcadd($workHours, $workTimeModel->getDailyWorkHours($current));
+                $workHours = bcadd($workHours, $this->getDailyWorkHours($current));
             }
 
             $current->addDay();
@@ -396,18 +402,21 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
 
     public function getWorkTimeModel(?Carbon $date = null): ?WorkTimeModel
     {
+        return $this->getWorkTimeModelAssignment($date)?->workTimeModel;
+    }
+
+    public function getWorkTimeModelAssignment(?Carbon $date = null): ?EmployeeWorkTimeModel
+    {
         return $date
             ? $this->workTimeModelHistory()
                 ->orderBy('valid_from', 'desc')
                 ->where('valid_from', '<=', $date)
                 ->with('workTimeModel')
                 ->first()
-                ?->workTimeModel
             : $this->workTimeModelHistory()
                 ->whereNull('valid_until')
                 ->with('workTimeModel')
-                ->first()
-                ?->workTimeModel;
+                ->first();
     }
 
     public function isEmployed(CarbonInterface $date): bool
@@ -418,7 +427,9 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
 
     public function isWorkDay(Carbon $date): bool
     {
-        if (! $workTimeModel = $this->getWorkTimeModel($date)) {
+        $assignment = $this->getWorkTimeModelAssignment($date);
+
+        if (! $assignment?->workTimeModel) {
             return false;
         }
 
@@ -432,7 +443,7 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
             return false;
         }
 
-        return bccomp($workTimeModel->getDailyWorkHours($date), 0) === 1;
+        return bccomp($assignment->workTimeModel->getDailyWorkHours($date, $assignment->valid_from), 0) === 1;
     }
 
     public function registerMediaCollections(): void
