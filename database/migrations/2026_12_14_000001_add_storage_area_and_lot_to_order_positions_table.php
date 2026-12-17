@@ -9,17 +9,15 @@ return new class() extends Migration
     public function up(): void
     {
         Schema::table('order_positions', function (Blueprint $table): void {
-            $table->foreignId('storage_area_id')
-                ->nullable()
-                ->after('warehouse_id')
-                ->comment('Storage area a goods receipt of this position is booked into.')
-                ->constrained('storage_areas')
-                ->nullOnDelete();
             $table->foreignId('lot_id')
                 ->nullable()
-                ->after('storage_area_id')
-                ->comment('Lot a goods receipt of this position is booked into.')
+                ->after('ledger_account_id')
                 ->constrained('lots')
+                ->nullOnDelete();
+            $table->foreignId('storage_area_id')
+                ->nullable()
+                ->after('product_id')
+                ->constrained('storage_areas')
                 ->nullOnDelete();
         });
     }
@@ -27,8 +25,8 @@ return new class() extends Migration
     public function down(): void
     {
         Schema::table('order_positions', function (Blueprint $table): void {
-            $table->dropConstrainedForeignId('lot_id');
             $table->dropConstrainedForeignId('storage_area_id');
+            $table->dropConstrainedForeignId('lot_id');
         });
     }
 };

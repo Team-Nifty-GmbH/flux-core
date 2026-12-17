@@ -32,12 +32,12 @@ class CreateStockPostingsFromOrder extends FluxAction
                 'orderPositions' => fn ($query) => $query->where('is_free_text', false)
                     ->select([
                         'id',
+                        'lot_id',
                         'order_id',
                         'origin_position_id',
                         'product_id',
-                        'warehouse_id',
                         'storage_area_id',
-                        'lot_id',
+                        'warehouse_id',
                         'amount',
                         'unit_net_price',
                     ]),
@@ -233,53 +233,6 @@ class CreateStockPostingsFromOrder extends FluxAction
         }
     }
 
-    protected function stockReceipts(OrderPosition $orderPosition, string $open): array
-    {
-        if ($orderPosition->storage_area_id
-            || $orderPosition->lot_id
-            || ! $orderPosition->origin_position_id
-        ) {
-            return [
-                [
-                    'storage_area_id' => $orderPosition->storage_area_id,
-                    'lot_id' => $orderPosition->lot_id,
-                    'posting' => $open,
-                ],
-            ];
-        }
-
-        $receipts = [];
-        $withdrawals = resolve_static(StockPosting::class, 'query')
-            ->where('order_position_id', $orderPosition->origin_position_id)
-            ->where('product_id', $orderPosition->product_id)
-            ->where('posting', '<', 0)
-            ->orderBy('id')
-            ->get(['id', 'warehouse_id', 'storage_area_id', 'lot_id', 'posting', 'purchase_price']);
-
-        foreach ($withdrawals as $withdrawal) {
-            if (bccomp($open, 0) !== 1) {
-                break;
-            }
-
-            $amount = bccomp($open, bcabs($withdrawal->posting)) === 1 ? bcabs($withdrawal->posting) : $open;
-            $receipts[] = [
-                'storage_area_id' => $withdrawal->warehouse_id === $orderPosition->warehouse_id
-                    ? $withdrawal->storage_area_id
-                    : null,
-                'lot_id' => $withdrawal->lot_id,
-                'posting' => $amount,
-                'purchase_price' => $withdrawal->purchase_price ?? $orderPosition->unit_net_price,
-            ];
-            $open = bcsub($open, $amount);
-        }
-
-        if (bccomp($open, 0) === 1) {
-            $receipts[] = ['posting' => $open];
-        }
-
-        return $receipts;
-    }
-
     protected function postReservedStock(
         OrderPosition $orderPosition,
         string|int|float $open,
@@ -350,5 +303,56 @@ class CreateStockPostingsFromOrder extends FluxAction
 
             $orderPosition->reservedStock()->detach();
         }
+    }
+
+    protected function stockReceipts(OrderPosition $orderPosition, string $open): array
+    {
+        if (bccomp($open, 0) !== 1) {
+            return [];
+        }
+
+        if ($orderPosition->lot_id
+            || $orderPosition->storage_area_id
+            || ! $orderPosition->origin_position_id
+        ) {
+            return [
+                [
+                    'lot_id' => $orderPosition->lot_id,
+                    'storage_area_id' => $orderPosition->storage_area_id,
+                    'posting' => $open,
+                ],
+            ];
+        }
+
+        $receipts = [];
+        $withdrawals = resolve_static(StockPosting::class, 'query')
+            ->where('order_position_id', $orderPosition->origin_position_id)
+            ->where('product_id', $orderPosition->product_id)
+            ->where('posting', '<', 0)
+            ->orderBy('id')
+            ->get(['id', 'lot_id', 'storage_area_id', 'warehouse_id', 'posting', 'purchase_price']);
+
+        foreach ($withdrawals as $withdrawal) {
+            if (bccomp($open, 0) !== 1) {
+                break;
+            }
+
+            $amount = bccomp($open, bcabs($withdrawal->posting)) === 1 ? bcabs($withdrawal->posting) : $open;
+            $receipts[] = [
+                'lot_id' => $withdrawal->lot_id,
+                'storage_area_id' => $withdrawal->warehouse_id === $orderPosition->warehouse_id
+                    ? $withdrawal->storage_area_id
+                    : null,
+                'posting' => $amount,
+                'purchase_price' => $withdrawal->purchase_price ?? $orderPosition->unit_net_price,
+            ];
+            $open = bcsub($open, $amount);
+        }
+
+        if (bccomp($open, 0) === 1) {
+            $receipts[] = ['posting' => $open];
+        }
+
+        return $receipts;
     }
 }

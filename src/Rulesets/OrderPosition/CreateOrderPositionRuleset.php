@@ -47,6 +47,16 @@ class CreateOrderPositionRuleset extends FluxRuleset
                 'nullable',
                 app(ModelExists::class, ['model' => LedgerAccount::class]),
             ],
+            'lot_id' => [
+                'exclude_if:is_free_text,true',
+                'integer',
+                'nullable',
+                app(ModelExists::class, ['model' => Lot::class]),
+                app(ExistsWithForeign::class, [
+                    'foreignAttribute' => 'product_id',
+                    'table' => 'lots',
+                ]),
+            ],
             'order_id' => [
                 'required',
                 'integer',
@@ -97,6 +107,16 @@ class CreateOrderPositionRuleset extends FluxRuleset
                         fn (Builder $query) => $query->where('is_active', true)
                     ),
             ],
+            'storage_area_id' => [
+                'exclude_if:is_free_text,true',
+                'integer',
+                'nullable',
+                app(ModelExists::class, ['model' => StorageArea::class]),
+                app(ExistsWithForeign::class, [
+                    'foreignAttribute' => 'warehouse_id',
+                    'table' => 'storage_areas',
+                ]),
+            ],
             'supplier_contact_id' => [
                 'integer',
                 'nullable',
@@ -137,26 +157,6 @@ class CreateOrderPositionRuleset extends FluxRuleset
                 'integer',
                 'nullable',
                 app(ModelExists::class, ['model' => Warehouse::class]),
-            ],
-            'storage_area_id' => [
-                'exclude_if:is_free_text,true',
-                'integer',
-                'nullable',
-                app(ModelExists::class, ['model' => StorageArea::class]),
-                app(ExistsWithForeign::class, [
-                    'foreignAttribute' => 'warehouse_id',
-                    'table' => 'storage_areas',
-                ]),
-            ],
-            'lot_id' => [
-                'exclude_if:is_free_text,true',
-                'integer',
-                'nullable',
-                app(ModelExists::class, ['model' => Lot::class]),
-                app(ExistsWithForeign::class, [
-                    'foreignAttribute' => 'product_id',
-                    'table' => 'lots',
-                ]),
             ],
 
             'amount' => [

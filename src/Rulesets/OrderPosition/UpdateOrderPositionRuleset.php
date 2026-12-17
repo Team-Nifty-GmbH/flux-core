@@ -52,6 +52,17 @@ class UpdateOrderPositionRuleset extends FluxRuleset
                 'nullable',
                 app(ModelExists::class, ['model' => LedgerAccount::class, 'subject' => OrderPosition::class]),
             ],
+            'lot_id' => [
+                'exclude_if:is_free_text,true',
+                'integer',
+                'nullable',
+                app(ModelExists::class, ['model' => Lot::class, 'subject' => OrderPosition::class]),
+                app(ExistsWithForeign::class, [
+                    'foreignAttribute' => 'product_id',
+                    'table' => 'lots',
+                    'baseTable' => 'order_positions',
+                ]),
+            ],
             'order_id' => [
                 'integer',
                 app(ModelExists::class, ['model' => Order::class, 'subject' => OrderPosition::class]),
@@ -88,6 +99,17 @@ class UpdateOrderPositionRuleset extends FluxRuleset
                         fn (Builder $query) => $query->where('is_active', true)
                     ),
             ],
+            'storage_area_id' => [
+                'exclude_if:is_free_text,true',
+                'integer',
+                'nullable',
+                app(ModelExists::class, ['model' => StorageArea::class, 'subject' => OrderPosition::class]),
+                app(ExistsWithForeign::class, [
+                    'foreignAttribute' => 'warehouse_id',
+                    'table' => 'storage_areas',
+                    'baseTable' => 'order_positions',
+                ]),
+            ],
             'supplier_contact_id' => [
                 'integer',
                 'nullable',
@@ -117,28 +139,6 @@ class UpdateOrderPositionRuleset extends FluxRuleset
                 'integer',
                 'nullable',
                 app(ModelExists::class, ['model' => Warehouse::class, 'subject' => OrderPosition::class]),
-            ],
-            'storage_area_id' => [
-                'exclude_if:is_free_text,true',
-                'integer',
-                'nullable',
-                app(ModelExists::class, ['model' => StorageArea::class, 'subject' => OrderPosition::class]),
-                app(ExistsWithForeign::class, [
-                    'foreignAttribute' => 'warehouse_id',
-                    'table' => 'storage_areas',
-                    'baseTable' => 'order_positions',
-                ]),
-            ],
-            'lot_id' => [
-                'exclude_if:is_free_text,true',
-                'integer',
-                'nullable',
-                app(ModelExists::class, ['model' => Lot::class, 'subject' => OrderPosition::class]),
-                app(ExistsWithForeign::class, [
-                    'foreignAttribute' => 'product_id',
-                    'table' => 'lots',
-                    'baseTable' => 'order_positions',
-                ]),
             ],
 
             'amount' => [

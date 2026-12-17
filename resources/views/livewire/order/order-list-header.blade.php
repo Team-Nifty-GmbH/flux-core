@@ -179,8 +179,8 @@
                                                             searchFields: ['code', 'name'],
                                                             where: [
                                                                 ['warehouse_id', '=', warehouseId],
-                                                                ['is_storage_location', '=', true],
                                                                 ['is_active', '=', true],
+                                                                ['is_storage_location', '=', true],
                                                             ],
                                                         });
                                                         $tallstackuiSelect('order-position-lot-id').mergeRequestParams({
