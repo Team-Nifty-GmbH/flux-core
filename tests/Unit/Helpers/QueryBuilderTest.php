@@ -47,3 +47,36 @@ test('QueryBuilder::filterModel works with spatie query builder v7', function ()
 
     expect($result)->toBeInstanceOf(SpatieQueryBuilder::class);
 });
+
+test('QueryBuilder::filterModel does not filter by encrypted attributes', function (): void {
+    $request = new Illuminate\Http\Request(['filter' => ['iban' => 'DE89']]);
+
+    expect(
+        fn () => QueryBuilder::filterModel(app(FluxErp\Models\User::class), $request)
+            ->get()
+    )
+        ->toThrow(Spatie\QueryBuilder\Exceptions\InvalidFilterQuery::class);
+});
+
+test('QueryBuilder::filterModel does not sort by encrypted attributes', function (): void {
+    $request = new Illuminate\Http\Request(['sort' => 'iban']);
+
+    expect(
+        fn () => QueryBuilder::filterModel(app(FluxErp\Models\User::class), $request)
+            ->get()
+    )
+        ->toThrow(Spatie\QueryBuilder\Exceptions\InvalidSortQuery::class);
+});
+
+test('QueryBuilder::filterModel still filters and sorts by plain attributes', function (): void {
+    $request = new Illuminate\Http\Request([
+        'filter' => ['firstname' => 'x'],
+        'sort' => 'firstname',
+    ]);
+
+    expect(
+        QueryBuilder::filterModel(app(FluxErp\Models\User::class), $request)
+            ->get()
+    )
+        ->toBeInstanceOf(Illuminate\Support\Collection::class);
+});
