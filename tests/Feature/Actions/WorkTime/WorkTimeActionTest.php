@@ -266,3 +266,43 @@ test('a work time without user and employee still defaults to the authenticated 
 
     expect($wt->refresh()->user_id)->toBe($this->user->getKey());
 });
+
+test('locking the daily work time of an employee without user leaves other employees without user running', function (): void {
+    $workTimeModelId = CreateWorkTimeModel::make([
+        'name' => 'Standard',
+        'cycle_weeks' => 1,
+        'weekly_hours' => 40,
+        'annual_vacation_days' => 30,
+        'overtime_compensation' => 'payment',
+        'is_active' => true,
+    ])->validate()->execute()->getKey();
+
+    [$first, $second] = collect(['Alex', 'Robin'])
+        ->map(fn (string $firstname) => CreateEmployee::make([
+            'firstname' => $firstname,
+            'lastname' => 'Sample',
+            'employment_date' => '2025-01-01',
+            'tenant_id' => $this->dbTenant->getKey(),
+            'work_time_model_id' => $workTimeModelId,
+        ])->validate()->execute());
+
+    [$firstTime, $secondTime] = collect([$first, $second])
+        ->map(fn ($employee) => WorkTime::query()->create([
+            'employee_id' => $employee->getKey(),
+            'started_at' => now()->subHours(2),
+            'is_daily_work_time' => true,
+            'is_locked' => false,
+            'is_pause' => false,
+        ]));
+
+    UpdateWorkTime::make([
+        'id' => $firstTime->getKey(),
+        'ended_at' => now()->toDateTimeString(),
+        'is_locked' => true,
+    ])->validate()->execute();
+
+    expect($secondTime->refresh())
+        ->ended_at->toBeNull()
+        ->is_locked->toBeFalse()
+        ->and($firstTime->refresh()->is_locked)->toBeTrue();
+});
