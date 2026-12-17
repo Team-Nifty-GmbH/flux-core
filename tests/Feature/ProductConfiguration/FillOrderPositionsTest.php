@@ -33,6 +33,10 @@ beforeEach(function (): void {
         ['surcharge' => 5]
     );
     attachConfigurationGroup($this->server, $this->storage);
+    $this->server->productConfigurationDefaults()->create([
+        'product_configuration_group_item_id' => $this->hdd->getKey(),
+        'amount' => 1,
+    ]);
 
     $this->fill = fn (array $position, bool $simulate = false) => FillOrderPositions::make([
         'order_id' => $this->order->getKey(),
@@ -71,7 +75,16 @@ test('fill builds children from the configuration', function (): void {
         ->and(bccomp($child->total_net_price, '40', 2))->toBe(0);
 });
 
-test('fill keeps the configuration of an existing position', function (): void {
+test('fill falls back to defaults and keeps the configuration of an existing position', function (): void {
+    ($this->fill)([]);
+    $parent = OrderPosition::query()
+        ->whereNull('parent_id')
+        ->where('order_id', $this->order->getKey())
+        ->sole();
+
+    expect($parent->currentConfiguration())
+        ->toBe([['product_configuration_group_item_id' => $this->hdd->getKey(), 'amount' => 1]]);
+
     ($this->fill)([
         'configuration' => [
             [
@@ -226,6 +239,21 @@ test('fill rejects new children on an existing configured position sent without 
 
     expect($errors)->toContain('Configurable products take a configuration instead of children.')
         ->and(OrderPosition::query()->where('parent_id', $parent->getKey())->count())->toBe(1);
+});
+
+test('fill keeps an empty configuration empty instead of applying the defaults', function (): void {
+    ($this->fill)(['configuration' => []]);
+    $parent = OrderPosition::query()
+        ->whereNull('parent_id')
+        ->where('order_id', $this->order->getKey())
+        ->sole();
+
+    expect($parent->currentConfiguration())->toBe([]);
+
+    ($this->fill)(['id' => $parent->getKey(), 'amount' => 3]);
+
+    expect($parent->refresh()->currentConfiguration())->toBe([])
+        ->and(OrderPosition::query()->where('order_id', $this->order->getKey())->count())->toBe(1);
 });
 
 test('simulate returns children without saving', function (): void {
