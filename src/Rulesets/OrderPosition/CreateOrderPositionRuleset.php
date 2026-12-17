@@ -42,6 +42,18 @@ class CreateOrderPositionRuleset extends FluxRuleset
     {
         return [
             'uuid' => 'nullable|string|uuid|unique:order_positions,uuid',
+            'created_from_id' => [
+                'integer',
+                'nullable',
+                app(ModelExists::class, ['model' => OrderPosition::class]),
+            ],
+            'credit_account_id' => [
+                'exclude_if:is_free_text,true',
+                'exclude_if:is_bundle_position,true',
+                'integer',
+                'nullable',
+                app(ModelExists::class, ['model' => ContactBankConnection::class]),
+            ],
             'ledger_account_id' => [
                 'integer',
                 'nullable',
@@ -68,11 +80,6 @@ class CreateOrderPositionRuleset extends FluxRuleset
                 app(ModelExists::class, ['model' => OrderPosition::class]),
             ],
             'parent_id' => [
-                'integer',
-                'nullable',
-                app(ModelExists::class, ['model' => OrderPosition::class]),
-            ],
-            'created_from_id' => [
                 'integer',
                 'nullable',
                 app(ModelExists::class, ['model' => OrderPosition::class]),
@@ -128,6 +135,13 @@ class CreateOrderPositionRuleset extends FluxRuleset
                 'integer',
                 app(ModelExists::class, ['model' => Tenant::class]),
             ],
+            'unit_id' => [
+                'exclude_if:is_free_text,true',
+                'exclude_without:product_id',
+                'integer',
+                'nullable',
+                app(ModelExists::class, ['model' => Unit::class]),
+            ],
             'vat_rate_id' => [
                 'exclude_if:is_free_text,true',
                 'exclude_if:is_bundle_position,true',
@@ -142,13 +156,6 @@ class CreateOrderPositionRuleset extends FluxRuleset
                 'integer',
                 'nullable',
                 app(ModelExists::class, ['model' => VatRate::class]),
-            ],
-            'unit_id' => [
-                'exclude_if:is_free_text,true',
-                'exclude_without:product_id',
-                'integer',
-                'nullable',
-                app(ModelExists::class, ['model' => Unit::class]),
             ],
             'warehouse_id' => [
                 'exclude_if:is_free_text,true',
@@ -218,13 +225,6 @@ class CreateOrderPositionRuleset extends FluxRuleset
                 'max:255',
             ],
 
-            'credit_account_id' => [
-                'exclude_if:is_free_text,true',
-                'exclude_if:is_bundle_position,true',
-                'integer',
-                'nullable',
-                app(ModelExists::class, ['model' => ContactBankConnection::class]),
-            ],
             'credit_amount' => [
                 'exclude_if:is_free_text,true',
                 'exclude_if:is_bundle_position,true',
@@ -247,6 +247,8 @@ class CreateOrderPositionRuleset extends FluxRuleset
             'sort_number' => 'nullable|integer|min:0',
 
             'is_alternative' => 'boolean',
+            'is_bundle_position' => 'exclude_without:parent_id|boolean',
+            'is_free_text' => 'boolean',
             'is_net' => [
                 'exclude_if:is_free_text,true',
                 'exclude_if:is_bundle_position,true',
@@ -254,8 +256,6 @@ class CreateOrderPositionRuleset extends FluxRuleset
                 'required_if:is_bundle_position,false',
                 'boolean',
             ],
-            'is_free_text' => 'boolean',
-            'is_bundle_position' => 'exclude_without:parent_id|boolean',
 
             'recalculate_order' => 'boolean',
         ];

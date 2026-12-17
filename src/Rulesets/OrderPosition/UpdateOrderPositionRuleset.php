@@ -47,6 +47,13 @@ class UpdateOrderPositionRuleset extends FluxRuleset
                 'integer',
                 app(ModelExists::class, ['model' => OrderPosition::class]),
             ],
+            'credit_account_id' => [
+                'exclude_if:is_free_text,true',
+                'exclude_if:is_bundle_position,true',
+                'integer',
+                'nullable',
+                app(ModelExists::class, ['model' => ContactBankConnection::class, 'subject' => OrderPosition::class]),
+            ],
             'ledger_account_id' => [
                 'integer',
                 'nullable',
@@ -119,18 +126,18 @@ class UpdateOrderPositionRuleset extends FluxRuleset
                 'integer',
                 app(ModelExists::class, ['model' => Tenant::class, 'subject' => OrderPosition::class]),
             ],
-            'vat_rate_id' => [
-                'exclude_if:is_free_text,true',
-                'integer',
-                'nullable',
-                app(ModelExists::class, ['model' => VatRate::class, 'subject' => OrderPosition::class]),
-            ],
             'unit_id' => [
                 'exclude_if:is_free_text,true',
                 'sometimes',
                 'integer',
                 'nullable',
                 app(ModelExists::class, ['model' => Unit::class, 'subject' => OrderPosition::class]),
+            ],
+            'vat_rate_id' => [
+                'exclude_if:is_free_text,true',
+                'integer',
+                'nullable',
+                app(ModelExists::class, ['model' => VatRate::class, 'subject' => OrderPosition::class]),
             ],
             'warehouse_id' => [
                 'exclude_if:is_free_text,true',
@@ -181,15 +188,7 @@ class UpdateOrderPositionRuleset extends FluxRuleset
                 'max:255',
                 'nullable',
             ],
-            'sort_number' => 'integer|min:0',
 
-            'credit_account_id' => [
-                'exclude_if:is_free_text,true',
-                'exclude_if:is_bundle_position,true',
-                'integer',
-                'nullable',
-                app(ModelExists::class, ['model' => ContactBankConnection::class, 'subject' => OrderPosition::class]),
-            ],
             'credit_amount' => [
                 'exclude_if:is_free_text,true',
                 'exclude_if:is_bundle_position,true',
@@ -209,9 +208,11 @@ class UpdateOrderPositionRuleset extends FluxRuleset
                 'nullable',
             ],
 
+            'sort_number' => 'integer|min:0',
+
             'is_alternative' => 'boolean',
-            'is_net' => 'boolean',
             'is_free_text' => 'boolean',
+            'is_net' => 'boolean',
 
             'recalculate_order' => 'boolean',
         ];
