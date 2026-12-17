@@ -395,7 +395,7 @@ class MailAccount extends FluxModel
         );
 
         foreach ($folders as $path => $folder) {
-            if (in_array('\\Sent', Arr::wrap(data_get($folder, 'flags')), true)) {
+            if (in_array('\\Sent', (array) data_get($folder, 'flags'), true)) {
                 return (string) $path;
             }
         }
