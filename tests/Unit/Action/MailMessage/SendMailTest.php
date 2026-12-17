@@ -874,7 +874,7 @@ test('a template subject that can not be rendered is refused before sending', fu
     Mail::fake();
 
     $template = EmailTemplate::factory()->create([
-        'subject' => 'Invoice {{ order.order_number }}',
+        'subject' => 'Invoice {{ order.unknown_field }}',
     ]);
 
     try {

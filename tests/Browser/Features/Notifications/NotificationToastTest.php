@@ -372,3 +372,62 @@ test('a notification toast shows record names as text', function (): void {
     expect($page->script('() => window.toastRan === true'))->toBeFalse()
         ->and(visibleToastsContaining($page, 'is due soon'))->toBe(1);
 });
+
+test('a burst of broadcast notifications shows every toast', function (): void {
+    $page = visit(route('dashboard'))->assertNoSmoke();
+
+    // The test environment broadcasts to the null driver, so the subscription of the component
+    // is run again against a fake channel that hands out its notification callback.
+    $page->script(<<<'JS'
+        () => new Promise((resolve, reject) => {
+            const timeout = setTimeout(() => reject(new Error('Notifications component not loaded')), 10000);
+            const burst = () => {
+                const el = [...document.querySelectorAll('[x-init\\.once]')]
+                    .find((el) => el.getAttribute('x-init.once').includes('.notification('));
+
+                if (! el) {
+                    setTimeout(burst, 200);
+
+                    return;
+                }
+
+                clearTimeout(timeout);
+
+                const echo = window.Echo;
+                window.Echo = {
+                    private: () => ({
+                        notification: (callback) => {
+                            window.receiveNotification = callback;
+                        },
+                    }),
+                };
+                Alpine.evaluate(el, el.getAttribute('x-init.once'));
+                window.Echo = echo;
+
+                for (let i = 1; i <= 60; i++) {
+                    window.receiveNotification({ title: 'Burst toast ' + i, persistent: true });
+                }
+
+                resolve();
+            };
+            burst();
+        })
+    JS);
+
+    $page->script(<<<'JS'
+        () => new Promise((resolve) => {
+            const started = Date.now();
+            const check = () => {
+                const toasts = [...document.querySelectorAll('[x-data^="tallstackui_toastLoop"]')]
+                    .filter((toast) => toast.offsetParent !== null && toast.innerText.includes('Burst toast'));
+
+                toasts.length >= 60 || Date.now() - started > 20000 ? resolve() : setTimeout(check, 250);
+            };
+            check();
+        })
+    JS);
+
+    expect(visibleToastsContaining($page, 'Burst toast'))->toBe(60);
+
+    $page->assertNoJavascriptErrors();
+});

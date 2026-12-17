@@ -13,6 +13,7 @@ use Webklex\IMAP\Facades\Client as ImapClient;
 use Webklex\PHPIMAP\Client;
 use Webklex\PHPIMAP\Connection\Protocols\ProtocolInterface;
 use Webklex\PHPIMAP\Connection\Protocols\Response;
+use Webklex\PHPIMAP\Exceptions\AuthFailedException;
 use Webklex\PHPIMAP\Exceptions\ConnectionFailedException;
 use Webklex\PHPIMAP\Message;
 
@@ -207,6 +208,63 @@ test('the sync recognizes the appended copy as the sent communication', function
     expect($communications)->toHaveCount(1)
         ->and($communications->first()->mail_folder_id)->toBe($sentFolder->getKey())
         ->and($communications->first()->message_uid)->toBe('7');
+});
+
+test('a mail sent through a graph account is not appended over imap', function (): void {
+    Queue::fake();
+
+    $graphAccount = MailAccount::factory()->create([
+        'protocol' => 'msgraph',
+        'email' => 'graph@example.com',
+        'smtp_email' => 'graph@example.com',
+        'smtp_mailer' => 'array',
+    ]);
+    sentFolder($graphAccount);
+
+    expect(sendFluxMail(['mail_account_id' => $graphAccount->getKey()]))->toHaveKey('success', true);
+
+    Queue::assertNotPushed(AppendMailToSentFolderJob::class);
+});
+
+test('sending through a graph account does not count failed logins', function (): void {
+    $graphAccount = MailAccount::factory()->create([
+        'protocol' => 'msgraph',
+        'email' => 'graph@example.com',
+        'smtp_email' => 'graph@example.com',
+        'smtp_mailer' => 'array',
+    ]);
+    sentFolder($graphAccount);
+    $client = Mockery::mock(Client::class);
+    $client->shouldReceive('connect')->andThrow(new AuthFailedException('invalid credentials'));
+    ImapClient::shouldReceive('make')->andReturn($client);
+
+    foreach (range(1, MailAccount::MAX_FAILED_LOGINS) as $ignored) {
+        expect(sendFluxMail(['mail_account_id' => $graphAccount->getKey()]))->toHaveKey('success', true);
+    }
+
+    expect($graphAccount->refresh()->failed_logins)->toBe(0)
+        ->and($graphAccount->isSyncPaused())->toBeFalse();
+});
+
+test('a queued copy for a graph account does not count failed logins', function (): void {
+    $graphAccount = MailAccount::factory()->create(['protocol' => 'msgraph']);
+    sentFolder($graphAccount);
+
+    ImapClient::shouldReceive('make')->never();
+
+    (new AppendMailToSentFolderJob($graphAccount, 'raw message'))->handle();
+
+    expect($graphAccount->refresh()->failed_logins)->toBe(0);
+});
+
+test('a failing imap login while appending still counts as failed login', function (): void {
+    sentFolder($this->mailAccount);
+    $client = Mockery::mock(Client::class);
+    $client->shouldReceive('connect')->once()->andThrow(new AuthFailedException('invalid credentials'));
+    ImapClient::shouldReceive('make')->andReturn($client);
+
+    expect(sendFluxMail(['mail_account_id' => $this->mailAccount->getKey()]))->toHaveKey('success', true)
+        ->and($this->mailAccount->refresh()->failed_logins)->toBe(1);
 });
 
 test('a failing queue after delivery does not report the mail as failed', function (): void {

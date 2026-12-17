@@ -4,7 +4,7 @@
             <div class="grid grid-cols-3 gap-4">
                 <x-input
                     :label="__('Serial number')"
-                    x-bind:readonly="!isEditing"
+                    x-bind:readonly="!$wire.edit"
                     wire:model.blur="serialNumber.serial_number"
                 />
             </div>

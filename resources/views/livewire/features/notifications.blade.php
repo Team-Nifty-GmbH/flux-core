@@ -1,10 +1,31 @@
 <div
-    x-data
+    x-data="{
+        notifications: [],
+        sending: false,
+        sendNotifications() {
+            if (this.sending || ! this.notifications.length) {
+                return;
+            }
+
+            // The hub replays every missed broadcast after a reconnect, one call per
+            // broadcast would exceed the call limit of a single Livewire request.
+            this.sending = true;
+            $wire
+                .sendNotifications(
+                    this.notifications.splice(0, {{ $this::NOTIFY_CHUNK_SIZE }}),
+                )
+                .finally(() => {
+                    this.sending = false;
+                    this.sendNotifications();
+                });
+        },
+    }"
     x-init.once="
         window.Echo.private(
             '{{ auth()->user()->receivesBroadcastNotificationsOn() }}',
         ).notification((notification) => {
-            $wire.sendNotify(notification)
+            notifications.push(notification);
+            sendNotifications();
         })
     "
 >
