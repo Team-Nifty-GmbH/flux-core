@@ -393,3 +393,18 @@ test('delete employee', function (): void {
     expect(DeleteEmployee::make(['id' => $employee->getKey()])
         ->validate()->execute())->toBeTrue();
 });
+
+test('update employee reports every date before the employment date at once', function (): void {
+    $employee = ($this->createEmployee)([
+        'termination_date' => '2026-06-30',
+        'probation_period_until' => '2026-03-31',
+        'fixed_term_contract_until' => '2026-12-31',
+    ]);
+
+    UpdateEmployee::assertValidationErrors([
+        'id' => $employee->getKey(),
+        'employment_date' => '2026-07-01',
+    ], ['termination_date', 'probation_period_until']);
+
+    expect($employee->refresh()->employment_date->toDateString())->toBe('2026-01-01');
+});

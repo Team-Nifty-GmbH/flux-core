@@ -64,10 +64,15 @@ class UpdateEmployee extends FluxAction
             $this->validateUserLink($tenantId, 'updateEmployee', $userId);
         }
 
+        $errors = [];
         $employmentDate = array_key_exists('employment_date', $this->getData())
             ? $this->getData('employment_date')
             : $employee->employment_date;
-        foreach (['termination_date', 'probation_period_until', 'fixed_term_contract_until'] as $field) {
+        foreach ([
+            'termination_date' => 'The termination date must be after the employment date.',
+            'probation_period_until' => 'The probation period end must be after the employment date.',
+            'fixed_term_contract_until' => 'The fixed term contract end must be after the employment date.',
+        ] as $field => $message) {
             $date = array_key_exists($field, $this->getData())
                 ? $this->getData($field)
                 : $employee->{$field};
@@ -77,10 +82,7 @@ class UpdateEmployee extends FluxAction
                 && $date
                 && Carbon::parse($date)->lte(Carbon::parse($employmentDate))
             ) {
-                throw ValidationException::withMessages([
-                    $field => ['The ' . str_replace('_', ' ', $field) . ' must be after the employment date.'],
-                ])
-                    ->errorBag('updateEmployee');
+                $errors[$field] = [__($message)];
             }
         }
 
@@ -92,10 +94,9 @@ class UpdateEmployee extends FluxAction
                 ->where('location_id', $locationId)
                 ->doesntExist()
         ) {
-            throw ValidationException::withMessages([
-                'employee_department_id' => ['The selected department is not available for the selected location.'],
-            ])
-                ->errorBag('updateEmployee');
+            $errors['employee_department_id'] = [
+                __('The selected department is not available for the selected location.'),
+            ];
         } elseif (
             $this->getData('location_id')
             && $employee->employee_department_id
@@ -104,9 +105,11 @@ class UpdateEmployee extends FluxAction
                 ->where('location_id', $this->getData('location_id'))
                 ->doesntExist()
         ) {
-            throw ValidationException::withMessages([
-                'location_id' => ['The selected location is not available for the given department.'],
-            ])
+            $errors['location_id'] = [__('The selected location is not available for the given department.')];
+        }
+
+        if ($errors) {
+            throw ValidationException::withMessages($errors)
                 ->errorBag('updateEmployee');
         }
     }
