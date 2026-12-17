@@ -213,7 +213,8 @@ test('a bulk mail with an unchanged template renders the template per recipient'
             const modal = document.getElementById('edit-mail');
 
             return modal && getComputedStyle(modal).display !== 'none'
-                && modal.querySelector('.ProseMirror')?.textContent.includes('at the latest');
+                && [...modal.querySelectorAll('.ProseMirror')]
+                    .some((editor) => editor.textContent.includes('at the latest'));
         }",
         10000
     );

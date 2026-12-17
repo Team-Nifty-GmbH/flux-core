@@ -98,17 +98,7 @@ class ScheduleRunCommand extends BaseScheduleRunCommand
                 return $repeatable->last_run->greaterThanOrEqualTo($previousOccurrence);
             });
 
-            foreach ($repeatable->cron['methods'] as $key => $method) {
-                if (! $method) {
-                    continue;
-                }
-
-                if (! is_null($parameters = $repeatable->cron['parameters'][$key] ?? null) && $parameters !== []) {
-                    $event = $event->{$method}(...$parameters);
-                } else {
-                    $event = $event->{$method}();
-                }
-            }
+            $event = resolve_static(ScheduleModel::class, 'applyCron', [$event, $repeatable->cron]);
 
             if (data_get($repeatable->cron, 'methods.basic') === FrequenciesEnum::LastDayOfMonth->value) {
                 $parts = explode(' ', $event->expression);

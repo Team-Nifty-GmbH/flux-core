@@ -133,7 +133,7 @@ class Media extends BaseMedia
 
     public function getCollection(): ?MediaCollection
     {
-        return $this->model->getMediaCollection($this->collection_name);
+        return $this->model?->getMediaCollection($this->collection_name);
     }
 
     public function hasIntactFile(): bool
@@ -154,6 +154,19 @@ class Media extends BaseMedia
     public function getPath(string $conversionName = ''): string
     {
         return $this->path ?? parent::getPath($conversionName);
+    }
+
+    public function isReadOnly(): bool
+    {
+        return (
+            $this->model
+            && method_exists($this->model, 'isReadOnlyMediaCollection')
+            && $this->model->isReadOnlyMediaCollection($this->collection_name ?? '')
+        )
+            || (
+                $this->model instanceof MediaFolder
+                && $this->model->isReadOnly()
+            );
     }
 
     public function setIsTemporary(bool $isTemporary = true): static
