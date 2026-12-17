@@ -53,7 +53,7 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
             }
 
             if ($employee->isDirty('iban') && ! is_null($employee->iban)) {
-                $employee->iban = str_replace(' ', '', strtoupper($employee->iban));
+                $employee->iban = static::normalizeIban($employee->iban);
             }
         });
 
@@ -75,6 +75,11 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
                 $employee->syncWorkTimes();
             }
         });
+    }
+
+    public static function normalizeIban(string $iban): string
+    {
+        return str_replace(' ', '', strtoupper($iban));
     }
 
     protected function casts(): array
@@ -106,6 +111,11 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
     public function employeeBalanceAdjustments(): HasMany
     {
         return $this->hasMany(EmployeeBalanceAdjustment::class);
+    }
+
+    public function employeeChangeRequests(): HasMany
+    {
+        return $this->hasMany(EmployeeChangeRequest::class);
     }
 
     public function employeeDays(): HasMany
