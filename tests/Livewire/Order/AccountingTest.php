@@ -179,3 +179,15 @@ test('save transaction creates the transaction and assigns it to the order', fun
     expect($transaction)->not->toBeNull()
         ->and($transaction->orders()->whereKey($this->order->getKey())->exists())->toBeTrue();
 });
+
+test('renders the foreign bank account fields', function (): void {
+    $form = new OrderForm(Livewire::new(Accounting::class), 'order');
+    $form->fill($this->order);
+
+    Livewire::test(Accounting::class, ['order' => $form])
+        ->assertSee('$wire.$parent.order.account_number', false)
+        ->assertSee('$wire.$parent.order.bank_code', false)
+        ->assertSee('$wire.$parent.order.bank_country_id', false)
+        ->assertSee(__('Account number'))
+        ->assertSee(__('Routing number'));
+});

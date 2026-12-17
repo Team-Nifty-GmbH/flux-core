@@ -2,19 +2,28 @@
 
 use FluxErp\Actions\PaymentRun\CreatePaymentRun;
 use FluxErp\Actions\PaymentRun\DeletePaymentRun;
+use FluxErp\Actions\PaymentRun\ExportForeignTransferFile;
 use FluxErp\Actions\PaymentRun\UpdatePaymentRun;
 use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Models\Address;
 use FluxErp\Models\BankConnection;
 use FluxErp\Models\Contact;
+use FluxErp\Models\ContactBankConnection;
 use FluxErp\Models\Currency;
 use FluxErp\Models\Order;
 use FluxErp\Models\OrderType;
+use FluxErp\Models\PaymentRun;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
 use FluxErp\States\Order\PaymentState\InOpenPaymentRun;
 use FluxErp\States\Order\PaymentState\InPayment;
 use FluxErp\States\Order\PaymentState\Open;
+use FluxErp\States\PaymentRun\Discarded;
+use FluxErp\States\PaymentRun\Open as PaymentRunOpen;
+use FluxErp\States\PaymentRun\Pending;
+use FluxErp\States\PaymentRun\Successful;
+use Illuminate\Validation\ValidationException;
+use Spatie\Activitylog\Models\Activity;
 
 function createOrderForPaymentRun(object $testContext): array
 {
@@ -281,3 +290,171 @@ test('delete payment run transitions InPayment orders to Open', function (): voi
 
     expect($order->payment_state)->toBeInstanceOf(Open::class);
 });
+
+test('first export sets exported_at, moves the run to pending and returns the file', function (): void {
+    $paymentRun = makeForeignTransferRun();
+
+    $xml = ExportForeignTransferFile::make(['id' => $paymentRun->getKey()])
+        ->validate()
+        ->execute();
+
+    $paymentRun->refresh();
+
+    expect($xml)->toContain('<CstmrCdtTrfInitn>')
+        ->and($paymentRun->exported_at)->not->toBeNull()
+        ->and($paymentRun->state)->toBeInstanceOf(Pending::class)
+        ->and($paymentRun->orders()->first()->payment_state)->toBeInstanceOf(InPayment::class);
+});
+
+test('second export returns the identical file and keeps exported_at', function (): void {
+    $paymentRun = makeForeignTransferRun();
+
+    $first = ExportForeignTransferFile::make(['id' => $paymentRun->getKey()])->validate()->execute();
+    $exportedAt = $paymentRun->refresh()->exported_at;
+
+    $this->travel(2)->hours();
+
+    $second = ExportForeignTransferFile::make(['id' => $paymentRun->getKey()])->validate()->execute();
+
+    expect($second)->toBe($first)
+        ->and($paymentRun->refresh()->exported_at->toIso8601String())->toBe($exportedAt->toIso8601String())
+        ->and($paymentRun->state)->toBeInstanceOf(Pending::class);
+});
+
+test('the stored export file is not written to the activity log', function (): void {
+    $paymentRun = makeForeignTransferRun();
+
+    ExportForeignTransferFile::make(['id' => $paymentRun->getKey()])->validate()->execute();
+
+    $changes = Activity::query()
+        ->where('subject_type', $paymentRun->getMorphClass())
+        ->where('subject_id', $paymentRun->getKey())
+        ->get()
+        ->map(fn (Activity $activity): array => array_keys(data_get($activity->attribute_changes, 'attributes') ?? []))
+        ->flatten();
+
+    expect($changes)->toContain('exported_at')
+        ->not->toContain('export_file');
+});
+
+test('a first export is refused unless the run is open', function (): void {
+    $paymentRun = makeForeignTransferRun();
+    PaymentRun::query()->whereKey($paymentRun->getKey())->update(['state' => Discarded::$name]);
+
+    expect(fn () => ExportForeignTransferFile::make(['id' => $paymentRun->getKey()])->validate()->execute())
+        ->toThrow(ValidationException::class);
+
+    expect($paymentRun->refresh()->exported_at)->toBeNull()
+        ->and($paymentRun->export_file)->toBeNull();
+});
+
+test('export refuses a run that is not a foreign transfer', function (): void {
+    $paymentRun = makeForeignTransferRun();
+    $paymentRun->update(['payment_run_type_enum' => 'money_transfer']);
+
+    ExportForeignTransferFile::make(['id' => $paymentRun->getKey()])->validate()->execute();
+})->throws(ValidationException::class);
+
+test('export with incomplete bank data fails validation and leaves the run untouched', function (): void {
+    $paymentRun = makeForeignTransferRun();
+    $paymentRun->orders()->first()->update(['account_number' => null]);
+
+    expect(fn () => ExportForeignTransferFile::make(['id' => $paymentRun->getKey()])->validate()->execute())
+        ->toThrow(ValidationException::class);
+
+    $paymentRun->refresh();
+
+    expect($paymentRun->exported_at)->toBeNull()
+        ->and($paymentRun->state)->toBeInstanceOf(PaymentRunOpen::class);
+});
+
+test('a pending foreign transfer run can be marked as executed', function (): void {
+    $paymentRun = makeForeignTransferRun();
+    ExportForeignTransferFile::make(['id' => $paymentRun->getKey()])->validate()->execute();
+
+    UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'successful'])->validate()->execute();
+
+    expect($paymentRun->refresh()->state)->toBeInstanceOf(Successful::class);
+});
+
+test('later downloads return the stored file even when the bank details change', function (): void {
+    $paymentRun = makeForeignTransferRun();
+    $order = $paymentRun->orders()->first();
+    $bankConnection = ContactBankConnection::factory()->create([
+        'contact_id' => $order->contact_id,
+        'iban' => null,
+        'account_number' => '123456789',
+        'bank_code' => '021000021',
+        'bank_country_id' => $order->bank_country_id,
+        'bic' => 'CHASUS33',
+        'account_holder' => 'Jane Doe',
+    ]);
+    $order->update([
+        'contact_bank_connection_id' => $bankConnection->getKey(),
+        'account_number' => null,
+        'bank_code' => null,
+        'bank_country_id' => null,
+    ]);
+
+    $first = ExportForeignTransferFile::make(['id' => $paymentRun->getKey()])->validate()->execute();
+
+    $bankConnection->update(['account_number' => '987654321']);
+
+    $second = ExportForeignTransferFile::make(['id' => $paymentRun->getKey()])->validate()->execute();
+
+    expect($second)->toBe($first)
+        ->and($second)->not->toContain('987654321')
+        ->and($paymentRun->refresh()->export_file)->toBe($first)
+        ->and($paymentRun->toArray())->not->toHaveKey('export_file');
+});
+
+test('run fields cannot change after export, state can', function (string $field, mixed $value): void {
+    $paymentRun = makeForeignTransferRun();
+    ExportForeignTransferFile::make(['id' => $paymentRun->getKey()])->validate()->execute();
+
+    expect(fn () => UpdatePaymentRun::make(['id' => $paymentRun->getKey(), $field => $value])->validate())
+        ->toThrow(ValidationException::class);
+
+    UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'discarded'])->validate()->execute();
+
+    expect($paymentRun->refresh()->state)->toBeInstanceOf(Discarded::class);
+})->with([
+    'bank connection' => fn () => ['bank_connection_id', BankConnection::factory()->create()->getKey()],
+    'execution date' => ['instructed_execution_date', '2030-01-01'],
+    'instant payment' => ['is_instant_payment', true],
+    'mandate type' => ['sepa_mandate_type_enum', 'B2B'],
+]);
+
+test('resending unchanged run fields after export is allowed', function (): void {
+    $paymentRun = makeForeignTransferRun();
+    ExportForeignTransferFile::make(['id' => $paymentRun->getKey()])->validate()->execute();
+    $paymentRun->refresh();
+
+    UpdatePaymentRun::make([
+        'id' => $paymentRun->getKey(),
+        'bank_connection_id' => $paymentRun->bank_connection_id,
+        'instructed_execution_date' => $paymentRun->instructed_execution_date->toDateString(),
+        'is_instant_payment' => (bool) $paymentRun->is_instant_payment,
+    ])->validate()->execute();
+
+    expect($paymentRun->refresh()->exported_at)->not->toBeNull();
+});
+
+test('an exported payment run cannot be deleted', function (): void {
+    $paymentRun = makeForeignTransferRun();
+    ExportForeignTransferFile::make(['id' => $paymentRun->getKey()])->validate()->execute();
+
+    expect(fn () => DeletePaymentRun::make(['id' => $paymentRun->getKey()])->validate()->execute())
+        ->toThrow(ValidationException::class);
+
+    expect(PaymentRun::query()->whereKey($paymentRun->getKey())->exists())->toBeTrue();
+});
+
+test('the AWV hint starts strictly above 50,000', function (string $amount, bool $expected): void {
+    expect(PaymentRun::exceedsAwvThreshold($amount))->toBe($expected);
+})->with([
+    ['50000.00', false],
+    ['50000.01', true],
+    ['-50000.01', true],
+    ['-50000.00', false],
+]);

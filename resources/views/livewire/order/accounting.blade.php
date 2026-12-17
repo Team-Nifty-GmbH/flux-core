@@ -221,6 +221,37 @@
                 </div>
             </div>
             <x-input x-model="$wire.$parent.order.bic" :label="__('BIC')" />
+            <x-flux::bank-code-labels class="flex flex-col gap-4">
+                <x-input
+                    x-model="$wire.$parent.order.account_number"
+                    :label="__('Account number')"
+                />
+                <x-input x-model="$wire.$parent.order.bank_code">
+                    <x-slot:label>
+                        <x-label
+                            :label="__('Bank code')"
+                            x-text="
+                                bankCodeLabel(
+                                    $wire.$parent.order.bank_country_id,
+                                )
+                            "
+                        />
+                    </x-slot:label>
+                </x-input>
+                <x-select.styled
+                    x-model="$wire.$parent.order.bank_country_id"
+                    :label="__('Bank country')"
+                    select="label:name|value:id"
+                    unfiltered
+                    :request="[
+                        'url' => route('search', \FluxErp\Models\Country::class),
+                        'method' => 'POST',
+                        'params' => [
+                            'searchFields' => ['name', 'iso_alpha2', 'iso_alpha3'],
+                        ],
+                    ]"
+                />
+            </x-flux::bank-code-labels>
             <x-input
                 x-model="$wire.$parent.order.bank_name"
                 :label="__('Bank Name')"
