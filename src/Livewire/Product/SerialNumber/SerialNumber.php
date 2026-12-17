@@ -83,7 +83,7 @@ class SerialNumber extends Component
     public function save(): void
     {
         try {
-            $response = UpdateSerialNumber::make($this->serialNumber)
+            UpdateSerialNumber::make($this->serialNumber)
                 ->checkPermission()
                 ->validate()
                 ->execute();
@@ -93,8 +93,7 @@ class SerialNumber extends Component
             return;
         }
 
-        $response->load('product');
-        $this->serialNumber = $response->toArray();
+        $this->mount($this->serialNumber->id);
 
         $this->toast()
             ->success(__(':model saved', ['model' => __('Serial Number')]))
