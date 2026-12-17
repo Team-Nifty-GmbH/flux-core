@@ -13,6 +13,7 @@ use FluxErp\Traits\Model\Filterable;
 use FluxErp\Traits\Model\HasPackageFactory;
 use FluxErp\Traits\Model\HasParentChildRelations;
 use FluxErp\Traits\Model\HasUuid;
+use FluxErp\Traits\Model\LogsActivity;
 use FluxErp\Traits\Model\SoftDeletes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -25,7 +26,7 @@ use Throwable;
 
 class WorkTime extends FluxModel implements Calendarable, Targetable
 {
-    use Filterable, HasPackageFactory, HasParentChildRelations, HasUuid, SoftDeletes;
+    use Filterable, HasPackageFactory, HasParentChildRelations, HasUuid, LogsActivity, SoftDeletes;
 
     protected static function booted(): void
     {
