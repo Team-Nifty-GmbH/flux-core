@@ -5,6 +5,7 @@ namespace FluxErp\Actions\Role;
 use FluxErp\Actions\FluxAction;
 use FluxErp\Models\Role;
 use FluxErp\Rulesets\Role\UpdateRoleRuleset;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
@@ -70,7 +71,17 @@ class UpdateRole extends FluxAction
             ->first()
             ->fill(Arr::only($this->getData(), ['name', 'has_sanctum_mirror']));
 
-        if ($role->mirrorsToSanctum() && $role->sanctumMirrorNameTaken()) {
+        if (
+            $role->mirrorsToSanctum()
+            && resolve_static(Role::class, 'query')
+                ->where(fn (Builder $query) => $query
+                    ->whereNull('parent_id')
+                    ->orWhere('parent_id', '!=', $role->getKey())
+                )
+                ->where('name', $role->name)
+                ->where('guard_name', 'sanctum')
+                ->exists()
+        ) {
             throw ValidationException::withMessages([
                 $role->isDirty('has_sanctum_mirror') ? 'has_sanctum_mirror' : 'name' => [
                     __('A role with this name already exists for API clients.'),
