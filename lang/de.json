@@ -2192,6 +2192,7 @@
     "Payment Reminder Level": "Mahnstufe",
     "Payment Reminder Level set successfully": "Mahnstufe erfolgreich gesetzt",
     "Payment Reminder Next Date": "Nächstes Mahndatum",
+    "Payment Reminder Not Mailable": "Mahnung ohne E-Mail-Adresse",
     "Payment Reminder Preview": "Mahnungs-Vorschau",
     "Payment Reminder Run": "Mahnlauf",
     "Payment Reminder Subject": "Betreff Mahnung",
