@@ -100,3 +100,8 @@ test('an unknown time frame falls back to this month', function (): void {
         ->call('loadData')
         ->assertSet('timeFrame', TimeFrameEnum::ThisMonth);
 });
+
+test('the remaining stock is formatted as a number', function (): void {
+    expect(Livewire::test(ExpiringStockList::class)->instance()->getFormatters())
+        ->toHaveKey('remaining_stock', 'float');
+});

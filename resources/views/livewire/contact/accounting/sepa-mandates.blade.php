@@ -12,12 +12,17 @@
             :label="__('Signed Date')"
             :without-time="true"
         />
-        <div x-cloak x-show="!$wire.sepaMandate.id">
+        <div x-cloak x-show="!$wire.sepaMandate.id" class="flex flex-col gap-4">
             <x-select.styled
                 wire:model="sepaMandate.sepa_mandate_type_enum"
                 required
                 :label="__('Type')"
                 :options="\FluxErp\Enums\SepaMandateTypeEnum::valuesLocalized()"
+            />
+            <x-input
+                wire:model="sepaMandate.mandate_reference_number"
+                :label="__('Mandate Reference Number')"
+                :hint="__('Leave empty to generate a new :attribute.', ['attribute' => __('Mandate Reference Number')])"
             />
         </div>
         <x-flux::features.media.upload-form-object

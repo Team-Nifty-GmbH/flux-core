@@ -59,3 +59,10 @@ test('save validation fails with missing product', function (): void {
         ->assertOk()
         ->assertReturned(false);
 });
+
+test('the create dialog has a title and closes through tallstackui', function (): void {
+    Livewire::test(SerialNumberList::class)
+        ->assertSee(__('New Serial Number'))
+        ->assertSeeHtml("\$tsui.close.modal('create-serial-number-modal')")
+        ->assertDontSeeHtml('$closeModal');
+});

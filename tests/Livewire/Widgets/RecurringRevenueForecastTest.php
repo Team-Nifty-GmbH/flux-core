@@ -204,3 +204,15 @@ test('forecasts only the recurrences that are left', function (): void {
 
     expect($component->get('series.0.data'))->toBe(['100.00']);
 });
+
+test('forecasts a schedule that has not run yet', function (): void {
+    $order = makeForecastOrder(OrderTypeEnum::Subscription, '100.00', scheduleAttributes: [
+        'cron_expression' => null,
+    ]);
+
+    $component = Livewire::test(RecurringRevenueForecast::class)
+        ->call('calculateChart');
+
+    expect(array_values(array_unique($component->get('orderIds'))))->toBe([$order->getKey()])
+        ->and($component->get('series.0.data'))->toBe(['100.00']);
+});
