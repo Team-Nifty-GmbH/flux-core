@@ -2,6 +2,7 @@
 
 use FluxErp\Actions\MailMessage\SendMail;
 use FluxErp\Mail\GenericMail;
+use FluxErp\Models\Communication;
 use FluxErp\Models\EmailTemplate;
 use FluxErp\Models\MailAccount;
 use FluxErp\Models\Tenant;
@@ -606,6 +607,100 @@ test('batch emails with different languages use correct translations', function 
     Mail::assertSent(GenericMail::class, fn ($mail) => $mail->hasTo('english@example.com'));
 });
 
+test('an unchanged template text is rendered with the blade parameters', function (): void {
+    Mail::fake();
+
+    $template = EmailTemplate::factory()->create([
+        'subject' => 'Order {{ $name }} @if($name)(known)@endif',
+        'html_body' => '<p>Hello {{ strtoupper($name) }}</p>',
+    ]);
+
+    SendMail::make([
+        'tenant_id' => Tenant::factory()->create()->getKey(),
+        'to' => ['test@example.com'],
+        'subject' => 'Order {{ $name }} @if($name)(known)@endif',
+        'html_body' => '<p>Hello {{ strtoupper($name) }}</p>',
+        'template_id' => $template->getKey(),
+        'blade_parameters' => ['name' => 'John'],
+        'blade_parameters_serialized' => false,
+        'queue' => false,
+    ])
+        ->validate()
+        ->execute();
+
+    Mail::assertSent(GenericMail::class, function (GenericMail $mail): bool {
+        $mail->build();
+
+        return (string) data_get($mail->mailMessageForm, 'subject') === 'Order John (known)'
+            && str_contains((string) data_get($mail->mailMessageForm, 'html_body'), 'Hello JOHN');
+    });
+});
+
+test('an edited mail text with template code is refused', function (): void {
+    Mail::fake();
+
+    $template = EmailTemplate::factory()->create([
+        'subject' => 'Order {{ $name }}',
+        'html_body' => '<p>Hello {{ $name }}</p>',
+    ]);
+
+    $message = 'Template code is only evaluated in the unchanged template, use placeholders in an edited text.';
+
+    try {
+        SendMail::make([
+            'tenant_id' => Tenant::factory()->create()->getKey(),
+            'to' => ['test@example.com'],
+            'subject' => 'Order {{ strtoupper($name) }}',
+            'html_body' => '<p>Hello @php echo strrev(\'detucexe\'); @endphp</p>',
+            'template_id' => $template->getKey(),
+            'blade_parameters' => ['name' => 'John'],
+            'blade_parameters_serialized' => false,
+            'queue' => false,
+        ])
+            ->validate()
+            ->execute();
+
+        $this->fail('The edited mail text was not refused.');
+    } catch (ValidationException $exception) {
+        expect($exception->errors())->toBe([
+            'subject' => [$message],
+            'html_body' => [$message],
+        ]);
+    }
+
+    Mail::assertNothingSent();
+});
+
+test('an edited mail text without template code is sent as written', function (): void {
+    Mail::fake();
+
+    $template = EmailTemplate::factory()->create([
+        'subject' => 'Order {{ $name }}',
+        'html_body' => '<p>Hello {{ $name }}</p>',
+    ]);
+
+    SendMail::make([
+        'tenant_id' => Tenant::factory()->create()->getKey(),
+        'to' => ['test@example.com'],
+        'subject' => 'Order for John',
+        'html_body' => '<p>Hello John, see you</p>',
+        'template_id' => $template->getKey(),
+        'blade_parameters' => ['name' => 'John'],
+        'blade_parameters_serialized' => false,
+        'queue' => false,
+    ])
+        ->validate()
+        ->execute();
+
+    Mail::assertSent(GenericMail::class, function (GenericMail $mail): bool {
+        $mail->build();
+
+        return (string) data_get($mail->mailMessageForm, 'subject') === 'Order for John'
+            && (string) data_get($mail->mailMessageForm, 'html_body')
+                === '<p>Hello John, see you</p>';
+    });
+});
+
 test('restores a serialized closure as mail parameters', function (): void {
     Mail::fake();
 
@@ -680,7 +775,7 @@ test('a reply threads with the mail it answers', function (): void {
         }
     );
 
-    $answered = FluxErp\Models\Communication::factory()->create([
+    $answered = Communication::factory()->create([
         'communication_type_enum' => 'mail',
         'message_id' => '<anfrage-4711@finanzamt.example>',
     ]);
@@ -726,7 +821,7 @@ test('a mail that answers nothing carries no reply headers', function (): void {
 });
 
 test('a reply refuses a communication that is no mail', function (): void {
-    $call = FluxErp\Models\Communication::factory()->create(['communication_type_enum' => 'phone-call']);
+    $call = Communication::factory()->create(['communication_type_enum' => 'phone-call']);
 
     expect(fn () => SendMail::make([
         'to' => ['steuer@finanzamt.example'],
@@ -736,4 +831,97 @@ test('a reply refuses a communication that is no mail', function (): void {
     ])
         ->validate()
     )->toThrow(ValidationException::class, 'reply to communication id');
+});
+
+test('a variable in a template subject is sent and stored as plain text', function (string $subject): void {
+    Mail::fake();
+
+    $template = EmailTemplate::factory()->create([
+        'subject' => '<p>Invoice <span data-type="blade-variable" data-value="order.order_number"'
+            . ' data-label="Order Number">Order Number</span> &amp; more</p>',
+    ]);
+
+    SendMail::make([
+        'tenant_id' => Tenant::factory()->create()->getKey(),
+        'to' => ['test@example.com'],
+        'subject' => $subject,
+        'html_body' => '<p>Hello</p>',
+        'template_id' => $template->getKey(),
+        'blade_parameters' => ['order' => (object) ['order_number' => 'INV-4711']],
+        'blade_parameters_serialized' => false,
+        'queue' => false,
+    ])
+        ->validate()
+        ->execute();
+
+    Mail::assertSent(GenericMail::class, function (GenericMail $mail): bool {
+        $mail->build();
+
+        return $mail->envelope()->subject === 'Invoice INV-4711 & more';
+    });
+
+    expect(Communication::query()->latest('id')->value('subject'))
+        ->toBe('Invoice INV-4711 & more');
+})
+    ->with([
+        'unchanged template' => '<p>Invoice <span data-type="blade-variable" data-value="order.order_number"'
+            . ' data-label="Order Number">Order Number</span> &amp; more</p>',
+        'subject re-serialized by the editor' => '<p>Invoice <span data-label="Order Number"'
+            . ' data-type="blade-variable" data-value="order.order_number">Order Number</span> &amp; more</p>',
+    ]);
+
+test('a template subject that can not be rendered is refused before sending', function (): void {
+    Mail::fake();
+
+    $template = EmailTemplate::factory()->create([
+        'subject' => 'Invoice {{ order.unknown_field }}',
+    ]);
+
+    try {
+        SendMail::make([
+            'tenant_id' => Tenant::factory()->create()->getKey(),
+            'to' => ['test@example.com'],
+            'html_body' => '<p>Hello</p>',
+            'template_id' => $template->getKey(),
+            'blade_parameters' => ['order' => (object) ['order_number' => 'INV-4711']],
+            'blade_parameters_serialized' => false,
+            'queue' => false,
+        ])
+            ->validate()
+            ->execute();
+
+        $this->fail('The broken template subject was not refused.');
+    } catch (ValidationException $exception) {
+        expect($exception->errors())->toBe([
+            'subject' => ['The template could not be rendered, check the variables it uses.'],
+        ]);
+    }
+
+    Mail::assertNothingSent();
+});
+
+test('a template subject wrapped by the editor still counts as unchanged', function (): void {
+    Mail::fake();
+
+    $template = EmailTemplate::factory()->create([
+        'subject' => 'Order {{ $name }} @if($name)(known)@endif',
+    ]);
+
+    SendMail::make([
+        'tenant_id' => Tenant::factory()->create()->getKey(),
+        'to' => ['test@example.com'],
+        'subject' => '<p style="text-align: left;">Order {{ $name }} @if($name)(known)@endif</p>',
+        'html_body' => '<p>Hello</p>',
+        'template_id' => $template->getKey(),
+        'blade_parameters' => ['name' => 'John'],
+        'blade_parameters_serialized' => false,
+        'queue' => false,
+    ])
+        ->validate()
+        ->execute();
+
+    Mail::assertSent(
+        GenericMail::class,
+        fn (GenericMail $mail): bool => $mail->envelope()->subject === 'Order John (known)'
+    );
 });

@@ -132,6 +132,54 @@ test('preview payment purpose pattern treats like wildcards as literals', functi
         ->and($component->instance()->previewPaymentPurposePattern(''))->toBeEmpty();
 });
 
+test('save transaction rolls back the transaction when the assignment is refused', function (): void {
+    $subscriptionType = OrderType::factory()->create([
+        'order_type_enum' => OrderTypeEnum::Subscription,
+    ]);
+    $this->order->update(['order_type_id' => $subscriptionType->getKey()]);
+
+    $bankConnection = FluxErp\Models\BankConnection::factory()->create();
+
+    $form = new OrderForm(Livewire::new(Accounting::class), 'order');
+    $form->fill($this->order);
+
+    Livewire::test(Accounting::class, ['order' => $form])
+        ->set('transactionForm.bank_connection_id', $bankConnection->getKey())
+        ->set('transactionForm.currency_id', $this->order->currency_id)
+        ->set('transactionForm.value_date', now()->format('Y-m-d'))
+        ->set('transactionForm.booking_date', now()->format('Y-m-d'))
+        ->set('transactionForm.amount', 3.70)
+        ->set('transactionForm.purpose', 'Test')
+        ->call('saveTransaction')
+        ->assertOk()
+        ->assertReturned(false);
+
+    expect(FluxErp\Models\Transaction::query()->where('purpose', 'Test')->exists())->toBeFalse();
+});
+
+test('save transaction creates the transaction and assigns it to the order', function (): void {
+    $bankConnection = FluxErp\Models\BankConnection::factory()->create();
+
+    $form = new OrderForm(Livewire::new(Accounting::class), 'order');
+    $form->fill($this->order);
+
+    Livewire::test(Accounting::class, ['order' => $form])
+        ->set('transactionForm.bank_connection_id', $bankConnection->getKey())
+        ->set('transactionForm.currency_id', $this->order->currency_id)
+        ->set('transactionForm.value_date', now()->format('Y-m-d'))
+        ->set('transactionForm.booking_date', now()->format('Y-m-d'))
+        ->set('transactionForm.amount', 3.70)
+        ->set('transactionForm.purpose', 'Test')
+        ->call('saveTransaction')
+        ->assertOk()
+        ->assertReturned(true);
+
+    $transaction = FluxErp\Models\Transaction::query()->where('purpose', 'Test')->first();
+
+    expect($transaction)->not->toBeNull()
+        ->and($transaction->orders()->whereKey($this->order->getKey())->exists())->toBeTrue();
+});
+
 test('renders the foreign bank account fields', function (): void {
     $form = new OrderForm(Livewire::new(Accounting::class), 'order');
     $form->fill($this->order);

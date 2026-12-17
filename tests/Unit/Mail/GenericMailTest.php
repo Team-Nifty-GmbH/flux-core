@@ -1,6 +1,7 @@
 <?php
 
 use FluxErp\Mail\GenericMail;
+use FluxErp\Models\MailAccount;
 use FluxErp\Models\Tenant;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -63,4 +64,35 @@ test('a tenant without logo still renders the mail', function (): void {
     expect($html)
         ->toContain('Body</p>')
         ->not->toMatch('/<img[^>]*\swidth="/');
+});
+
+test('the mail text is not evaluated as a template', function (): void {
+    $mail = new GenericMail(
+        [
+            'subject' => 'Order {{ strtoupper($name) }}',
+            'html_body' => '<p>@php echo strrev(\'detucexe\'); @endphp {!! strtoupper($name) !!}</p>',
+        ],
+        ['name' => 'John'],
+        $this->tenant
+    );
+
+    $mail->build();
+
+    expect((string) data_get($mail->mailMessageForm, 'subject'))
+        ->toBe('Order {{ strtoupper($name) }}')
+        ->and((string) data_get($mail->mailMessageForm, 'html_body'))
+        ->not->toContain('executed')
+        ->not->toContain('JOHN')
+        ->toContain('@php');
+});
+
+test('a mail sent through a mail account uses the tenant of that account', function (): void {
+    $mailAccount = MailAccount::factory()->create(['tenant_id' => $this->tenant->getKey()]);
+
+    $mail = new GenericMail([
+        'mail_account_id' => $mailAccount->getKey(),
+        'html_body' => '<p>Body</p>',
+    ]);
+
+    expect($mail->tenant->getKey())->toBe($this->tenant->getKey());
 });

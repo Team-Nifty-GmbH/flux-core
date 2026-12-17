@@ -153,7 +153,7 @@
         >
             {{ render_editor_blade($model->header, ['order' => $model]) }}
             @if ($model->orderType?->document_header)
-                {{ render_editor_blade($model->orderType->document_header, ['order' => $model]) }}
+                {{ render_editor_blade($model->orderType->document_header, ['order' => $model], true) }}
             @endif
         </div>
     @show
@@ -442,7 +442,7 @@
         <div style="font-size: 12px; line-height: 16px; break-inside: avoid">
             {{ render_editor_blade($model->footer, ['order' => $model]) }}
             @if ($model->orderType?->document_footer)
-                {{ render_editor_blade($model->orderType->document_footer, ['order' => $model]) }}
+                {{ render_editor_blade($model->orderType->document_footer, ['order' => $model], true) }}
             @endif
 
             {!!
@@ -453,7 +453,7 @@
                 ->each->localize($model->language_id)
                 ->pluck('footer_text')
                 ->filter()
-                ->map(fn (string $text) => render_editor_blade($text, ['order' => $model])->toHtml())
+                ->map(fn (string $text) => render_editor_blade($text, ['order' => $model], true)->toHtml())
                 ->pipe(fn (\Illuminate\Support\Collection $items) => $items->isNotEmpty() ? '<br>' . $items->implode('<br>') : '')
         !!}
         </div>

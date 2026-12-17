@@ -115,3 +115,37 @@ test('settingComponent cannot be set from the client', function (): void {
     Livewire::test(Settings::class)
         ->set('settingComponent', 'dashboard.dashboard');
 })->throws(CannotUpdateLockedPropertyException::class);
+
+test('groups without a permitted entry are hidden', function (): void {
+    $routes = collect(Route::getRoutes()->getRoutes())
+        ->filter(fn ($route) => str_starts_with($route->uri(), 'settings/'))
+        ->map(fn ($route) => route_to_permission($route, false))
+        ->filter()
+        ->unique();
+    $allowed = route_to_permission(Route::getRoutes()->match(Request::create('/settings/users')), false);
+
+    $routes->each(fn (string $permission) => Permission::findOrCreate($permission, 'web'));
+    $this->user->givePermissionTo($allowed);
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+    $settings = Livewire::test(Settings::class)->get('settings');
+    $entries = function (array $items) use (&$entries): array {
+        return collect($items)
+            ->flatMap(fn (array $item) => [
+                ...(isset($item['component']) ? [$item['uri']] : []),
+                ...$entries(data_get($item, 'children', [])),
+            ])
+            ->all();
+    };
+    $empty = function (array $items) use (&$empty): array {
+        return collect($items)
+            ->flatMap(fn (array $item) => [
+                ...(! isset($item['component']) && ! data_get($item, 'children') ? [$item['label']] : []),
+                ...$empty(data_get($item, 'children', [])),
+            ])
+            ->all();
+    };
+
+    expect($empty($settings))->toBe([])
+        ->and(array_map(fn (string $uri) => parse_url($uri, PHP_URL_PATH), $entries($settings)))->toBe(['/settings/users']);
+});

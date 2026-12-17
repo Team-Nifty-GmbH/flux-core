@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static void clearVariables()
  * @method static array getVariables(?string $modelClass = null, ?string $path = null, bool $withGlobals = true)
  * @method static array getTranslatedVariables(?string $modelClass = null, ?string $path = null, bool $withGlobals = true)
+ * @method static bool isRegisteredExpression(string $expression)
  * @method static ?string resolveById(?string $id)
  * @method static void mergeVariables(array $values, ?string $modelClass = null, ?string $path = null)
  * @method static void registerVariables(array $variables, ?string $modelClass = null)

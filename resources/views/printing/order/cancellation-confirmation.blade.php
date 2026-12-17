@@ -83,6 +83,6 @@
 </x-flux::print.first-page-header>
 <main style="padding-top: 24px">
     <div style="font-size: 14px; line-height: 20px">
-        {{ render_editor_blade(app(SubscriptionSettings::class)->cancellation_text, ['order' => $model]) }}
+        {{ render_editor_blade(app(SubscriptionSettings::class)->cancellation_text, ['order' => $model], true) }}
     </div>
 </main>
