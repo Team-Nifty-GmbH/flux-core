@@ -114,9 +114,7 @@ trait RendersWidgets
             ->where('is_active', true)
             ->orderBy('name')
             ->get(['id', 'name'])
-            ->map
-            ->only(['id', 'name'])
-            ->all();
+            ->toArray();
 
         return count($tenants) > 1
             ? array_merge([['id' => null, 'name' => __('All')]], $tenants)

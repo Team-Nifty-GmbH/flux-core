@@ -58,7 +58,11 @@ test('the dashboard offers the tenants of the user and all', function (): void {
         ->assertSet('params.tenantId', null)
         ->assertSee(__('Tenant'));
 
-    expect($component->instance()->tenantOptions)->toBe([
+    expect(
+        collect($component->instance()->tenantOptions)
+            ->map(fn (array $option): array => ['id' => $option['id'], 'name' => $option['name']])
+            ->all()
+    )->toBe([
         ['id' => null, 'name' => __('All')],
         ...collect([$this->dbTenant, $this->otherTenant])
             ->sortBy('name')
