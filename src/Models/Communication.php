@@ -85,6 +85,7 @@ class Communication extends FluxModel implements HasMedia, OffersPrinting, Targe
             'started_at' => 'datetime',
             'ended_at' => 'datetime',
             'is_seen' => 'boolean',
+            'is_flagged' => 'boolean',
         ];
     }
 
