@@ -143,6 +143,7 @@ class User extends FluxAuthenticatable implements HasLocalePreference, HasMedia,
         return [
             'force_two_factor' => 'boolean',
             'is_active' => 'boolean',
+            'invited_at' => 'datetime',
         ];
     }
 
