@@ -59,6 +59,8 @@ class MailAccountForm extends FluxForm
 
     public ?int $tenant_id = null;
 
+    public ?string $username = null;
+
     public function save(): void
     {
         $this->smtp_email = $this->smtp_email ?: $this->email;
