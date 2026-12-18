@@ -62,19 +62,15 @@
                         new ResizeObserver(() => this.queueFill()).observe(
                             $refs.toasts,
                         );
-                        this.$nextTick(() => this.toastList());
                     },
-                    toastList() {
+                    addToast(event) {
                         const list = $tallstackuiToast($refs.toasts.id);
+                        list.alpineComponent.add(event);
 
                         if (list.element.parentElement !== $refs.toasts) {
                             $refs.toasts.prepend(list.element);
                         }
 
-                        return list;
-                    },
-                    addToast(event) {
-                        this.toastList().alpineComponent.add(event);
                         this.queueFill();
                     },
                     queueFill() {

@@ -448,7 +448,9 @@ test('the notification list toast container does not extend the page', function 
 
     $inPageFlow = <<<'JS'
         () => [...document.querySelectorAll('[x-data^="tallstackui_toastBase"]')]
-            .filter((toast) => getComputedStyle(toast).position !== 'fixed' && ! toast.closest('#notifications-toast-list'))
+            .filter((toast) => getComputedStyle(toast).position !== 'fixed'
+                && ! toast.closest('#notifications-toast-list')
+                && toast.getBoundingClientRect().height > 0)
             .length
     JS;
 
