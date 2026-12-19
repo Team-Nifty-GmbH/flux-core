@@ -119,6 +119,7 @@ class MenuServiceProvider extends ServiceProvider
                 Menu::register(route: 'human-resources.employee-days');
                 Menu::register(route: 'human-resources.work-times');
                 Menu::register(route: 'human-resources.absence-requests');
+                Menu::register(route: 'human-resources.payroll-runs');
             }
         );
 
@@ -193,9 +194,9 @@ class MenuServiceProvider extends ServiceProvider
                 Menu::register(route: 'settings.employee-departments', path: 'settings.children.human-resources.children.employee-departments');
                 Menu::register(route: 'settings.holidays', path: 'settings.children.human-resources.children.holidays');
                 Menu::register(route: 'settings.locations', path: 'settings.children.human-resources.children.locations');
-                Menu::register(route: 'settings.salary-components', path: 'settings.children.human-resources.children.salary-components');
                 Menu::register(route: 'settings.vacation-blackouts', path: 'settings.children.human-resources.children.vacation-blackouts');
                 Menu::register(route: 'settings.vacation-carryover-rules', path: 'settings.children.human-resources.children.vacation-carryover-rules');
+                Menu::register(route: 'settings.wage-types', path: 'settings.children.human-resources.children.wage-types');
                 Menu::register(route: 'settings.work-time-models', path: 'settings.children.human-resources.children.work-time-models');
                 Menu::register(route: 'settings.work-time-types', path: 'settings.children.human-resources.children.work-time-types');
 
