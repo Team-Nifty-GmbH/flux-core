@@ -452,9 +452,15 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
             }
         }
 
+        // paused_time_ms has no position in the span, so it reduces every surcharge proportionally.
+        $grossSeconds = array_sum(array_map(fn (array $segment): int => $segment[0]->diffInSeconds($segment[1]), $segments));
+        $workedShare = $grossSeconds > 0
+            ? max(0, $grossSeconds - ($this->paused_time_ms ?? 0) / 1000) / $grossSeconds
+            : 0;
+
         foreach ($seconds as $typeId => $typeSeconds) {
             $type = $types->find($typeId);
-            $minutes = (int) round($typeSeconds / 60);
+            $minutes = (int) round($typeSeconds * $workedShare / 60);
 
             if ($minutes === 0) {
                 continue;

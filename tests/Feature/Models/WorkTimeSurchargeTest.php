@@ -184,6 +184,19 @@ test('pauses inside the work time are not surcharged', function (): void {
     expect(($this->minutes)($workTime))->toBe([['Night', '2026-12-03', 150]]);
 });
 
+test('paused time of the work time reduces the surcharged minutes', function (): void {
+    ($this->surchargeType)([
+        'name' => 'Night',
+        'surcharge_type_enum' => SurchargeTypeEnum::Night,
+        'time_from' => '22:00',
+        'time_to' => '06:00',
+    ]);
+
+    $workTime = ($this->workTime)('2026-12-03 22:00', '2026-12-04 06:00', ['paused_time_ms' => 45 * 60000]);
+
+    expect(($this->minutes)($workTime))->toBe([['Night', '2026-12-03', 435]]);
+});
+
 test('surcharges keep rate and tax free flag of the type at calculation time', function (): void {
     $type = ($this->surchargeType)([
         'name' => 'Sunday',

@@ -59,3 +59,34 @@ test('editing a type fills the form with hours and minutes', function (): void {
 
     expect(bccomp($type->refresh()->percentage, 30))->toBe(0);
 });
+
+test('a time window needs both a start and an end', function (string $filled, string $missing): void {
+    Livewire::test(WorkTimeSurchargeTypes::class)
+        ->set('workTimeSurchargeTypeForm.name', 'Sunday')
+        ->set('workTimeSurchargeTypeForm.surcharge_type_enum', SurchargeTypeEnum::Sunday)
+        ->set('workTimeSurchargeTypeForm.percentage', 50)
+        ->set('workTimeSurchargeTypeForm.' . $filled, '14:00')
+        ->call('save')
+        ->assertHasErrors(['workTimeSurchargeTypeForm.' . $missing]);
+
+    expect(WorkTimeSurchargeType::query()->exists())->toBeFalse();
+})->with([
+    'start only' => ['time_from', 'time_to'],
+    'end only' => ['time_to', 'time_from'],
+]);
+
+test('an existing type cannot be left with half a time window', function (): void {
+    $type = app(WorkTimeSurchargeType::class)->create([
+        'name' => 'Sunday',
+        'surcharge_type_enum' => SurchargeTypeEnum::Sunday,
+        'percentage' => 50,
+    ]);
+
+    Livewire::test(WorkTimeSurchargeTypes::class)
+        ->call('edit', $type->getKey())
+        ->set('workTimeSurchargeTypeForm.time_from', '14:00')
+        ->call('save')
+        ->assertHasErrors(['workTimeSurchargeTypeForm.time_to']);
+
+    expect($type->refresh()->time_from)->toBeNull();
+});
