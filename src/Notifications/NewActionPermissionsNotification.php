@@ -15,11 +15,6 @@ class NewActionPermissionsNotification extends Notification implements ShouldQue
 
     public function __construct(protected array $permissions) {}
 
-    public function via(object $notifiable): array
-    {
-        return [DatabaseChannel::class];
-    }
-
     public function toArray(object $notifiable): array
     {
         return $this->toToastNotification($notifiable)->toArray();
@@ -39,5 +34,10 @@ class NewActionPermissionsNotification extends Notification implements ShouldQue
                     ->label(__('Permissions'))
                     ->url(route('settings.permissions'))
             );
+    }
+
+    public function via(object $notifiable): array
+    {
+        return [DatabaseChannel::class];
     }
 }
