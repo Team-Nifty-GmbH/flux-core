@@ -132,11 +132,15 @@ test('vacation over two weeks of the cycle uses the scheduled days of each week'
         ->toBe(0);
 });
 
-test('dates before the cycle start count the cycle backwards', function (): void {
-    $workTimeModel = $this->employee->getWorkTimeModel(Carbon::parse('2025-01-08'));
-    $cycleStartsAt = Carbon::parse('2025-01-08');
+test('a date before the cycle start throws', function (): void {
+    $this->employee
+        ->getWorkTimeModel(Carbon::parse('2025-01-08'))
+        ->getDailyWorkHours(Carbon::parse('2025-01-07'), Carbon::parse('2025-01-08'));
+})->throws(InvalidArgumentException::class);
 
-    expect(bccomp($workTimeModel->getDailyWorkHours(Carbon::parse('2025-01-02'), $cycleStartsAt), 8))->toBe(0)
-        ->and(bccomp($workTimeModel->getDailyWorkHours(Carbon::parse('2024-12-30'), $cycleStartsAt), 0))->toBe(0)
-        ->and(bccomp($workTimeModel->getDailyWorkHours(Carbon::parse('2025-01-03'), $cycleStartsAt), 8))->toBe(0);
+test('the first day of the cycle is in the first week', function (): void {
+    $workTimeModel = $this->employee->getWorkTimeModel(Carbon::parse('2025-01-08'));
+
+    expect(bccomp($workTimeModel->getDailyWorkHours(Carbon::parse('2025-01-08'), Carbon::parse('2025-01-08 14:00')), 8))
+        ->toBe(0);
 });

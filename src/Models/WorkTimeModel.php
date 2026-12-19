@@ -12,6 +12,7 @@ use FluxErp\Traits\Model\SoftDeletes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use InvalidArgumentException;
 
 class WorkTimeModel extends FluxModel
 {
@@ -91,6 +92,10 @@ class WorkTimeModel extends FluxModel
             return 1;
         }
 
+        if ($date->toImmutable()->startOfDay()->lt($cycleStartsAt->toImmutable()->startOfDay())) {
+            throw new InvalidArgumentException('The date must not be before the start of the cycle.');
+        }
+
         $weeks = intdiv(
             (int) round(
                 $cycleStartsAt->toImmutable()->startOfWeek(CarbonInterface::MONDAY)
@@ -99,7 +104,6 @@ class WorkTimeModel extends FluxModel
             7
         );
 
-        // $weeks is negative before the cycle start, adding $cycleWeeks keeps the result in range
-        return (($weeks % $cycleWeeks) + $cycleWeeks) % $cycleWeeks + 1;
+        return $weeks % $cycleWeeks + 1;
     }
 }
