@@ -58,6 +58,7 @@
                         $tenant->bankConnections()
                             ->where('is_shown_on_documents', true)
                             ->orderBy('sort_number')
+                            ->orderBy('bank_connections.id')
                             ->get()
                         as $bankConnection
                     )
