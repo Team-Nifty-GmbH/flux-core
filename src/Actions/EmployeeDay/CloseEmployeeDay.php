@@ -78,7 +78,7 @@ class CloseEmployeeDay extends FluxAction
             $workedMs = (int) bcadd($workTimes, $pauseTimes, 0);
             $automaticBreakMs = $workTimeModel?->calculateAutomaticBreakMs(
                 $workedMs,
-                (int) abs($pauseTimes)
+                (int) $breakTimes
             ) ?? 0;
             $actualHours = bcdiv($workedMs - $automaticBreakMs, 3600000);
             $wasPresent = bccomp($workTimes, 0) === 1;

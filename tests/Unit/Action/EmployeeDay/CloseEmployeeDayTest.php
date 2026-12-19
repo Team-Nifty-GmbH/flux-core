@@ -766,6 +766,41 @@ test('a relative rule deducts a percentage of the work time', function (): void 
         ->and($dayData->get('actual_hours'))->toBe('7.20');
 });
 
+test('a paused time on the work time counts as stamped break', function (array $rules): void {
+    $employee = useStatutoryBreakRules($this->workTimeModel, $rules);
+    $date = Carbon::now()->next(Carbon::MONDAY);
+    $employee->workTimes()->create([
+        'started_at' => $date->copy()->setTime(8, 0),
+        'ended_at' => $date->copy()->setTime(15, 0),
+        'paused_time_ms' => 30 * 60000,
+        'is_daily_work_time' => true,
+        'is_locked' => true,
+    ]);
+
+    $dayData = CloseEmployeeDay::calculateDayData($employee, $date);
+
+    expect($dayData->get('automatic_break_minutes'))->toBe('0.00')
+        ->and($dayData->get('actual_hours'))->toBe('6.50');
+})->with('statutory break rules');
+
+test('only the break missing beside the paused time is deducted', function (array $rules): void {
+    $employee = useStatutoryBreakRules($this->workTimeModel, $rules);
+    $date = Carbon::now()->next(Carbon::MONDAY);
+    $employee->workTimes()->create([
+        'started_at' => $date->copy()->setTime(8, 0),
+        'ended_at' => $date->copy()->setTime(15, 0),
+        'paused_time_ms' => 20 * 60000,
+        'is_daily_work_time' => true,
+        'is_locked' => true,
+    ]);
+
+    $dayData = CloseEmployeeDay::calculateDayData($employee, $date);
+
+    // 6:40 h worked, 30 min required, 20 min paused
+    expect($dayData->get('automatic_break_minutes'))->toBe('10.00')
+        ->and($dayData->get('actual_hours'))->toBe('6.50');
+})->with('statutory break rules');
+
 test('closing the day stores the automatically deducted break', function (array $rules): void {
     $employee = useStatutoryBreakRules($this->workTimeModel, $rules);
     $date = Carbon::now()->next(Carbon::MONDAY);
