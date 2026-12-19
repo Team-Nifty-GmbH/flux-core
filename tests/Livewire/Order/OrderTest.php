@@ -30,6 +30,7 @@ use FluxErp\States\Order\Open;
 use FluxErp\States\Order\PaymentState\Paid;
 use FluxErp\States\Order\PaymentState\PartialPaid;
 use FluxErp\View\Printing\Order\Invoice;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
@@ -284,9 +285,11 @@ test('an order loaded twice gets only one invoice number', function (): void {
         ->where('type', 'invoice_number')
         ->value('current_number');
 
-    (new Invoice($second))->beforePrinting();
+    DB::transaction(fn () => (new Invoice($second))->beforePrinting());
 
     expect($second->invoice_number)->toBe($first->invoice_number)
+        ->and($second->invoice_date)->not->toBeNull()
+        ->and($second->is_locked)->toBeTrue()
         ->and($this->order->refresh()->invoice_number)->toBe($first->invoice_number)
         ->and(SerialNumberRange::query()->where('type', 'invoice_number')->value('current_number'))
         ->toBe($currentNumber);

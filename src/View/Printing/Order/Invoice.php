@@ -40,13 +40,15 @@ class Invoice extends OrderView
         }
 
         DB::transaction(function (): void {
-            // Another request may have numbered this order since it was loaded
-            if ($this->model->newQuery()
+            // Another request may have numbered this order since it was loaded. Take the row from the
+            // locking read, a plain read inside the surrounding transaction would return the old snapshot.
+            $locked = $this->model->newQuery()
                 ->whereKey($this->model->getKey())
                 ->lockForUpdate()
-                ->value('invoice_number')
-            ) {
-                $this->model->refresh();
+                ->first();
+
+            if ($locked?->invoice_number) {
+                $this->model->setRawAttributes($locked->getAttributes(), true);
 
                 return;
             }
