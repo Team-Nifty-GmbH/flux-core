@@ -30,6 +30,7 @@ class CreateMailAccountRuleset extends FluxRuleset
                 Rule::in(app(MailDriverManager::class)->driverNames()),
             ],
             'email' => 'nullable|string|unique:mail_accounts,email',
+            'username' => 'nullable|string|max:255',
             'password' => 'nullable|string|max:255',
             'host' => 'nullable|string|max:255',
             'port' => 'nullable|integer',

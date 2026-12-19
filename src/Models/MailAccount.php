@@ -152,7 +152,7 @@ class MailAccount extends FluxModel
                 'port' => $this->port,
                 'encryption' => $this->encryption,
                 'validate_cert' => $this->has_valid_certificate,
-                'username' => $this->email,
+                'username' => $this->username ?: $this->email,
                 'password' => $this->password,
                 'authentication' => $this->has_o_auth ? 'oauth' : null,
             ])
