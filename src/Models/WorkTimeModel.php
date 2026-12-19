@@ -22,6 +22,7 @@ class WorkTimeModel extends FluxModel
     {
         return [
             'overtime_compensation' => OvertimeCompensationEnum::class,
+            'break_rules' => 'array',
             'has_fixed_hours' => 'boolean',
             'is_active' => 'boolean',
         ];
@@ -40,6 +41,49 @@ class WorkTimeModel extends FluxModel
     }
 
     // Public methods
+    /**
+     * Returns the break in milliseconds that has to be deducted on top of the stamped
+     * breaks so the break rules are met. A rule applies once the work time exceeds its
+     * after_hours, the deduction is the smallest one that leaves no rule unmet, so it
+     * never pushes the work time below the threshold of a rule it does not need.
+     */
+    public function calculateAutomaticBreakMs(int $workMs, int $stampedBreakMs): int
+    {
+        if (! $this->break_rules || $workMs <= 0) {
+            return 0;
+        }
+
+        $tiers = collect($this->break_rules)
+            ->map(fn (array $rule): array => [
+                'after_ms' => (int) round((float) data_get($rule, 'after_hours') * 3600000),
+                'required_ms' => (int) ceil(
+                    data_get($rule, 'is_percentage')
+                        ? $workMs * (float) data_get($rule, 'value') / 100
+                        : (float) data_get($rule, 'value') * 60000
+                ),
+            ])
+            ->sortBy('after_ms')
+            ->values()
+            ->prepend(['after_ms' => null, 'required_ms' => 0]);
+
+        $deductions = [];
+        foreach ($tiers as $index => $tier) {
+            $upperMs = data_get($tiers, ($index + 1) . '.after_ms');
+            $deduction = max(
+                0,
+                $tier['required_ms'] - $stampedBreakMs,
+                is_null($upperMs) ? 0 : $workMs - $upperMs
+            );
+
+            // The work time left after the deduction has to stay in this tier.
+            if (is_null($tier['after_ms']) || $deduction < $workMs - $tier['after_ms']) {
+                $deductions[] = $deduction;
+            }
+        }
+
+        return min($deductions);
+    }
+
     public function getDailyWorkHours(?Carbon $date = null, ?CarbonInterface $cycleStartsAt = null): string
     {
         if (! $this->has_fixed_hours) {

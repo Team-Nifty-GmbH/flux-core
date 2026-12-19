@@ -44,6 +44,17 @@ class UpdateWorkTimeModelRuleset extends FluxRuleset
             'has_fixed_hours' => 'boolean',
             'is_active' => 'boolean',
 
+            'break_rules' => 'nullable|array',
+            'break_rules.*.after_hours' => [
+                'required',
+                app(Numeric::class, ['min' => 0, 'max' => 24]),
+            ],
+            'break_rules.*.value' => [
+                'required',
+                app(Numeric::class, ['min' => 0, 'max' => 1440]),
+            ],
+            'break_rules.*.is_percentage' => 'boolean',
+
             'schedules' => 'nullable|array',
             'schedules.*.week_number' => 'required|integer|min:1|max:52',
             'schedules.*.days' => 'required|array',
