@@ -62,6 +62,27 @@ test('a daily work time can not end in the future', function (): void {
     ])->validate())->toThrow(ValidationException::class);
 });
 
+test('a daily work time ending up to two minutes ahead ends now', function (): void {
+    $workTime = CreateWorkTime::make([
+        'user_id' => $this->user->getKey(),
+        'is_daily_work_time' => true,
+    ])->validate()->execute();
+
+    $updated = UpdateWorkTime::make([
+        'id' => $workTime->getKey(),
+        'ended_at' => '2026-12-02 10:01:30',
+        'is_locked' => true,
+    ])->validate()->execute();
+
+    expect($updated->ended_at->toDateTimeString())->toBe('2026-12-02 10:00:00');
+
+    expect(fn () => UpdateWorkTime::make([
+        'id' => $workTime->getKey(),
+        'ended_at' => '2026-12-02 10:02:01',
+        'is_locked' => true,
+    ])->validate())->toThrow(ValidationException::class);
+});
+
 test('the locked work time permissions keep past and future times', function (): void {
     $this->user->givePermissionTo([$this->lockedCreatePermission, $this->lockedUpdatePermission]);
 
