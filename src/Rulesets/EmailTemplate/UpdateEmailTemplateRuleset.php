@@ -23,7 +23,7 @@ class UpdateEmailTemplateRuleset extends FluxRuleset
             'cc.*' => 'string|email|distinct',
             'bcc' => 'nullable|array',
             'bcc.*' => 'string|email|distinct',
-            'subject' => 'nullable|string|max:255',
+            'subject' => 'nullable|string',
             'html_body' => 'nullable|string',
             'text_body' => 'nullable|string',
         ];

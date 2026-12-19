@@ -221,3 +221,93 @@ test('the migration recalculates remaining on sqlite', function (): void {
 
     expect(bccomp('9000', (string) $loan->remaining, 2))->toBe(0);
 });
+
+test('the migration writes is_paid from the accepted repayments', function (): void {
+    $third = $this->loan->installments()->create([
+        'sequence' => 3,
+        'due_date' => now()->addMonths(2)->toDateString(),
+        'principal_amount' => 1000,
+        'interest_amount' => 0,
+    ]);
+
+    LoanInstallmentTransaction::create([
+        'loan_installment_id' => $this->first->getKey(),
+        'transaction_id' => tx(-6060)->getKey(),
+        'amount' => -6060,
+        'is_accepted' => true,
+    ]);
+    LoanInstallmentTransaction::create([
+        'loan_installment_id' => $this->second->getKey(),
+        'transaction_id' => tx(-3000)->getKey(),
+        'amount' => -3000,
+        'is_accepted' => true,
+    ]);
+
+    // The state the instances are in: covered but never marked, and marked by hand
+    // although only part of it was repaid.
+    DB::table('loan_installments')->where('id', $this->first->getKey())->update(['is_paid' => false]);
+    DB::table('loan_installments')->where('id', $this->second->getKey())->update(['is_paid' => true]);
+    // Marked paid by hand without any assignment: nothing to recompute from.
+    DB::table('loan_installments')->where('id', $third->getKey())->update(['is_paid' => true]);
+
+    $migration = require __DIR__ . '/../../../database/migrations/2026_12_15_000001_sync_is_paid_of_loan_installments.php';
+    $migration->up();
+    $migration->up();
+
+    expect(DB::table('loan_installments')->where('id', $this->first->getKey())->value('is_paid'))->toBe(1)
+        ->and(DB::table('loan_installments')->where('id', $this->second->getKey())->value('is_paid'))->toBe(0)
+        ->and(DB::table('loan_installments')->where('id', $third->getKey())->value('is_paid'))->toBe(1)
+        ->and($this->loan->refresh()->remaining)->toEqual(3030);
+});
+
+test('the is_paid migration runs on sqlite', function (): void {
+    config(['database.connections.sqlite_migration' => [
+        'driver' => 'sqlite',
+        'database' => ':memory:',
+        'prefix' => '',
+    ]]);
+    $defaultConnection = DB::getDefaultConnection();
+    DB::setDefaultConnection('sqlite_migration');
+
+    try {
+        Schema::create('loans', function (Blueprint $table): void {
+            $table->id();
+            $table->decimal('amount', 40, 10);
+            $table->decimal('remaining', 40, 10)->nullable();
+            $table->decimal('progress', 40, 10)->nullable();
+        });
+        Schema::create('loan_installments', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('loan_id');
+            $table->decimal('principal_amount', 40, 10);
+            $table->decimal('interest_amount', 40, 10);
+            $table->boolean('is_paid')->default(false);
+            $table->timestamp('deleted_at')->nullable();
+        });
+        Schema::create('loan_installment_transaction', function (Blueprint $table): void {
+            $table->id('pivot_id');
+            $table->unsignedBigInteger('loan_installment_id');
+            $table->decimal('amount', 40, 10);
+            $table->boolean('is_accepted')->default(false);
+        });
+        DB::table('loans')->insert(['id' => 1, 'amount' => 12000, 'remaining' => 12000, 'progress' => 0]);
+        DB::table('loan_installments')->insert([
+            ['id' => 1, 'loan_id' => 1, 'principal_amount' => 6000, 'interest_amount' => 60, 'is_paid' => false],
+            ['id' => 2, 'loan_id' => 1, 'principal_amount' => 6000, 'interest_amount' => 30, 'is_paid' => true],
+        ]);
+        DB::table('loan_installment_transaction')->insert([
+            ['loan_installment_id' => 1, 'amount' => -6060, 'is_accepted' => true],
+            ['loan_installment_id' => 2, 'amount' => -3000, 'is_accepted' => true],
+        ]);
+
+        (require __DIR__ . '/../../../database/migrations/2026_12_15_000001_sync_is_paid_of_loan_installments.php')->up();
+
+        $isPaid = DB::table('loan_installments')->orderBy('id')->pluck('is_paid')->map(fn ($value) => (bool) $value)->all();
+        $loan = DB::table('loans')->where('id', 1)->first();
+    } finally {
+        DB::setDefaultConnection($defaultConnection);
+    }
+
+    expect($isPaid)->toBe([true, false])
+        ->and(bccomp('3030', (string) $loan->remaining, 2))->toBe(0);
+});

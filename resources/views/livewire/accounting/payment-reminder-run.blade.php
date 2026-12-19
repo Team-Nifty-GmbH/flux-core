@@ -27,18 +27,19 @@
                     size="sm"
                 />
             </div>
-            <x-select.styled
-                wire:model.live="filterLevel"
-                :placeholder="__('All levels')"
-                :options="[
-                    ['label' => __('Reminder Level') . ' 1', 'value' => '1'],
-                    ['label' => __('Reminder Level') . ' 2', 'value' => '2'],
-                    ['label' => __('Reminder Level') . ' 3', 'value' => '3'],
-                ]"
-                select="label:label|value:value"
-                size="sm"
-                class="w-44"
-            />
+            <div class="w-44">
+                <x-select.styled
+                    wire:model.live="filterLevel"
+                    :placeholder="__('All levels')"
+                    :options="[
+                        ['label' => __('Reminder Level') . ' 1', 'value' => '1'],
+                        ['label' => __('Reminder Level') . ' 2', 'value' => '2'],
+                        ['label' => __('Reminder Level') . ' 3', 'value' => '3'],
+                    ]"
+                    select="label:label|value:value"
+                    size="sm"
+                />
+            </div>
             <x-number
                 wire:model.live.debounce.300ms="minOverdueDays"
                 :placeholder="__('Min. days overdue')"

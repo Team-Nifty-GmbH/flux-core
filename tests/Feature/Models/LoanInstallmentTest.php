@@ -56,6 +56,26 @@ test('an assignment covering the full amount settles the installment', function 
         ->and($this->loan->installments()->settled()->count())->toBe(1);
 });
 
+test('an accepted assignment covering the installment marks it paid', function (): void {
+    assignToInstallment($this->installment->getKey(), '-6060');
+
+    expect($this->installment->refresh()->is_paid)->toBeTrue();
+});
+
+test('a partial or unaccepted assignment leaves the installment unpaid', function (): void {
+    assignToInstallment($this->installment->getKey(), '-3000');
+    assignToInstallment($this->installment->getKey(), '-3060', accepted: false);
+
+    expect($this->installment->refresh()->is_paid)->toBeFalse();
+});
+
+test('a returned direct debit marks the installment unpaid again', function (): void {
+    assignToInstallment($this->installment->getKey(), '-6060');
+    assignToInstallment($this->installment->getKey(), '6060');
+
+    expect($this->installment->refresh()->is_paid)->toBeFalse();
+});
+
 test('a partial assignment does not settle the installment', function (): void {
     assignToInstallment($this->installment->getKey(), '-3000');
 

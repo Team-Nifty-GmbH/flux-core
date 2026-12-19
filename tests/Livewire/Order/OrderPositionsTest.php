@@ -10,6 +10,7 @@ use FluxErp\Models\Address;
 use FluxErp\Models\Contact;
 use FluxErp\Models\Currency;
 use FluxErp\Models\Language;
+use FluxErp\Models\Lot;
 use FluxErp\Models\Order;
 use FluxErp\Models\OrderPosition;
 use FluxErp\Models\OrderType;
@@ -18,6 +19,7 @@ use FluxErp\Models\Price;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\Product;
 use FluxErp\Models\Project;
+use FluxErp\Models\StorageArea;
 use FluxErp\Models\Task;
 use FluxErp\Models\Unit;
 use FluxErp\Models\VatRate;
@@ -1434,4 +1436,42 @@ test('accepts the order the parent synced after saving it', function (): void {
         ->assertHasNoErrors()
         ->assertSet('order.loadedData.updated_at', $updatedAt)
         ->assertSet('orderPosition.name', 'Synced Order');
+});
+
+test('a position of a purchase order saves its storage area and lot', function (): void {
+    $this->orderType->update(['order_type_enum' => OrderTypeEnum::Purchase]);
+    $this->product->update(['is_lot_tracked' => true]);
+    $warehouse = Warehouse::factory()->create(['requires_storage_area' => true]);
+    $storageArea = StorageArea::factory()->create(['warehouse_id' => $warehouse->getKey()]);
+    $lot = Lot::factory()->create(['product_id' => $this->product->getKey()]);
+    $this->orderForm->fill($this->order->fresh(['currency']));
+
+    Livewire::test(OrderPositions::class, ['order' => $this->orderForm])
+        ->call('changedProductId', $this->product)
+        ->assertSet('orderPosition.is_lot_tracked', true)
+        ->set('orderPosition.warehouse_id', $warehouse->getKey())
+        ->set('orderPosition.storage_area_id', $storageArea->getKey())
+        ->set('orderPosition.lot_id', $lot->getKey())
+        ->set('orderPosition.amount', 2)
+        ->call('addOrderPosition')
+        ->assertOk()
+        ->assertHasNoErrors()
+        ->assertSee('order-position-lot-id');
+
+    $position = $this->order->orderPositions()->latest('id')->first();
+
+    expect($position->storage_area_id)->toBe($storageArea->getKey())
+        ->and($position->lot_id)->toBe($lot->getKey());
+});
+
+test('a position rejects a storage area of another warehouse', function (): void {
+    $warehouse = Warehouse::factory()->create();
+    $storageArea = StorageArea::factory()->create(['warehouse_id' => Warehouse::factory()->create()->getKey()]);
+
+    Livewire::test(OrderPositions::class, ['order' => $this->orderForm])
+        ->call('changedProductId', $this->product)
+        ->set('orderPosition.warehouse_id', $warehouse->getKey())
+        ->set('orderPosition.storage_area_id', $storageArea->getKey())
+        ->call('addOrderPosition')
+        ->assertHasErrors('orderPosition.storage_area_id');
 });
