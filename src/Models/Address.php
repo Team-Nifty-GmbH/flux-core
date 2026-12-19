@@ -75,6 +75,11 @@ class Address extends FluxAuthenticatable implements Calendarable, HasLocalePref
         'id',
     ];
 
+    protected $hidden = [
+        'password',
+        'remember_token',
+    ];
+
     protected static function booted(): void
     {
         static::saving(function (Address $address): void {

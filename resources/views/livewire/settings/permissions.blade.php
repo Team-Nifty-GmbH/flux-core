@@ -44,6 +44,16 @@
                 :options="$guards"
             />
         </div>
+        <div x-show="$wire.roleForm.guard_name !== 'sanctum'" x-cloak>
+            <x-toggle
+                wire:model="roleForm.has_sanctum_mirror"
+                :label="__('Also for API and AI')"
+                :hint="__('Keeps a role of the same name for API and AI clients with the same permissions and users.')"
+                x-on:change="
+                    $wire.permissions = await $wire.getPermissionTree()
+                "
+            />
+        </div>
         <div>
             <x-label :label="__('Permissions')" />
             <div x-show="$wire.roleForm.name !== 'Super Admin'" x-cloak>
