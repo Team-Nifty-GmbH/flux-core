@@ -229,6 +229,32 @@ test('restoring a locked work time books its cost on the task again', function (
     expect($task->refresh()->total_cost)->toEqual(60);
 });
 
+test('correcting a work time keeps the old and new times in the activity log', function (): void {
+    $wt = CreateWorkTime::make([
+        'user_id' => $this->user->getKey(),
+        'name' => 'Shift',
+        'started_at' => '2026-04-05 08:00:00',
+        'ended_at' => '2026-04-05 16:00:00',
+    ])->validate()->execute();
+
+    UpdateLockedWorkTime::make([
+        'id' => $wt->getKey(),
+        'started_at' => '2026-04-05 07:30:00',
+        'ended_at' => '2026-04-05 16:00:00',
+    ])->validate()->execute();
+
+    $activity = Spatie\Activitylog\Models\Activity::query()
+        ->where('subject_type', morph_alias(WorkTime::class))
+        ->where('subject_id', $wt->getKey())
+        ->where('event', 'updated')
+        ->latest('id')
+        ->first();
+
+    expect($activity)->not->toBeNull()
+        ->and($activity->attribute_changes['old']['started_at'])->toStartWith('2026-04-05T08:00:00')
+        ->and($activity->attribute_changes['attributes']['started_at'])->toStartWith('2026-04-05T07:30:00');
+});
+
 test('a work time booked for an employee without user stays with that employee', function (): void {
     $employee = CreateEmployee::make([
         'firstname' => 'Alex',
