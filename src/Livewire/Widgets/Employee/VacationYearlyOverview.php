@@ -130,7 +130,7 @@ class VacationYearlyOverview extends Component
                     $days = 0;
                     $current = $start->copy();
                     while ($current->lte($end)) {
-                        if ($employee->isWorkDay($current)) {
+                        if ($employee->isWorkDay($current, true)) {
                             $days += match ($absenceRequest->day_part?->value) {
                                 DayPartEnum::FullDay => 1,
                                 DayPartEnum::FirstHalf, DayPartEnum::SecondHalf => 0.5,
