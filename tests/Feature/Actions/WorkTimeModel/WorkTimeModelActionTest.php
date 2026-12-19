@@ -81,3 +81,44 @@ test('delete work time model', function (): void {
     expect(DeleteWorkTimeModel::make(['id' => $model->getKey()])
         ->validate()->execute())->toBeTrue();
 });
+
+test('update work time model stores break rules', function (): void {
+    $model = CreateWorkTimeModel::make([
+        'name' => '40h Week',
+        'cycle_weeks' => 1,
+        'weekly_hours' => 40,
+        'annual_vacation_days' => 30,
+        'overtime_compensation' => 'payment',
+    ])->validate()->execute();
+
+    $updated = UpdateWorkTimeModel::make([
+        'id' => $model->getKey(),
+        'break_rules' => [
+            ['after_hours' => 6, 'value' => 30, 'is_percentage' => false],
+        ],
+    ])->validate()->execute();
+
+    expect($updated->fresh()->break_rules)->toEqual([
+        ['after_hours' => 6, 'value' => 30, 'is_percentage' => false],
+    ]);
+});
+
+test('break rules need a threshold and a value', function (): void {
+    $model = CreateWorkTimeModel::make([
+        'name' => '40h Week',
+        'cycle_weeks' => 1,
+        'weekly_hours' => 40,
+        'annual_vacation_days' => 30,
+        'overtime_compensation' => 'payment',
+    ])->validate()->execute();
+
+    UpdateWorkTimeModel::assertValidationErrors(
+        [
+            'id' => $model->getKey(),
+            'break_rules' => [['is_percentage' => true]],
+        ],
+        ['break_rules.0.after_hours', 'break_rules.0.value']
+    );
+
+    expect($model->fresh()->break_rules)->toBeNull();
+});
