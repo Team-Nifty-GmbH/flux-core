@@ -42,7 +42,7 @@ class CreateBankConnectionRuleset extends FluxRuleset
             'is_active' => 'boolean',
             'is_shown_on_documents' => 'boolean',
             'is_virtual' => 'boolean',
-            'order_column' => 'nullable|integer|min:0',
+            'sort_number' => 'nullable|integer|min:0',
         ];
     }
 }

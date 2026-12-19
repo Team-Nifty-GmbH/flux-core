@@ -47,7 +47,7 @@ class UpdateBankConnectionRuleset extends FluxRuleset
             'credit_limit' => 'nullable|numeric|min:0',
             'is_active' => 'boolean',
             'is_shown_on_documents' => 'boolean',
-            'order_column' => 'nullable|integer|min:0',
+            'sort_number' => 'nullable|integer|min:0',
         ];
     }
 }

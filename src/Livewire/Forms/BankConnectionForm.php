@@ -34,7 +34,7 @@ class BankConnectionForm extends FluxForm
 
     public ?string $name = null;
 
-    public ?int $order_column = null;
+    public ?int $sort_number = null;
 
     protected function getActions(): array
     {

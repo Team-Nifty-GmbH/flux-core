@@ -61,7 +61,7 @@
             :label="__('Show on documents')"
         />
         <x-number
-            wire:model="bankConnection.order_column"
+            wire:model="bankConnection.sort_number"
             :label="__('Order on documents')"
             :min="0"
             step="1"

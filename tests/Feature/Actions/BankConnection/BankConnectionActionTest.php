@@ -42,11 +42,11 @@ test('update bank connection sets whether and where it is shown on documents', f
     $updated = UpdateBankConnection::make([
         'id' => $conn->getKey(),
         'is_shown_on_documents' => true,
-        'order_column' => 3,
+        'sort_number' => 3,
     ])->validate()->execute();
 
     expect($updated->is_shown_on_documents)->toBeTrue()
-        ->and($updated->order_column)->toBe(3);
+        ->and($updated->sort_number)->toBe(3);
 });
 
 test('the migration keeps only the first active real bank account of each tenant on documents', function (): void {

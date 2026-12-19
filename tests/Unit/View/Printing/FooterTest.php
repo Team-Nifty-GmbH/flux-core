@@ -67,12 +67,12 @@ test('the footer prints only bank connections marked for documents in their orde
     ($this->createBankConnection)([
         'iban' => 'DE00000000000000000002',
         'is_shown_on_documents' => true,
-        'order_column' => 2,
+        'sort_number' => 2,
     ]);
     ($this->createBankConnection)([
         'iban' => 'DE00000000000000000003',
         'is_shown_on_documents' => true,
-        'order_column' => 1,
+        'sort_number' => 1,
     ]);
 
     $html = ($this->renderInvoice)();
@@ -93,12 +93,12 @@ test('a small logo does not cut the marked bank connections short', function ():
     ($this->createBankConnection)([
         'iban' => 'DE00000000000000000004',
         'is_shown_on_documents' => true,
-        'order_column' => 1,
+        'sort_number' => 1,
     ]);
     ($this->createBankConnection)([
         'iban' => 'DE00000000000000000005',
         'is_shown_on_documents' => true,
-        'order_column' => 2,
+        'sort_number' => 2,
     ]);
 
     $html = ($this->renderInvoice)();

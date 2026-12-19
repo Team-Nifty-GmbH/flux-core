@@ -57,7 +57,7 @@
                     @foreach (
                         $tenant->bankConnections()
                             ->where('is_shown_on_documents', true)
-                            ->orderBy('order_column')
+                            ->orderBy('sort_number')
                             ->get()
                         as $bankConnection
                     )

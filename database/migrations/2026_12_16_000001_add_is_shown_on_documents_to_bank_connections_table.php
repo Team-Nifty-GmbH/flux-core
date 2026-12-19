@@ -10,8 +10,8 @@ return new class() extends Migration
     public function up(): void
     {
         Schema::table('bank_connections', function (Blueprint $table): void {
-            $table->boolean('is_shown_on_documents')->default(false)->after('is_virtual');
-            $table->unsignedInteger('order_column')->nullable()->after('is_shown_on_documents');
+            $table->unsignedInteger('sort_number')->nullable()->after('credit_limit');
+            $table->boolean('is_shown_on_documents')->default(false)->after('is_active');
         });
 
         // Keep the current print of a tenant with a single bank account:
@@ -24,14 +24,16 @@ return new class() extends Migration
             ->whereNull('bank_connections.deleted_at')
             ->groupBy('bank_connection_tenant.tenant_id')
             ->selectRaw('MIN(bank_connection_tenant.pivot_id) AS pivot_id')
-            ->pluck('pivot_id');
+            ->pluck('pivot_id')
+            ->all();
 
         DB::table('bank_connections')
-            ->whereIn(
+            ->whereIntegerInRaw(
                 'id',
                 DB::table('bank_connection_tenant')
-                    ->whereIn('pivot_id', $firstPivotIds)
+                    ->whereIntegerInRaw('pivot_id', $firstPivotIds)
                     ->pluck('bank_connection_id')
+                    ->all()
             )
             ->update(['is_shown_on_documents' => true]);
     }
@@ -39,7 +41,7 @@ return new class() extends Migration
     public function down(): void
     {
         Schema::table('bank_connections', function (Blueprint $table): void {
-            $table->dropColumn(['is_shown_on_documents', 'order_column']);
+            $table->dropColumn(['is_shown_on_documents', 'sort_number']);
         });
     }
 };
