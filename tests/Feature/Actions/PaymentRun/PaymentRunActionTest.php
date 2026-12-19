@@ -344,3 +344,23 @@ test('create payment run refuses an amount beyond the open balance', function (s
     'above the balance' => ['100.01'],
     'opposite sign' => ['-50.00'],
 ]);
+
+test('create payment run accepts the rounded open balance', function (): void {
+    [$bankConnection, $order] = createOrderForPaymentRun($this);
+
+    Order::query()
+        ->whereKey($order->getKey())
+        ->update(['balance' => '99.9950000000']);
+
+    $paymentRun = CreatePaymentRun::make([
+        'bank_connection_id' => $bankConnection->getKey(),
+        'payment_run_type_enum' => 'money_transfer',
+        'orders' => [
+            ['order_id' => $order->getKey(), 'amount' => '100.00'],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    expect($paymentRun->orders()->whereKey($order->getKey())->exists())->toBeTrue();
+});
