@@ -59,10 +59,14 @@ class UpdatePaymentRun extends FluxAction
         }
 
         $paymentRun->orders()
-            ->select(['orders.id', 'orders.payment_state'])
             ->each(function (Order $order) use ($targetState): void {
                 if ($order->payment_state->canTransitionTo($targetState)) {
                     $order->payment_state->transitionTo($targetState);
+
+                    // Back from a run the order may still be partially paid
+                    if ($targetState === Open::class) {
+                        $order->calculatePaymentState()->save();
+                    }
                 }
             });
     }

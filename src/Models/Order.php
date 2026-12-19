@@ -904,7 +904,7 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
         // Payment run lifecycle manages InOpenPaymentRun and InPayment
         if (
             ! (
-                $paymentState === Open::class
+                in_array($paymentState, [Open::class, PartialPaid::class])
                 && (
                     $this->payment_state instanceof InOpenPaymentRun
                     || $this->payment_state instanceof InPayment

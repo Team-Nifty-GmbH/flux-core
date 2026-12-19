@@ -7,6 +7,7 @@ use FluxErp\Enums\PaymentRunTypeEnum;
 use FluxErp\Livewire\DataTables\OrderList;
 use FluxErp\Models\OrderType;
 use FluxErp\States\Order\PaymentState\Open;
+use FluxErp\States\Order\PaymentState\PartialPaid;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Renderless;
 use TeamNiftyGmbH\DataTable\Htmlables\DataTableButton;
@@ -70,7 +71,7 @@ class DirectDebit extends OrderList
             ->pluck('id');
 
         return $builder->whereRelation('paymentType', 'is_direct_debit', true)
-            ->whereState('payment_state', Open::class)
+            ->whereState('payment_state', [Open::class, PartialPaid::class])
             ->where('balance', '>', 0)
             ->whereNotNull('invoice_number')
             ->whereIntegerInRaw('order_type_id', $orderTypes);

@@ -6,6 +6,7 @@ use FluxErp\Enums\PaymentRunTypeEnum;
 use FluxErp\Models\OrderType;
 use FluxErp\States\Order\PaymentState\Open;
 use FluxErp\States\Order\PaymentState\Overpaid;
+use FluxErp\States\Order\PaymentState\PartialPaid;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -39,14 +40,14 @@ class MoneyTransfer extends DirectDebit
             ->whereNotNull('invoice_number')
             ->where(fn (Builder $query) => $query
                 ->whereIntegerInRaw('order_type_id', $outgoingOrderTypes)
-                ->whereState('payment_state', Open::class)
+                ->whereState('payment_state', [Open::class, PartialPaid::class])
                 ->whereHas('paymentType', function (Builder $query): void {
                     $query->where('is_direct_debit', false)
                         ->where('requires_manual_transfer', true);
                 })
                 ->orWhere(fn (Builder $query) => $query
                     ->whereIntegerInRaw('order_type_id', $incomingOrderTypes)
-                    ->whereState('payment_state', [Open::class, Overpaid::class])
+                    ->whereState('payment_state', [Open::class, PartialPaid::class, Overpaid::class])
                 )
             );
     }

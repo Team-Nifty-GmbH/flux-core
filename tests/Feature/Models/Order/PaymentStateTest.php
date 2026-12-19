@@ -1,6 +1,9 @@
 <?php
 
 use FluxErp\Actions\Order\ToggleLock;
+use FluxErp\Actions\PaymentRun\CreatePaymentRun;
+use FluxErp\Actions\PaymentRun\DeletePaymentRun;
+use FluxErp\Actions\PaymentRun\UpdatePaymentRun;
 use FluxErp\Actions\Transaction\DeleteTransaction;
 use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Models\Address;
@@ -13,6 +16,7 @@ use FluxErp\Models\PaymentType;
 use FluxErp\Models\Pivots\OrderTransaction;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\Transaction;
+use FluxErp\States\Order\PaymentState\InOpenPaymentRun;
 use FluxErp\States\Order\PaymentState\Open;
 use FluxErp\States\Order\PaymentState\Overpaid;
 use FluxErp\States\Order\PaymentState\Paid;
@@ -262,3 +266,56 @@ test('recalculating a locked invoice settles a stale overpaid state once the bal
     expect(bccomp((string) $order->balance, '0', 2))->toBe(0)
         ->and($order->payment_state)->toBeInstanceOf(Paid::class);
 });
+
+test('a partially paid invoice enters a payment run with its open balance', function (): void {
+    ($this->assignPayment)(100);
+
+    $paymentRun = CreatePaymentRun::make([
+        'payment_run_type_enum' => 'direct_debit',
+        'orders' => [
+            ['order_id' => $this->order->getKey(), 'amount' => 304.12],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    expect($this->order->refresh()->payment_state)->toBeInstanceOf(InOpenPaymentRun::class);
+
+    $this->order->calculatePaymentState()->save();
+
+    expect($this->order->refresh()->payment_state)->toBeInstanceOf(InOpenPaymentRun::class)
+        ->and($paymentRun->orders()->whereKey($this->order->getKey())->exists())->toBeTrue();
+});
+
+test('a partially paid invoice returns to partially paid when its payment run ends', function (Closure $end): void {
+    ($this->assignPayment)(100);
+
+    $paymentRun = CreatePaymentRun::make([
+        'payment_run_type_enum' => 'direct_debit',
+        'orders' => [
+            ['order_id' => $this->order->getKey(), 'amount' => 304.12],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    $end($paymentRun, $this->order);
+
+    expect($this->order->refresh()->payment_state)->toBeInstanceOf(PartialPaid::class)
+        ->and($this->order->balance)->toEqual(304.12);
+})->with([
+    'deleted' => function ($paymentRun): void {
+        DeletePaymentRun::make(['id' => $paymentRun->getKey()])->validate()->execute();
+    },
+    'discarded' => function ($paymentRun): void {
+        UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'pending'])->validate()->execute();
+        UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'discarded'])->validate()->execute();
+    },
+    'not successful' => function ($paymentRun): void {
+        UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'pending'])->validate()->execute();
+        UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'not_successful'])->validate()->execute();
+    },
+    'order removed' => function ($paymentRun, $order): void {
+        $paymentRun->orders()->detach($order->getKey());
+    },
+]);
