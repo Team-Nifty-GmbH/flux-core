@@ -101,35 +101,25 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
                 && $workTime->is_daily_work_time
                 && $workTime->is_locked
             ) {
+                $date = $workTime->employeeDayDate($workTime->started_at);
+
                 if (! $workTime->is_pause
                     || resolve_static(EmployeeDay::class, 'query')
                         ->where('employee_id', $workTime->employee_id)
-                        ->where('date', $workTime->started_at->toDateString())
+                        ->where('date', $date)
                         ->exists()
                 ) {
-                    try {
-                        CloseEmployeeDay::make([
-                            'employee_id' => $workTime->employee_id,
-                            'date' => $workTime->started_at,
-                        ])
-                            ->validate()
-                            ->execute();
-                    } catch (Throwable) {
-                    }
+                    static::closeEmployeeDay($workTime->employee_id, $date);
                 }
 
-                if ($workTime->wasChanged('started_at')
-                    && Carbon::parse($workTime->started_at)
-                        ->diffInDays($originalStart = $workTime->getOriginal('started_at'), true) >= 1
-                ) {
-                    try {
-                        CloseEmployeeDay::make([
-                            'employee_id' => $workTime->employee_id,
-                            'date' => $originalStart,
-                        ])
-                            ->validate()
-                            ->execute();
-                    } catch (Throwable) {
+                if ($workTime->wasChanged(['started_at', 'employee_id'])) {
+                    $originalEmployeeId = $workTime->getOriginal('employee_id');
+                    $originalDate = $workTime->employeeDayDate($workTime->getOriginal('started_at'));
+
+                    if ($originalEmployeeId
+                        && ($originalEmployeeId !== $workTime->employee_id || $originalDate !== $date)
+                    ) {
+                        static::closeEmployeeDay($originalEmployeeId, $originalDate);
                     }
                 }
             }
@@ -145,21 +135,13 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
                 || ! $workTime->is_locked
                 || resolve_static(EmployeeDay::class, 'query')
                     ->where('employee_id', $workTime->employee_id)
-                    ->where('date', $workTime->started_at->toDateString())
+                    ->where('date', $date = $workTime->employeeDayDate($workTime->started_at))
                     ->doesntExist()
             ) {
                 return;
             }
 
-            try {
-                CloseEmployeeDay::make([
-                    'employee_id' => $workTime->employee_id,
-                    'date' => $workTime->started_at,
-                ])
-                    ->validate()
-                    ->execute();
-            } catch (Throwable) {
-            }
+            static::closeEmployeeDay($workTime->employee_id, $date);
         });
     }
 
@@ -284,6 +266,19 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
         ];
     }
 
+    protected static function closeEmployeeDay(int $employeeId, string $date): void
+    {
+        try {
+            CloseEmployeeDay::make([
+                'employee_id' => $employeeId,
+                'date' => $date,
+            ])
+                ->validate()
+                ->execute();
+        } catch (Throwable) {
+        }
+    }
+
     protected function casts(): array
     {
         return [
@@ -353,6 +348,21 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
         );
 
         return $this;
+    }
+
+    /**
+     * The employee day a work time counts for: the date of its start in the display timezone,
+     * for a pause the date of its daily work time.
+     */
+    public function employeeDayDate(mixed $startedAt): string
+    {
+        if ($this->is_pause && $this->parent_id) {
+            $startedAt = $this->parent()->value('started_at') ?? $startedAt;
+        }
+
+        return Carbon::parse($startedAt)
+            ->setTimezone(config('flux.display_timezone') ?? config('app.timezone'))
+            ->toDateString();
     }
 
     public function toCalendarEvent(?array $info = null): array
