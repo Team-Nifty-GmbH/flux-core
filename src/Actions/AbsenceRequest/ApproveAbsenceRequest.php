@@ -5,6 +5,7 @@ namespace FluxErp\Actions\AbsenceRequest;
 use FluxErp\Actions\FluxAction;
 use FluxErp\Enums\AbsenceRequestStateEnum;
 use FluxErp\Models\AbsenceRequest;
+use FluxErp\Models\User;
 use FluxErp\Notifications\AbsenceRequest\AbsenceRequestApprovedNotification;
 use FluxErp\Rulesets\AbsenceRequest\ChangeAbsenceRequestStateRuleset;
 use Illuminate\Support\Arr;
@@ -56,6 +57,17 @@ class ApproveAbsenceRequest extends FluxAction
         $absenceRequest = resolve_static(AbsenceRequest::class, 'query')
             ->whereKey($this->getData('id'))
             ->first();
+
+        $user = auth()->user();
+        if ($user instanceof User
+            && $absenceRequest->employee?->user_id === $user->getKey()
+            && ! $user->hasRole('Super Admin')
+        ) {
+            throw ValidationException::withMessages([
+                'id' => ['An absence request can not be approved by the requesting employee.'],
+            ])
+                ->errorBag('approveAbsenceRequest');
+        }
 
         if ($absenceRequest->state !== AbsenceRequestStateEnum::Approved
             && $absenceRequest->intersections()
