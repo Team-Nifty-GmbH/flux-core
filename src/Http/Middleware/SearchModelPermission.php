@@ -3,7 +3,13 @@
 namespace FluxErp\Http\Middleware;
 
 use Closure;
+use FluxErp\Models\AbsenceRequest;
+use FluxErp\Models\Employee;
+use FluxErp\Models\EmployeeBalanceAdjustment;
+use FluxErp\Models\EmployeeDay;
 use FluxErp\Models\Permission;
+use FluxErp\Models\Pivots\EmployeeWorkTimeModel;
+use FluxErp\Models\WorkTime;
 use FluxErp\Traits\Model\HasModelPermission;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
@@ -20,6 +26,40 @@ use Symfony\Component\HttpFoundation\Response;
 
 class SearchModelPermission
 {
+    public const string PERSONNEL_DATA_PERMISSION = 'search.personnel-data';
+
+    // without the personnel data permission an employee search serves selects only
+    protected array $employeeSelectColumns = [
+        'id',
+        'user_id',
+        'tenant_id',
+        'employee_department_id',
+        'location_id',
+        'supervisor_id',
+        'is_active',
+    ];
+
+    protected array $employeeSelectParameters = [
+        'search',
+        'selected',
+        'limit',
+        'option-value',
+        'where',
+        'whereIn',
+        'whereNotIn',
+        'whereNull',
+        'whereNotNull',
+    ];
+
+    protected array $personnelModels = [
+        AbsenceRequest::class,
+        Employee::class,
+        EmployeeBalanceAdjustment::class,
+        EmployeeDay::class,
+        EmployeeWorkTimeModel::class,
+        WorkTime::class,
+    ];
+
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
@@ -43,6 +83,15 @@ class SearchModelPermission
         $instance = app($model);
         $this->authorize($user, $instance);
 
+        if ($this->isPersonnelModel($instance) && ! $user->can(static::PERSONNEL_DATA_PERMISSION)) {
+            abort_unless($instance instanceof Employee, 403);
+
+            $parameters = Arr::only($request->all(), $this->employeeSelectParameters);
+            $request->query->replace();
+            $request->replace($parameters);
+            $request->attributes->set('searchColumns', $this->employeeSelectColumns);
+        }
+
         foreach ($this->relationPaths($request) as $path) {
             $related = $instance;
 
@@ -57,6 +106,11 @@ class SearchModelPermission
 
                 $related = $relation->getRelated();
                 $this->authorize($user, $related);
+
+                abort_if(
+                    $this->isPersonnelModel($related) && ! $user->can(static::PERSONNEL_DATA_PERMISSION),
+                    403
+                );
             }
         }
 
@@ -81,6 +135,17 @@ class SearchModelPermission
         if ($permissions->isNotEmpty() && ! $user->hasAnyPermission($permissions)) {
             throw UnauthorizedException::forPermissions([$permission]);
         }
+    }
+
+    protected function isPersonnelModel(Model $model): bool
+    {
+        foreach ($this->personnelModels as $class) {
+            if (is_a($model, $class)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     protected function relation(Model $model, string $name): ?Relation
