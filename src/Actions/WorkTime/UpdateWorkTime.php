@@ -126,5 +126,17 @@ class UpdateWorkTime extends FluxAction
                 'ended_at' => [__('The ended_at must be a date after :date.', ['date' => $workTime->started_at])],
             ])->errorBag('updateWorkTime');
         }
+
+        // attendance ends when it is stamped, a later end is a locked work time
+        if ($workTime->is_daily_work_time
+            && ! $workTime->is_pause
+            && ($this->data['ended_at'] ?? false)
+            && Carbon::parse($this->data['ended_at'])->isFuture()
+            && ! resolve_static(UpdateLockedWorkTime::class, 'canPerformAction', [false])
+        ) {
+            throw ValidationException::withMessages([
+                'ended_at' => [__('The end must not be in the future.')],
+            ])->errorBag('updateWorkTime');
+        }
     }
 }
