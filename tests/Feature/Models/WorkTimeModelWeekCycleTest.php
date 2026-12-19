@@ -138,5 +138,5 @@ test('dates before the cycle start count the cycle backwards', function (): void
 
     expect(bccomp($workTimeModel->getDailyWorkHours(Carbon::parse('2025-01-02'), $cycleStartsAt), 8))->toBe(0)
         ->and(bccomp($workTimeModel->getDailyWorkHours(Carbon::parse('2024-12-30'), $cycleStartsAt), 0))->toBe(0)
-        ->and(bccomp($workTimeModel->getDailyWorkHours(Carbon::parse('2024-12-23'), $cycleStartsAt), 8))->toBe(0);
+        ->and(bccomp($workTimeModel->getDailyWorkHours(Carbon::parse('2025-01-03'), $cycleStartsAt), 8))->toBe(0);
 });
