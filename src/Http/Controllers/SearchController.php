@@ -312,7 +312,10 @@ class SearchController extends Controller
     {
         abort_unless($model, 422);
 
-        $hidden = array_map(strtolower(...), $this->hiddenColumns($model));
+        $hidden = array_map(
+            strtolower(...),
+            array_merge($this->hiddenColumns($model), encrypted_attributes($model))
+        );
 
         foreach ($this->columnsOf($columns) as $column) {
             if (is_string($column)) {

@@ -38,7 +38,7 @@ class ScoutCustomize
         return Arr::sortByPattern(
             Arr::except(
                 $model->toArray(),
-                $this->except
+                array_merge(Arr::wrap($this->except), encrypted_attributes($model))
             ),
             config('scout.sorted_searchable_keys.' . get_class($this->model), []),
         );

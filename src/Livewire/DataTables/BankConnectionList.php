@@ -13,6 +13,7 @@ class BankConnectionList extends BaseDataTable
         'account_holder',
         'bank_name',
         'bic',
+        'tenants.name',
     ];
 
     protected string $model = BankConnection::class;

@@ -195,13 +195,18 @@ class SearchBar extends Component
             $this->searchModel
         );
 
-        $vectors = [];
-        $queries = array_map(function (Builder $builder) use (&$vectors): SearchQuery {
-            $query = new SearchQuery()
+        $keywordQueries = array_map(
+            fn (Builder $builder): SearchQuery => new SearchQuery()
                 ->setIndexUid($builder->index ?: $builder->model->searchableAs())
                 ->setQuery($builder->query)
                 ->setLimit(20)
-                ->setAttributesToRetrieve([$builder->model->getScoutKeyName()]);
+                ->setAttributesToRetrieve([$builder->model->getScoutKeyName()]),
+            $builders
+        );
+
+        $vectors = [];
+        $queries = array_map(function (Builder $builder, SearchQuery $keywordQuery) use (&$vectors): SearchQuery {
+            $query = clone $keywordQuery;
 
             if (! $hybrid = data_get($builder->options, 'hybrid')) {
                 return $query;
@@ -228,17 +233,27 @@ class SearchBar extends Component
             }
 
             return $query;
-        }, $builders);
+        }, $builders, $keywordQueries);
+
+        $multiSearch = fn (array $queries): array => data_get(
+            app(EngineManager::class)
+                ->engine()
+                ->multiSearch($queries),
+            'results'
+        ) ?? [];
 
         try {
-            $results = data_get(
-                app(EngineManager::class)
-                    ->engine()
-                    ->multiSearch($queries),
-                'results'
-            ) ?? [];
+            $results = $multiSearch($queries);
         } catch (Exception) {
-            return [];
+            if ($queries == $keywordQueries) {
+                return [];
+            }
+
+            try {
+                $results = $multiSearch($keywordQueries);
+            } catch (Exception) {
+                return [];
+            }
         }
 
         $ids = [];
