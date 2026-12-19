@@ -3,6 +3,7 @@
 namespace FluxErp\Rulesets\WorkTime;
 
 use FluxErp\Models\Contact;
+use FluxErp\Models\Employee;
 use FluxErp\Models\OrderPosition;
 use FluxErp\Models\User;
 use FluxErp\Models\WorkTime;
@@ -38,7 +39,7 @@ class UpdateLockedWorkTimeRuleset extends FluxRuleset
                 'required_without:user_id',
                 'nullable',
                 'integer',
-                app(ModelExists::class, ['model' => User::class, 'subject' => WorkTime::class])
+                app(ModelExists::class, ['model' => Employee::class, 'subject' => WorkTime::class])
                     ->where('is_active', true),
             ],
             'contact_id' => [
