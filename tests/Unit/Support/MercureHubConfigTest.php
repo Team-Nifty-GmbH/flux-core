@@ -125,3 +125,23 @@ test('the publish token carries the audience the hub pins', function (): void {
         ->toBe('https://flux.example.com/.well-known/mercure')
         ->and((array) $payload['aud'])->toBe(['https://flux.example.com/.well-known/mercure']);
 });
+
+test('a driver resolved before the provider boots still signs the hub audience', function (): void {
+    config([
+        'broadcasting.default' => 'mercure',
+        'broadcasting.connections.mercure.driver' => 'mercure',
+        'broadcasting.connections.mercure.url' => 'http://127.0.0.1:8000/.well-known/mercure',
+        'broadcasting.connections.mercure.public_url' => 'https://flux.example.com/.well-known/mercure',
+        'broadcasting.connections.mercure.claims.aud' => null,
+        'octane.mercure' => null,
+    ]);
+
+    // Without a config cache another provider may resolve the driver (e.g. by registering channels)
+    // before MercureHubConfig::apply() runs in boot().
+    Broadcast::purge('mercure');
+
+    $token = Broadcast::connection('mercure')->getHub()->getProvider()->getJwt();
+    $payload = json_decode(base64_decode(strtr(explode('.', $token)[1], '-_', '+/')), true);
+
+    expect((array) $payload['aud'])->toBe(['https://flux.example.com/.well-known/mercure']);
+});

@@ -8,7 +8,6 @@ use FluxErp\Traits\Model\HasWidgets;
 use FluxErp\Traits\Model\Notifiable;
 use FluxErp\Traits\Model\ResolvesRelationsThroughContainer;
 use FluxErp\Traits\Scout\Searchable;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Spatie\Permission\Models\Role as SpatieRole;
 use TeamNiftyGmbH\DataTable\Contracts\InteractsWithDataTables;
@@ -103,18 +102,6 @@ class Role extends SpatieRole implements InteractsWithDataTables
             ->first();
     }
 
-    public function sanctumMirrorNameTaken(): bool
-    {
-        return static::query()
-            ->where(fn (Builder $query) => $query
-                ->whereNull('parent_id')
-                ->orWhere('parent_id', '!=', $this->getKey())
-            )
-            ->where('name', $this->name)
-            ->where('guard_name', 'sanctum')
-            ->exists();
-    }
-
     /**
      * The ids among $permissionIds that this role cannot hold itself but its sanctum
      * mirror can, e.g. permissions that only exist for API clients. Empty for a role
@@ -151,9 +138,9 @@ class Role extends SpatieRole implements InteractsWithDataTables
                 'create',
                 [
                     [
+                        'parent_id' => $this->getKey(),
                         'name' => $this->name,
                         'guard_name' => 'sanctum',
-                        'parent_id' => $this->getKey(),
                     ],
                 ]
             );

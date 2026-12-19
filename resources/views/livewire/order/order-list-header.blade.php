@@ -474,7 +474,17 @@
                                                         )
                                                 "
                                             />
-                                            @if (resolve_static(\FluxErp\Models\LedgerAccount::class, 'query')->where('ledger_account_type_enum', $order->isPurchase ? \FluxErp\Enums\LedgerAccountTypeEnum::Expense : \FluxErp\Enums\LedgerAccountTypeEnum::Revenue)->exists())
+                                            @php
+                                                $ledgerAccountTypes = $order->isPurchase
+                                                    ? [
+                                                        \FluxErp\Enums\LedgerAccountTypeEnum::Expense,
+                                                        \FluxErp\Enums\LedgerAccountTypeEnum::Revenue,
+                                                        \FluxErp\Enums\LedgerAccountTypeEnum::Asset,
+                                                    ]
+                                                    : [\FluxErp\Enums\LedgerAccountTypeEnum::Revenue];
+                                            @endphp
+
+                                            @if (resolve_static(\FluxErp\Models\LedgerAccount::class, 'query')->whereIn('ledger_account_type_enum', $ledgerAccountTypes)->exists())
                                                 <x-select.styled
                                                     :label="__('Ledger Account')"
                                                     wire:model.number="orderPosition.ledger_account_id"
@@ -484,13 +494,10 @@
                                                         'url' => route('search', \FluxErp\Models\LedgerAccount::class),
                                                         'method' => 'POST',
                                                         'params' => [
-                                                            'where' => [
+                                                            'whereIn' => [
                                                                 [
                                                                     'ledger_account_type_enum',
-                                                                    '=',
-                                                                    $order->isPurchase
-                                                                        ? \FluxErp\Enums\LedgerAccountTypeEnum::Expense
-                                                                        : \FluxErp\Enums\LedgerAccountTypeEnum::Revenue,
+                                                                    $ledgerAccountTypes,
                                                                 ],
                                                             ],
                                                         ],

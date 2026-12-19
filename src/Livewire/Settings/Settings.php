@@ -99,6 +99,11 @@ class Settings extends Component
             }
 
             if (! data_get($setting, 'uri')) {
+                // the menu already drops the entries the user may not open, which can leave a group empty
+                if (! data_get($setting, 'children')) {
+                    unset($settings[$key]);
+                }
+
                 continue;
             }
 

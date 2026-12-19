@@ -5,6 +5,7 @@ use FluxErp\Models\MailAccount;
 use FluxErp\Models\Tenant;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\View;
 
 beforeEach(function (): void {
     Storage::fake('public');
@@ -95,4 +96,25 @@ test('a mail sent through a mail account uses the tenant of that account', funct
     ]);
 
     expect($mail->tenant->getKey())->toBe($this->tenant->getKey());
+});
+
+test('the footer names the tenant when nothing else is given', function (): void {
+    $html = (new GenericMail(['html_body' => '<p>Body</p>'], tenant: $this->tenant))->render();
+
+    expect($html)->toContain('© ' . date('Y') . ' ' . e($this->tenant->name));
+});
+
+test('a mail footer handed to the view replaces the default line, escaped and line by line', function (): void {
+    View::composer('flux::emails.generic', function ($view): void {
+        $view->with('mailFooter', "Muster GmbH\nAmtsgericht Kempten HRB 1234\n<b>bold</b>");
+    });
+
+    $html = (new GenericMail(['html_body' => '<p>Body</p>'], tenant: $this->tenant))->render();
+
+    expect($html)
+        ->toContain('Muster GmbH<br>')
+        ->toContain('Amtsgericht Kempten HRB 1234')
+        ->toContain('&lt;b&gt;bold&lt;/b&gt;')
+        ->not->toContain('<b>bold</b>')
+        ->not->toContain('© ' . date('Y'));
 });
