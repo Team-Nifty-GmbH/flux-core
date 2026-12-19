@@ -10,6 +10,8 @@ class Dashboard extends BaseDashboard
 {
     use SupportsGrouping;
 
+    protected bool $hasTenantSelector = true;
+
     public function mount(): void
     {
         $this->params['timeFrame'] = app(CoreSettings::class)->dashboard_time_frame;

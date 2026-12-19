@@ -1,6 +1,8 @@
 <?php
 
 use FluxErp\Livewire\Settings\Permissions;
+use FluxErp\Models\Permission;
+use FluxErp\Models\Role;
 use Livewire\Livewire;
 
 test('renders successfully', function (): void {
@@ -17,4 +19,36 @@ test('edit with null resets form and opens modal', function (): void {
         ->assertSet('roleForm.name', null)
         ->assertSet('roleForm.guard_name', null)
         ->assertOpensModal('edit-role-permissions-modal');
+});
+
+test('a role mirrored to sanctum offers and saves the permissions that exist under sanctum only', function (): void {
+    Permission::findOrCreate('orders.get', 'web');
+    Permission::findOrCreate('orders.get', 'sanctum');
+    Permission::findOrCreate('api.reports', 'sanctum');
+
+    $component = Livewire::test(Permissions::class)
+        ->call('edit', null)
+        ->set('roleForm.name', 'Front Desk')
+        ->set('roleForm.guard_name', 'web');
+
+    expect(array_column($component->instance()->getPermissionTree(), 'id'))->not->toContain('api');
+
+    $component->set('roleForm.has_sanctum_mirror', true);
+
+    expect(array_column($component->instance()->getPermissionTree(), 'id'))->toContain('api');
+
+    $component->set('roleForm.permissions', ['orders.get', 'api.reports'])
+        ->call('save')
+        ->assertReturned(true);
+
+    $role = Role::query()->where('name', 'Front Desk')->where('guard_name', 'web')->first();
+
+    expect($role->permissions->pluck('name')->all())->toBe(['orders.get'])
+        ->and($role->sanctumMirror()->permissions->pluck('name')->sort()->values()->all())
+        ->toBe(['api.reports', 'orders.get']);
+
+    Livewire::test(Permissions::class)
+        ->call('edit', $role->getKey())
+        ->assertSet('roleForm.has_sanctum_mirror', true)
+        ->assertSet('roleForm.permissions', ['orders.get', 'api.reports']);
 });
