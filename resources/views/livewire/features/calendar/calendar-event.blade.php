@@ -75,6 +75,31 @@
                         wire:model="event.description"
                         x-bind:readonly="!$wire.event.is_editable ?? false"
                     />
+                    <x-input
+                        :label="__('Place')"
+                        wire:model="event.location"
+                        x-bind:readonly="!$wire.event.is_editable ?? false"
+                    />
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <div
+                            x-bind:class="
+                                !($wire.event.is_editable ?? false) &&
+                                'pointer-events-none'
+                            "
+                        >
+                            <x-select.native
+                                :label="__('Show As')"
+                                wire:model="event.status"
+                                :options="resolve_static(\FluxErp\Enums\CalendarEventStatusEnum::class, 'valuesLocalized')"
+                            />
+                        </div>
+                        <x-number
+                            :label="__('Reminder (minutes before)')"
+                            wire:model="event.reminder_minutes"
+                            min="0"
+                            x-bind:disabled="!$wire.event.is_editable ?? false"
+                        />
+                    </div>
                     <x-checkbox
                         :label="__('all-day')"
                         wire:model="event.is_all_day"
