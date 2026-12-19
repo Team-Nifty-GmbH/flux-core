@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
@@ -91,6 +92,8 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
                 $workTime->recalculateCostOf($workTime->model);
             }
 
+            $workTime->recalculateSurcharges();
+
             if ($workTime->is_daily_work_time) {
                 $workTime->broadcastEvent('dailyUpdated', toEveryone: true);
             } else {
@@ -126,6 +129,8 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
         });
 
         static::deleted(function (WorkTime $workTime): void {
+            $workTime->recalculateSurcharges();
+
             if ($workTime->is_locked) {
                 $workTime->recalculateCostOf($workTime->model);
             }
@@ -331,6 +336,11 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
         return $this->belongsTo(User::class);
     }
 
+    public function workTimeSurcharges(): HasMany
+    {
+        return $this->hasMany(WorkTimeSurcharge::class);
+    }
+
     public function workTimeType(): BelongsTo
     {
         return $this->belongsTo(WorkTimeType::class);
@@ -363,6 +373,94 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
         return Carbon::parse($startedAt)
             ->setTimezone(config('flux.display_timezone') ?? config('app.timezone'))
             ->toDateString();
+    }
+
+    public function calculateSurcharges(): void
+    {
+        $this->workTimeSurcharges()->delete();
+
+        if (! $this->employee_id
+            || ! $this->is_daily_work_time
+            || ! $this->is_locked
+            || $this->is_pause
+            || ! $this->ended_at
+            || $this->trashed()
+        ) {
+            return;
+        }
+
+        $types = resolve_static(WorkTimeSurchargeType::class, 'query')
+            ->where('is_active', true)
+            ->get();
+
+        if ($types->isEmpty()) {
+            return;
+        }
+
+        // Cut the worked span into slices, so inside one slice every surcharge either applies or not.
+        $segments = $this->workedSegments();
+        $boundaries = [];
+        foreach ($segments as [$from, $to]) {
+            for ($day = $from->copy()->startOfDay(); $day->lt($to); $day->addDay()) {
+                $boundaries[] = $day->copy();
+
+                foreach ($types as $type) {
+                    foreach ($type->timeBoundaries() as $time) {
+                        $boundaries[] = $day->copy()->setTimeFromTimeString($time);
+                    }
+                }
+            }
+        }
+
+        $locationId = $this->employee()->value('location_id');
+        $holidays = [];
+        $seconds = [];
+
+        foreach ($segments as [$from, $to]) {
+            $cuts = collect($boundaries)
+                ->filter(fn (Carbon $boundary) => $boundary->gt($from) && $boundary->lt($to))
+                ->push($from, $to)
+                ->sortBy(fn (Carbon $boundary) => $boundary->getTimestamp())
+                ->values();
+
+            for ($i = 0; $i < $cuts->count() - 1; $i++) {
+                $start = $cuts[$i];
+                $date = $start->toDateString();
+                $holidays[$date] ??= resolve_static(Holiday::class, 'query')
+                    ->isHoliday($start, $locationId)
+                    ->where('is_active', true)
+                    ->where('is_half_day', false)
+                    ->exists();
+
+                $types->filter(fn (WorkTimeSurchargeType $type) => $type->appliesAt($start, $holidays[$date]))
+                    ->groupBy(fn (WorkTimeSurchargeType $type) => $type->group())
+                    ->each(function ($group) use ($start, $cuts, $i, $date, &$seconds): void {
+                        $type = $group->sortByDesc('percentage')->first();
+                        $seconds[$date][$type->getKey()] = ($seconds[$date][$type->getKey()] ?? 0)
+                            + $start->diffInSeconds($cuts[$i + 1]);
+                    });
+            }
+        }
+
+        foreach ($seconds as $date => $secondsByType) {
+            foreach ($secondsByType as $typeId => $typeSeconds) {
+                $type = $types->find($typeId);
+                $minutes = (int) round($typeSeconds / 60);
+
+                if ($minutes === 0) {
+                    continue;
+                }
+
+                $this->workTimeSurcharges()->create([
+                    'employee_id' => $this->employee_id,
+                    'work_time_surcharge_type_id' => $typeId,
+                    'date' => $date,
+                    'minutes' => $minutes,
+                    'percentage' => $type->percentage,
+                    'is_tax_free' => $type->is_tax_free,
+                ]);
+            }
+        }
     }
 
     public function toCalendarEvent(?array $info = null): array
@@ -463,6 +561,52 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
 
         $model->{$costColumn} = $cost;
         $model->save();
+    }
+
+    /**
+     * @return array<int, array{0: Carbon, 1: Carbon}>
+     */
+    protected function workedSegments(): array
+    {
+        $segments = [];
+        $cursor = $this->started_at->copy();
+        $pauses = $this->children()
+            ->where('is_pause', true)
+            ->whereNotNull('ended_at')
+            ->orderBy('started_at')
+            ->get(['started_at', 'ended_at']);
+
+        foreach ($pauses as $pause) {
+            $pauseStart = $pause->started_at->max($cursor)->min($this->ended_at);
+
+            if ($pauseStart->gt($cursor)) {
+                $segments[] = [$cursor, $pauseStart];
+            }
+
+            $cursor = $pause->ended_at->max($cursor)->min($this->ended_at);
+        }
+
+        if ($this->ended_at->gt($cursor)) {
+            $segments[] = [$cursor, $this->ended_at->copy()];
+        }
+
+        return $segments;
+    }
+
+    protected function recalculateSurcharges(): void
+    {
+        if (! $this->is_daily_work_time && ! $this->wasChanged('is_daily_work_time')) {
+            return;
+        }
+
+        // A pause changes the surcharges of the work time it interrupts.
+        if ($this->is_pause) {
+            $this->parent?->calculateSurcharges();
+
+            return;
+        }
+
+        $this->calculateSurcharges();
     }
 
     protected function scopeWorkTime(Builder $builder): void
