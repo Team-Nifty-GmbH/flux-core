@@ -704,3 +704,23 @@ test('sync mail account job still hands over the remaining folders after a folde
     expect($spy->stored)->toBe([$folders[1] . ':1', $folders[1] . ':2', $folders[1] . ':3']);
     Exceptions::assertReported(fn (RuntimeException $e): bool => $e->getMessage() === 'Empty response');
 });
+
+test('sync mail account job queued before the folder parameters existed still runs as a full sync', function (): void {
+    $account = MailAccount::factory()->create();
+
+    // The payload a queued job carried before mailFolderId and resumeAtFolderId were added.
+    $payload = sprintf(
+        'O:31:"FluxErp\Jobs\SyncMailAccountJob":2:{s:44:"%1$sFluxErp\Jobs\SyncMailAccountJob%1$smailAccount";'
+        . 'O:45:"Illuminate\Contracts\Database\ModelIdentifier":5:{s:5:"class";s:26:"FluxErp\Models\MailAccount";'
+        . 's:2:"id";i:%2$d;s:9:"relations";a:0:{}s:10:"connection";N;s:15:"collectionClass";N;}'
+        . 's:11:"onlyFolders";b:0;}',
+        "\0",
+        $account->getKey()
+    );
+
+    $job = unserialize($payload);
+
+    expect($job->onlyFolders)->toBeFalse()
+        ->and($job->mailFolderId)->toBeNull()
+        ->and($job->resumeAtFolderId)->toBeNull();
+});
