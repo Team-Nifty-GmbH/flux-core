@@ -225,6 +225,42 @@ test('send notify marks an own notification as read', function (): void {
     expect($notification->refresh()->read_at)->not->toBeNull();
 });
 
+test('send notifications shows a toast per entry and refreshes the unread count once', function (): void {
+    $own = createNotification($this->user);
+    $foreign = createNotification(FluxErp\Models\User::factory()->create());
+
+    $notifications = collect(range(1, 48))
+        ->map(fn (int $i): array => ['title' => 'Batch toast ' . $i])
+        ->push(['id' => $own->getKey(), 'markAsRead' => true, 'title' => 'Batch toast own'])
+        ->push(['id' => $foreign->getKey(), 'markAsRead' => true, 'title' => 'Batch toast foreign'])
+        ->push('not a notification')
+        ->all();
+
+    $component = Livewire::actingAs($this->user)
+        ->test(Notifications::class)
+        ->call('sendNotifications', $notifications);
+
+    $dispatches = collect(data_get($component->effects, 'dispatches'));
+
+    expect($dispatches->where('name', 'ts-ui:toast')->count())->toBe(50)
+        ->and($dispatches->where('name', 'notifications-changed')->count())->toBe(1)
+        ->and($own->refresh()->read_at)->not->toBeNull()
+        ->and($foreign->refresh()->read_at)->toBeNull();
+});
+
+test('send notifications handles at most one chunk per call', function (): void {
+    $notifications = collect(range(1, Notifications::NOTIFY_CHUNK_SIZE + 10))
+        ->map(fn (int $i): array => ['title' => 'Chunk toast ' . $i])
+        ->all();
+
+    $component = Livewire::actingAs($this->user)
+        ->test(Notifications::class)
+        ->call('sendNotifications', $notifications);
+
+    expect(collect(data_get($component->effects, 'dispatches'))->where('name', 'ts-ui:toast')->count())
+        ->toBe(Notifications::NOTIFY_CHUNK_SIZE);
+});
+
 test('shows the toast when the user is already on the accept url', function (): void {
     $url = url('/orders/280');
 

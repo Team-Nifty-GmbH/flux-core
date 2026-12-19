@@ -138,3 +138,22 @@ test('downloads the documents of the selected employees as zip', function (): vo
 
     expect($entries)->toBe(['Test Selected/2025/Contract/selected.pdf']);
 });
+
+test('save creates employee with lastname only', function (): void {
+    Livewire::test(Employees::class)
+        ->call('edit')
+        ->set('employeeForm.lastname', 'Lastname Only')
+        ->set('employeeForm.tenant_id', $this->dbTenant->getKey())
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertRedirect();
+
+    $employee = Employee::query()
+        ->where('lastname', 'Lastname Only')
+        ->sole();
+
+    expect($employee)
+        ->firstname->toBeNull()
+        ->employment_date->toBeNull()
+        ->and($employee->getWorkTimeModel())->toBeNull();
+});

@@ -68,6 +68,8 @@ class UserForm extends FluxForm
 
     public array $roles = [];
 
+    public bool $send_invitation = false;
+
     public ?string $timezone = null;
 
     public ?string $user_code = null;

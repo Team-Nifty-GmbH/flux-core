@@ -22,14 +22,18 @@ class CreateRole extends FluxAction
     public function performAction(): Model
     {
         $role = resolve_static(Role::class, 'create', [$this->data]);
+        $permissions = $this->getData('permissions') ?? [];
+        $sanctumOnlyPermissions = $role->sanctumOnlyPermissionIds($permissions);
 
-        if ($permissions = $this->getData('permissions')) {
+        if ($permissions = array_diff($permissions, $sanctumOnlyPermissions)) {
             $role->givePermissionTo($permissions);
         }
 
         if ($users = $this->getData('users')) {
             $role->users()->attach($users);
         }
+
+        $role->syncSanctumMirror($sanctumOnlyPermissions);
 
         return $role->fresh()->load('permissions');
     }

@@ -18,6 +18,9 @@ class OrderView extends PrintableView
 
     public array $summary = [];
 
+    // The terms of the tenant follow on a page of their own, for documents a customer accepts (offer, confirmation).
+    protected bool $printsTermsAndConditions = false;
+
     protected bool $showAlternatives = true;
 
     public function __construct(Order $order)
@@ -46,6 +49,7 @@ class OrderView extends PrintableView
         return view('print::order.order', [
             'model' => $this->model,
             'summary' => $this->summary,
+            'termsAndConditions' => $this->termsAndConditions(),
         ]);
     }
 
@@ -62,6 +66,15 @@ class OrderView extends PrintableView
     public function getSubject(): string
     {
         return __('Order') . ' ' . $this->model->order_number;
+    }
+
+    public function termsAndConditions(): ?string
+    {
+        $terms = $this->printsTermsAndConditions
+            ? $this->model->tenant?->localize($this->model->language_id)->terms_and_conditions
+            : null;
+
+        return filled(trim(strip_tags((string) $terms))) ? $terms : null;
     }
 
     public function prepareModel(): void
