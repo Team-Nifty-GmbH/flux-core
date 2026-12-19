@@ -227,12 +227,12 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                 }
             }
 
-            if ($order->isDirty('payment_discount_percent')) {
-                $order->calculateBalanceDueDiscount();
-            }
-
             if ($order->isDirty('contract_total_amount')) {
                 $order->calculateBalance();
+            }
+
+            if ($order->isDirty(['payment_discount_percent', 'balance'])) {
+                $order->calculateBalanceDueDiscount();
             }
 
             if ($order->isDirty('iban')
