@@ -38,11 +38,23 @@ class Communication extends FluxModel implements HasMedia, OffersPrinting, Targe
     {
         static::saving(function (Communication $message): void {
             if ($message->isDirty('text_body')) {
-                $message->text_body = html_entity_decode(strip_tags($message->text_body ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                $message->text_body = html_entity_decode(
+                    strip_tags($message->text_body ?? ''),
+                    ENT_QUOTES | ENT_HTML5,
+                    'UTF-8'
+                );
             }
 
-            if ($message->isDirty('html_body') && $message->isClean('text_body') && ! trim($message->text_body)) {
-                $message->text_body = html_entity_decode(strip_tags($message->html_body ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            if (
+                $message->isDirty('html_body')
+                && $message->isClean('text_body')
+                && ! trim($message->text_body)
+            ) {
+                $message->text_body = html_entity_decode(
+                    strip_tags($message->html_body ?? ''),
+                    ENT_QUOTES | ENT_HTML5,
+                    'UTF-8'
+                );
             }
 
             if (! $message->date) {
