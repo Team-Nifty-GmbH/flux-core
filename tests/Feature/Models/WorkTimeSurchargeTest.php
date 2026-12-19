@@ -55,7 +55,7 @@ beforeEach(function (): void {
         ->all();
 });
 
-test('night work over midnight is split by window and date and the higher rate wins', function (): void {
+test('night work over midnight is split by window and the higher rate wins', function (): void {
     ($this->surchargeType)([
         'name' => 'Night',
         'surcharge_type_enum' => SurchargeTypeEnum::Night,
@@ -74,10 +74,10 @@ test('night work over midnight is split by window and date and the higher rate w
     // Friday 18:00 until Saturday 05:00
     $workTime = ($this->workTime)('2026-12-04 18:00', '2026-12-05 05:00');
 
+    // All of it counts for the employee day the shift started on
     expect(($this->minutes)($workTime))->toEqualCanonicalizing([
-        ['Night', '2026-12-04', 240],
-        ['Deep night', '2026-12-05', 240],
-        ['Night', '2026-12-05', 60],
+        ['Night', '2026-12-04', 300],
+        ['Deep night', '2026-12-04', 240],
     ]);
 });
 
@@ -231,4 +231,77 @@ test('changing and deleting a work time recalculates its surcharges', function (
     $workTime->delete();
 
     expect(WorkTimeSurcharge::query()->where('work_time_id', $workTime->getKey())->exists())->toBeFalse();
+});
+
+describe('in the display timezone', function (): void {
+    beforeEach(function (): void {
+        config(['flux.display_timezone' => 'Europe/Berlin']);
+
+        $this->localWorkTime = fn (string $start, string $end): WorkTime => ($this->workTime)(
+            Carbon::parse($start, 'Europe/Berlin')->utc()->toDateTimeString(),
+            Carbon::parse($end, 'Europe/Berlin')->utc()->toDateTimeString()
+        );
+
+        $this->nightType = fn () => ($this->surchargeType)([
+            'name' => 'Night',
+            'surcharge_type_enum' => SurchargeTypeEnum::Night,
+            'time_from' => '22:00',
+            'time_to' => '06:00',
+        ]);
+    });
+
+    test('a night shift is surcharged by local time', function (string $start, string $end, int $minutes): void {
+        ($this->nightType)();
+
+        $workTime = ($this->localWorkTime)($start, $end);
+
+        expect(($this->minutes)($workTime))->toBe([['Night', substr($start, 0, 10), $minutes]]);
+    })->with([
+        'winter' => ['2026-12-04 20:00', '2026-12-05 03:00', 300],
+        'summer' => ['2026-07-03 20:00', '2026-07-04 03:00', 300],
+        'end of summer time' => ['2026-10-24 20:00', '2026-10-25 03:00', 360],
+    ]);
+
+    test('sunday ends at local midnight and the shift counts for its start day', function (): void {
+        ($this->surchargeType)([
+            'name' => 'Sunday',
+            'surcharge_type_enum' => SurchargeTypeEnum::Sunday,
+            'percentage' => 50,
+        ]);
+        ($this->nightType)();
+
+        $workTime = ($this->localWorkTime)('2026-12-06 23:00', '2026-12-07 01:00');
+
+        expect(($this->minutes)($workTime))->toEqualCanonicalizing([
+            ['Sunday', '2026-12-06', 60],
+            ['Night', '2026-12-06', 120],
+        ]);
+    });
+
+    test('a holiday is matched on its local date', function (): void {
+        ($this->surchargeType)([
+            'name' => 'Holiday',
+            'surcharge_type_enum' => SurchargeTypeEnum::Holiday,
+            'percentage' => 125,
+        ]);
+        app(Holiday::class)->create([
+            'name' => 'Public holiday',
+            'date' => '2026-12-25',
+            'day_part' => 'full_day',
+            'is_active' => true,
+        ]);
+
+        $workTime = ($this->localWorkTime)('2026-12-25 00:30', '2026-12-25 06:00');
+
+        expect(($this->minutes)($workTime))->toBe([['Holiday', '2026-12-25', 330]]);
+    });
+
+    test('a work time starting after local midnight is dated on its employee day', function (): void {
+        ($this->nightType)();
+
+        $workTime = ($this->localWorkTime)('2026-12-08 00:30', '2026-12-08 08:00');
+
+        expect($workTime->employeeDayDate($workTime->started_at))->toBe('2026-12-08')
+            ->and(($this->minutes)($workTime))->toBe([['Night', '2026-12-08', 330]]);
+    });
 });

@@ -397,8 +397,18 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
             return;
         }
 
+        // Windows, weekdays and holidays are local, all minutes count for the employee day.
+        $timezone = config('flux.display_timezone') ?? config('app.timezone');
+        $employeeDay = $this->employeeDayDate($this->started_at);
+
         // Cut the worked span into slices, so inside one slice every surcharge either applies or not.
-        $segments = $this->workedSegments();
+        $segments = array_map(
+            fn (array $segment): array => [
+                $segment[0]->copy()->setTimezone($timezone),
+                $segment[1]->copy()->setTimezone($timezone),
+            ],
+            $this->workedSegments()
+        );
         $boundaries = [];
         foreach ($segments as [$from, $to]) {
             for ($day = $from->copy()->startOfDay(); $day->lt($to); $day->addDay()) {
@@ -434,32 +444,30 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
 
                 $types->filter(fn (WorkTimeSurchargeType $type) => $type->appliesAt($start, $holidays[$date]))
                     ->groupBy(fn (WorkTimeSurchargeType $type) => $type->group())
-                    ->each(function ($group) use ($start, $cuts, $i, $date, &$seconds): void {
+                    ->each(function ($group) use ($start, $cuts, $i, &$seconds): void {
                         $type = $group->sortByDesc('percentage')->first();
-                        $seconds[$date][$type->getKey()] = ($seconds[$date][$type->getKey()] ?? 0)
+                        $seconds[$type->getKey()] = ($seconds[$type->getKey()] ?? 0)
                             + $start->diffInSeconds($cuts[$i + 1]);
                     });
             }
         }
 
-        foreach ($seconds as $date => $secondsByType) {
-            foreach ($secondsByType as $typeId => $typeSeconds) {
-                $type = $types->find($typeId);
-                $minutes = (int) round($typeSeconds / 60);
+        foreach ($seconds as $typeId => $typeSeconds) {
+            $type = $types->find($typeId);
+            $minutes = (int) round($typeSeconds / 60);
 
-                if ($minutes === 0) {
-                    continue;
-                }
-
-                $this->workTimeSurcharges()->create([
-                    'employee_id' => $this->employee_id,
-                    'work_time_surcharge_type_id' => $typeId,
-                    'date' => $date,
-                    'minutes' => $minutes,
-                    'percentage' => $type->percentage,
-                    'is_tax_free' => $type->is_tax_free,
-                ]);
+            if ($minutes === 0) {
+                continue;
             }
+
+            $this->workTimeSurcharges()->create([
+                'employee_id' => $this->employee_id,
+                'work_time_surcharge_type_id' => $typeId,
+                'date' => $employeeDay,
+                'minutes' => $minutes,
+                'percentage' => $type->percentage,
+                'is_tax_free' => $type->is_tax_free,
+            ]);
         }
     }
 
