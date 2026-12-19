@@ -133,8 +133,7 @@ class Plugins extends Component
 
         if ($flux = data_get($this->installed, 'team-nifty-gmbh/flux-erp')) {
             $flux['is_flux_plugin'] = true;
-            unset($this->installed['team-nifty-gmbh/flux-erp']);
-            $this->installed = array_merge(['team-nifty-gmbh/flux-erp' => $flux], $this->installed);
+            $this->installed = Arr::prepend($this->installed, $flux, 'team-nifty-gmbh/flux-erp');
         }
     }
 
