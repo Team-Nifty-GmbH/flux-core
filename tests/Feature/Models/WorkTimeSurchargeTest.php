@@ -1,0 +1,234 @@
+<?php
+
+use Carbon\Carbon;
+use FluxErp\Actions\Employee\CreateEmployee;
+use FluxErp\Actions\WorkTimeModel\CreateWorkTimeModel;
+use FluxErp\Enums\SurchargeTypeEnum;
+use FluxErp\Models\Holiday;
+use FluxErp\Models\Location;
+use FluxErp\Models\WorkTime;
+use FluxErp\Models\WorkTimeSurcharge;
+use FluxErp\Models\WorkTimeSurchargeType;
+
+beforeEach(function (): void {
+    $workTimeModel = CreateWorkTimeModel::make([
+        'name' => 'Standard',
+        'cycle_weeks' => 1,
+        'weekly_hours' => 40,
+        'work_days_per_week' => 5,
+        'annual_vacation_days' => 30,
+        'overtime_compensation' => 'payment',
+        'is_active' => true,
+    ])->validate()->execute();
+
+    $this->employee = CreateEmployee::make([
+        'firstname' => 'John',
+        'lastname' => 'Doe',
+        'employment_date' => '2026-01-01',
+        'tenant_id' => $this->dbTenant->getKey(),
+        'user_id' => $this->user->getKey(),
+        'work_time_model_id' => $workTimeModel->getKey(),
+    ])->validate()->execute();
+
+    $this->surchargeType = fn (array $attributes): WorkTimeSurchargeType => app(WorkTimeSurchargeType::class)
+        ->create(array_merge(['name' => 'Surcharge', 'percentage' => 25], $attributes));
+
+    $this->workTime = fn (string $start, string $end, array $attributes = []): WorkTime => app(WorkTime::class)
+        ->create(array_merge([
+            'employee_id' => $this->employee->getKey(),
+            'user_id' => $this->user->getKey(),
+            'started_at' => Carbon::parse($start),
+            'ended_at' => Carbon::parse($end),
+            'is_daily_work_time' => true,
+            'is_locked' => true,
+            'is_pause' => false,
+        ], $attributes));
+
+    $this->minutes = fn (WorkTime $workTime): array => $workTime->workTimeSurcharges()
+        ->orderBy('date')
+        ->get()
+        ->map(fn (WorkTimeSurcharge $surcharge) => [
+            $surcharge->workTimeSurchargeType->name,
+            $surcharge->date->toDateString(),
+            $surcharge->minutes,
+        ])
+        ->all();
+});
+
+test('night work over midnight is split by window and date and the higher rate wins', function (): void {
+    ($this->surchargeType)([
+        'name' => 'Night',
+        'surcharge_type_enum' => SurchargeTypeEnum::Night,
+        'percentage' => 25,
+        'time_from' => '20:00',
+        'time_to' => '06:00',
+    ]);
+    ($this->surchargeType)([
+        'name' => 'Deep night',
+        'surcharge_type_enum' => SurchargeTypeEnum::Night,
+        'percentage' => 40,
+        'time_from' => '00:00',
+        'time_to' => '04:00',
+    ]);
+
+    // Friday 18:00 until Saturday 05:00
+    $workTime = ($this->workTime)('2026-12-04 18:00', '2026-12-05 05:00');
+
+    expect(($this->minutes)($workTime))->toEqualCanonicalizing([
+        ['Night', '2026-12-04', 240],
+        ['Deep night', '2026-12-05', 240],
+        ['Night', '2026-12-05', 60],
+    ]);
+});
+
+test('sunday and night surcharges add up', function (): void {
+    ($this->surchargeType)([
+        'name' => 'Sunday',
+        'surcharge_type_enum' => SurchargeTypeEnum::Sunday,
+        'percentage' => 50,
+    ]);
+    ($this->surchargeType)([
+        'name' => 'Night',
+        'surcharge_type_enum' => SurchargeTypeEnum::Night,
+        'percentage' => 25,
+        'time_from' => '20:00',
+        'time_to' => '06:00',
+    ]);
+
+    $workTime = ($this->workTime)('2026-12-06 19:00', '2026-12-06 22:00');
+
+    expect(($this->minutes)($workTime))->toEqualCanonicalizing([
+        ['Sunday', '2026-12-06', 180],
+        ['Night', '2026-12-06', 120],
+    ]);
+});
+
+test('a holiday replaces the lower sunday rate', function (): void {
+    ($this->surchargeType)([
+        'name' => 'Sunday',
+        'surcharge_type_enum' => SurchargeTypeEnum::Sunday,
+        'percentage' => 50,
+    ]);
+    ($this->surchargeType)([
+        'name' => 'Holiday',
+        'surcharge_type_enum' => SurchargeTypeEnum::Holiday,
+        'percentage' => 125,
+    ]);
+    app(Holiday::class)->create([
+        'name' => 'Public holiday',
+        'date' => '2026-12-06',
+        'day_part' => 'full_day',
+        'is_active' => true,
+    ]);
+
+    $workTime = ($this->workTime)('2026-12-06 10:00', '2026-12-06 12:00');
+
+    expect(($this->minutes)($workTime))->toBe([['Holiday', '2026-12-06', 120]]);
+});
+
+test('only holidays of the employee location give a holiday surcharge', function (): void {
+    ($this->surchargeType)([
+        'name' => 'Holiday',
+        'surcharge_type_enum' => SurchargeTypeEnum::Holiday,
+        'percentage' => 125,
+    ]);
+    $ownLocation = app(Location::class)->create(['name' => 'Own location']);
+    $otherLocation = app(Location::class)->create(['name' => 'Other location']);
+    $this->employee->update(['location_id' => $ownLocation->getKey()]);
+
+    app(Holiday::class)
+        ->create(['name' => 'Own holiday', 'date' => '2026-12-08', 'day_part' => 'full_day'])
+        ->locations()
+        ->attach($ownLocation);
+    app(Holiday::class)
+        ->create(['name' => 'Other holiday', 'date' => '2026-12-09', 'day_part' => 'full_day'])
+        ->locations()
+        ->attach($otherLocation);
+
+    expect(($this->minutes)(($this->workTime)('2026-12-08 10:00', '2026-12-08 12:00')))
+        ->toBe([['Holiday', '2026-12-08', 120]])
+        ->and(($this->minutes)(($this->workTime)('2026-12-09 10:00', '2026-12-09 12:00')))
+        ->toBe([]);
+});
+
+test('a fixed date surcharge only counts inside its time window', function (): void {
+    ($this->surchargeType)([
+        'name' => 'Christmas Eve',
+        'surcharge_type_enum' => SurchargeTypeEnum::Date,
+        'percentage' => 150,
+        'month' => 12,
+        'day' => 24,
+        'time_from' => '14:00',
+        'time_to' => '00:00',
+    ]);
+
+    $workTime = ($this->workTime)('2026-12-24 12:00', '2026-12-24 16:30');
+
+    expect(($this->minutes)($workTime))->toBe([['Christmas Eve', '2026-12-24', 150]]);
+});
+
+test('pauses inside the work time are not surcharged', function (): void {
+    ($this->surchargeType)([
+        'name' => 'Night',
+        'surcharge_type_enum' => SurchargeTypeEnum::Night,
+        'time_from' => '20:00',
+        'time_to' => '06:00',
+    ]);
+
+    $workTime = ($this->workTime)('2026-12-03 20:00', '2026-12-03 23:00');
+    ($this->workTime)('2026-12-03 21:00', '2026-12-03 21:30', [
+        'parent_id' => $workTime->getKey(),
+        'is_pause' => true,
+    ]);
+
+    expect(($this->minutes)($workTime))->toBe([['Night', '2026-12-03', 150]]);
+});
+
+test('surcharges keep rate and tax free flag of the type at calculation time', function (): void {
+    $type = ($this->surchargeType)([
+        'name' => 'Sunday',
+        'code' => '1100',
+        'surcharge_type_enum' => SurchargeTypeEnum::Sunday,
+        'percentage' => 50,
+        'is_tax_free' => true,
+    ]);
+
+    $workTime = ($this->workTime)('2026-12-06 10:00', '2026-12-06 11:00');
+    $type->update(['percentage' => 60, 'is_tax_free' => false]);
+
+    $surcharge = $workTime->workTimeSurcharges()->sole();
+
+    expect($surcharge->employee_id)->toBe($this->employee->getKey())
+        ->and(bccomp($surcharge->percentage, 50))->toBe(0)
+        ->and($surcharge->is_tax_free)->toBeTrue();
+});
+
+test('inactive types, open and unlocked work times get no surcharges', function (): void {
+    ($this->surchargeType)([
+        'name' => 'Sunday',
+        'surcharge_type_enum' => SurchargeTypeEnum::Sunday,
+        'is_active' => false,
+    ]);
+
+    expect(($this->minutes)(($this->workTime)('2026-12-06 10:00', '2026-12-06 11:00')))->toBe([]);
+
+    ($this->surchargeType)(['name' => 'Active', 'surcharge_type_enum' => SurchargeTypeEnum::Sunday]);
+
+    expect(($this->minutes)(($this->workTime)('2026-12-13 10:00', '2026-12-13 11:00', ['is_locked' => false])))
+        ->toBe([])
+        ->and(($this->minutes)(($this->workTime)('2026-12-13 12:00', '2026-12-13 13:00')))
+        ->toBe([['Active', '2026-12-13', 60]]);
+});
+
+test('changing and deleting a work time recalculates its surcharges', function (): void {
+    ($this->surchargeType)(['name' => 'Sunday', 'surcharge_type_enum' => SurchargeTypeEnum::Sunday]);
+
+    $workTime = ($this->workTime)('2026-12-06 10:00', '2026-12-06 11:00');
+    $workTime->update(['ended_at' => Carbon::parse('2026-12-06 12:00')]);
+
+    expect(($this->minutes)($workTime))->toBe([['Sunday', '2026-12-06', 120]]);
+
+    $workTime->delete();
+
+    expect(WorkTimeSurcharge::query()->where('work_time_id', $workTime->getKey())->exists())->toBeFalse();
+});
