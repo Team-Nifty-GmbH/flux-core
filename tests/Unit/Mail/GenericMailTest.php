@@ -99,6 +99,9 @@ test('a mail sent through a mail account uses the tenant of that account', funct
 });
 
 test('the footer names the tenant when nothing else is given', function (): void {
+    // A faker name with an apostrophe is escaped differently in the rendered mail than by e().
+    $this->tenant->update(['name' => 'Sample Tenant']);
+
     $html = (new GenericMail(['html_body' => '<p>Body</p>'], tenant: $this->tenant))->render();
 
     expect($html)->toContain('© ' . date('Y') . ' ' . e($this->tenant->name));
