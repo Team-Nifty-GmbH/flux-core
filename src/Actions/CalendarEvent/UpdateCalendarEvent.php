@@ -39,7 +39,11 @@ class UpdateCalendarEvent extends FluxAction
             );
         }
 
-        // If existing event is not repeatable, confirmOption should be "all".
+        // An event without repeat has no single occurrence to split off: "this" and "future" would hide it.
+        if (! $calendarEvent->repeat) {
+            $confirmOption = 'all';
+        }
+
         switch ($confirmOption) {
             case 'this':
                 $calendarEvent->fill([

@@ -45,6 +45,7 @@ use FluxErp\Providers\SettingsServiceProvider;
 use FluxErp\Providers\TestServiceProvider;
 use FluxErp\Providers\ViewServiceProvider;
 use FluxErp\Providers\WidgetServiceProvider;
+use FluxErp\Support\Auth\RoleTemplateManager;
 use FluxErp\Support\Bus\Dispatcher as FluxDispatcher;
 use FluxErp\Support\Container\ProductTypeManager;
 use FluxErp\Support\Flare\CensoringSender;
@@ -167,6 +168,7 @@ class FluxServiceProvider extends ServiceProvider
         $this->app->singleton(MailDriverManager::class);
         $this->app->singleton(PayrollTargetManager::class);
         $this->app->singleton(ProductTypeManager::class);
+        $this->app->singleton(RoleTemplateManager::class);
 
         // Register core providers in correct order
         $this->app->register(MorphMapServiceProvider::class);

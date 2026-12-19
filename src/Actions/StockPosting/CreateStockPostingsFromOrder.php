@@ -30,10 +30,21 @@ class CreateStockPostingsFromOrder extends FluxAction
             ->where('id', $this->data['id'])
             ->with([
                 'orderPositions' => fn ($query) => $query->where('is_free_text', false)
-                    ->select(['id', 'order_id', 'product_id', 'warehouse_id', 'amount', 'unit_net_price']),
+                    ->select([
+                        'id',
+                        'lot_id',
+                        'order_id',
+                        'origin_position_id',
+                        'product_id',
+                        'storage_area_id',
+                        'warehouse_id',
+                        'amount',
+                        'unit_net_price',
+                    ]),
                 'orderPositions.reservedStock',
                 'orderPositions.stockPostings',
-                'orderPositions.product:id,name,is_nos',
+                'orderPositions.product:id,name,is_nos,is_lot_tracked,is_service',
+                'orderPositions.warehouse:id,name,requires_storage_area',
                 'orderType:id,order_type_enum',
             ])
             ->first(['id', 'order_type_id', 'order_number']);
@@ -47,6 +58,10 @@ class CreateStockPostingsFromOrder extends FluxAction
         $description = __(Str::headline($order->orderType->order_type_enum->value)) . ' ' . $order->order_number;
 
         foreach ($order->orderPositions as $orderPosition) {
+            if ($orderPosition->product?->is_service) {
+                continue;
+            }
+
             $posting = bcabs($orderPosition->stockPostings()->sum('posting'));
 
             if (bccomp($posting, $orderPosition->amount) >= 0) {
@@ -58,17 +73,23 @@ class CreateStockPostingsFromOrder extends FluxAction
 
             // Handle Purchase Orders and alike.
             if ($postsStockIn && $postStock) {
-                CreateStockPosting::make([
-                    'order_position_id' => $orderPosition->id,
-                    'product_id' => $orderPosition->product_id,
-                    'warehouse_id' => $orderPosition->warehouse_id,
-                    'purchase_price' => $orderPosition->unit_net_price,
-                    'posting' => $open,
-                    'description' => $description,
-                ])
-                    ->checkPermission()
-                    ->validate()
-                    ->execute();
+                foreach ($this->stockReceipts($orderPosition, $open) as $receipt) {
+                    $this->ensureReceiptIsComplete($orderPosition, $receipt);
+
+                    CreateStockPosting::make(array_merge(
+                        [
+                            'order_position_id' => $orderPosition->id,
+                            'product_id' => $orderPosition->product_id,
+                            'warehouse_id' => $orderPosition->warehouse_id,
+                            'purchase_price' => $orderPosition->unit_net_price,
+                            'description' => $description,
+                        ],
+                        $receipt
+                    ))
+                        ->checkPermission()
+                        ->validate()
+                        ->execute();
+                }
 
                 continue;
             } elseif ($postsStockIn) {
@@ -81,7 +102,7 @@ class CreateStockPostingsFromOrder extends FluxAction
             // Check if stock is already reserved.
             if (bccomp($open, $reserved) <= 0) {
                 if ($postStock) {
-                    $this->postReservedStock($orderPosition, $open, $order->order_number);
+                    $this->postReservedStock($orderPosition, $open, $description);
                 }
 
                 continue;
@@ -110,7 +131,7 @@ class CreateStockPostingsFromOrder extends FluxAction
 
             if ($postStock) {
                 // Post reserved stock
-                $this->postReservedStock($orderPosition, $open, $order->order_number);
+                $this->postReservedStock($orderPosition, $open, $description);
 
                 // Post remaining stock
                 $open = bcsub($open, $reserved);
@@ -118,8 +139,8 @@ class CreateStockPostingsFromOrder extends FluxAction
                 $allocation = $allocator->allocate($open);
 
                 foreach ($allocation as $item) {
-                    $stockPosting = $item['stockPosting'];
-                    $posting = $item['amount'];
+                    $stockPosting = data_get($item, 'stockPosting');
+                    $posting = data_get($item, 'amount');
 
                     CreateStockPosting::make([
                         'lot_id' => $stockPosting->lot_id,
@@ -167,8 +188,8 @@ class CreateStockPostingsFromOrder extends FluxAction
                 $allocation = $allocator->allocate($open);
 
                 foreach ($allocation as $item) {
-                    $stockPosting = $item['stockPosting'];
-                    $posting = $item['amount'];
+                    $stockPosting = data_get($item, 'stockPosting');
+                    $posting = data_get($item, 'amount');
 
                     $orderPosition->reservedStock()->attach($stockPosting->id, ['reserved_amount' => $posting]);
 
@@ -187,6 +208,29 @@ class CreateStockPostingsFromOrder extends FluxAction
         }
 
         return true;
+    }
+
+    protected function ensureReceiptIsComplete(OrderPosition $orderPosition, array $receipt): void
+    {
+        $errors = [];
+
+        if ($orderPosition->warehouse?->requires_storage_area && ! data_get($receipt, 'storage_area_id')) {
+            $errors[] = __(
+                'Choose a storage area in warehouse :warehouse for product :product.',
+                [
+                    'warehouse' => $orderPosition->warehouse->name,
+                    'product' => $orderPosition->product->name,
+                ]
+            );
+        }
+
+        if ($orderPosition->product?->is_lot_tracked && ! data_get($receipt, 'lot_id')) {
+            $errors[] = __('Choose a lot for product :product.', ['product' => $orderPosition->product->name]);
+        }
+
+        if ($errors) {
+            throw ValidationException::withMessages(['orderPositions' => $errors]);
+        }
     }
 
     protected function postReservedStock(
@@ -259,5 +303,56 @@ class CreateStockPostingsFromOrder extends FluxAction
 
             $orderPosition->reservedStock()->detach();
         }
+    }
+
+    protected function stockReceipts(OrderPosition $orderPosition, string $open): array
+    {
+        if (bccomp($open, 0) !== 1) {
+            return [];
+        }
+
+        if ($orderPosition->lot_id
+            || $orderPosition->storage_area_id
+            || ! $orderPosition->origin_position_id
+        ) {
+            return [
+                [
+                    'lot_id' => $orderPosition->lot_id,
+                    'storage_area_id' => $orderPosition->storage_area_id,
+                    'posting' => $open,
+                ],
+            ];
+        }
+
+        $receipts = [];
+        $withdrawals = resolve_static(StockPosting::class, 'query')
+            ->where('order_position_id', $orderPosition->origin_position_id)
+            ->where('product_id', $orderPosition->product_id)
+            ->where('posting', '<', 0)
+            ->orderBy('id')
+            ->get(['id', 'lot_id', 'storage_area_id', 'warehouse_id', 'posting', 'purchase_price']);
+
+        foreach ($withdrawals as $withdrawal) {
+            if (bccomp($open, 0) !== 1) {
+                break;
+            }
+
+            $amount = bccomp($open, bcabs($withdrawal->posting)) === 1 ? bcabs($withdrawal->posting) : $open;
+            $receipts[] = [
+                'lot_id' => $withdrawal->lot_id,
+                'storage_area_id' => $withdrawal->warehouse_id === $orderPosition->warehouse_id
+                    ? $withdrawal->storage_area_id
+                    : null,
+                'posting' => $amount,
+                'purchase_price' => $withdrawal->purchase_price ?? $orderPosition->unit_net_price,
+            ];
+            $open = bcsub($open, $amount);
+        }
+
+        if (bccomp($open, 0) === 1) {
+            $receipts[] = ['posting' => $open];
+        }
+
+        return $receipts;
     }
 }

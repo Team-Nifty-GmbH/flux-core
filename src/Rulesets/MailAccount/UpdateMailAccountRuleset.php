@@ -33,6 +33,7 @@ class UpdateMailAccountRuleset extends FluxRuleset
                 'max:255',
                 Rule::in(app(MailDriverManager::class)->driverNames()),
             ],
+            'username' => 'nullable|string|max:255',
             'password' => 'exclude_if:password,null|string|max:255',
             'host' => 'nullable|string|max:255',
             'port' => 'nullable|integer',

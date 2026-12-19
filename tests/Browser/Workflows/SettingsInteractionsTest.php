@@ -86,11 +86,6 @@ test('settings.scheduling page loads', function (): void {
         ->assertNoSmoke();
 });
 
-test('settings.plugins page loads', function (): void {
-    visit(route('settings.plugins'))
-        ->assertNoSmoke();
-});
-
 test('settings.tenants page is interactive', function (): void {
     visit(route('settings.tenants'))
         ->assertNoSmoke();

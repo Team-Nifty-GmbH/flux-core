@@ -7,11 +7,13 @@ return new class() extends Migration
 {
     public function up(): void
     {
-        DB::statement(<<<'SQL'
+        $greatest = DB::getDriverName() === 'sqlite' ? 'MAX' : 'GREATEST';
+
+        DB::statement(<<<SQL
             UPDATE loans
             SET remaining = ROUND((
-                SELECT COALESCE(SUM(GREATEST(
-                    loan_installments.principal_amount - GREATEST(
+                SELECT COALESCE(SUM({$greatest}(
+                    loan_installments.principal_amount - {$greatest}(
                         COALESCE(coverage.amount, 0) - loan_installments.interest_amount,
                         0
                     ),
@@ -19,7 +21,7 @@ return new class() extends Migration
                 )), 0)
                 FROM loan_installments
                 LEFT JOIN (
-                    SELECT loan_installment_id, GREATEST(-SUM(amount), 0) AS amount
+                    SELECT loan_installment_id, {$greatest}(-SUM(amount), 0) AS amount
                     FROM loan_installment_transaction
                     WHERE is_accepted = 1
                     GROUP BY loan_installment_id
