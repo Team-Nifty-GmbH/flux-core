@@ -6,6 +6,7 @@ use FluxErp\Actions\PaymentRun\DeletePaymentRun;
 use FluxErp\Actions\PaymentRun\UpdatePaymentRun;
 use FluxErp\Actions\Transaction\DeleteTransaction;
 use FluxErp\Enums\OrderTypeEnum;
+use FluxErp\Livewire\DataTables\PaymentRunList;
 use FluxErp\Models\Address;
 use FluxErp\Models\Contact;
 use FluxErp\Models\Currency;
@@ -17,10 +18,13 @@ use FluxErp\Models\Pivots\OrderTransaction;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\Transaction;
 use FluxErp\States\Order\PaymentState\InOpenPaymentRun;
+use FluxErp\States\Order\PaymentState\InPayment;
 use FluxErp\States\Order\PaymentState\Open;
 use FluxErp\States\Order\PaymentState\Overpaid;
 use FluxErp\States\Order\PaymentState\Paid;
 use FluxErp\States\Order\PaymentState\PartialPaid;
+use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 
 beforeEach(function (): void {
     $contact = Contact::factory()
@@ -319,3 +323,64 @@ test('a partially paid invoice returns to partially paid when its payment run en
         $paymentRun->orders()->detach($order->getKey());
     },
 ]);
+
+test('an invoice in a sent payment run becomes partially paid when part of the run amount arrives', function (): void {
+    $paymentRun = CreatePaymentRun::make([
+        'payment_run_type_enum' => 'direct_debit',
+        'orders' => [
+            ['order_id' => $this->order->getKey(), 'amount' => 100],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'pending'])->validate()->execute();
+
+    expect($this->order->refresh()->payment_state)->toBeInstanceOf(InPayment::class);
+
+    ($this->assignPayment)(100);
+
+    expect($this->order->refresh()->payment_state)->toBeInstanceOf(PartialPaid::class)
+        ->and($this->order->balance)->toEqual(304.12);
+});
+
+test('a payment run is not sent with an amount above the open balance', function (): void {
+    $paymentRun = CreatePaymentRun::make([
+        'payment_run_type_enum' => 'direct_debit',
+        'orders' => [
+            ['order_id' => $this->order->getKey(), 'amount' => 404.12],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    ($this->assignPayment)(100);
+
+    expect(fn () => UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'pending'])
+        ->validate()
+        ->execute()
+    )->toThrow(ValidationException::class);
+
+    expect($paymentRun->refresh()->state->getValue())->toBe('open');
+});
+
+test('removing a partially paid invoice from a payment run keeps it partially paid', function (): void {
+    ($this->assignPayment)(100);
+
+    $paymentRun = CreatePaymentRun::make([
+        'payment_run_type_enum' => 'direct_debit',
+        'orders' => [
+            ['order_id' => $this->order->getKey(), 'amount' => 304.12],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    Livewire::test(PaymentRunList::class)
+        ->call('edit', $paymentRun)
+        ->call('removeOrder', $this->order->getKey())
+        ->assertOk();
+
+    expect($this->order->refresh()->payment_state)->toBeInstanceOf(PartialPaid::class)
+        ->and($this->order->balance)->toEqual(304.12);
+});

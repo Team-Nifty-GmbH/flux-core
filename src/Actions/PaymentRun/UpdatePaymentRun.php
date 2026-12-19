@@ -10,9 +10,11 @@ use FluxErp\States\Order\PaymentState\InPayment;
 use FluxErp\States\Order\PaymentState\Open;
 use FluxErp\States\PaymentRun\Discarded;
 use FluxErp\States\PaymentRun\NotSuccessful;
+use FluxErp\States\PaymentRun\Open as OpenPaymentRun;
 use FluxErp\States\PaymentRun\Pending;
 use FluxErp\States\PaymentRun\Successful;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 
 class UpdatePaymentRun extends FluxAction
 {
@@ -44,6 +46,41 @@ class UpdatePaymentRun extends FluxAction
         }
 
         return $payment->withoutRelations()->fresh();
+    }
+
+    protected function validateData(): void
+    {
+        parent::validateData();
+
+        if ($this->getData('state') !== Pending::$name) {
+            return;
+        }
+
+        $paymentRun = resolve_static(PaymentRun::class, 'query')
+            ->whereKey($this->getData('id'))
+            ->first();
+
+        if (! $paymentRun->state instanceof OpenPaymentRun) {
+            return;
+        }
+
+        // Payments may have arrived since the run was created
+        $orders = $paymentRun->orders()
+            ->withPivot('amount')
+            ->get(['orders.id', 'orders.balance']);
+
+        foreach ($orders as $order) {
+            $amount = $order->pivot->amount;
+            $balance = bcround($order->balance ?? 0, 2);
+
+            if (bccomp($amount, 0, 2) !== bccomp($balance, 0, 2)
+                || bccomp(bcabs($amount), bcabs($balance), 2) === 1
+            ) {
+                throw ValidationException::withMessages([
+                    'state' => ['The amount of an order exceeds its open balance.'],
+                ])->errorBag('updatePaymentRun');
+            }
+        }
     }
 
     protected function propagateStateToOrders(PaymentRun $paymentRun, string $newState): void

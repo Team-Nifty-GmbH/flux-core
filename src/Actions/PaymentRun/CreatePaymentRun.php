@@ -44,6 +44,15 @@ class CreatePaymentRun extends FluxAction
         $payment = app(PaymentRun::class, ['attributes' => $this->data]);
         $payment->save();
 
+        // Remember what was paid when the order entered the run, so a later payment
+        // can be told apart from a partial payment made before
+        $orders = array_map(
+            fn (array $item): array => array_merge($item, [
+                'total_paid_at_entry' => $orderModels->find($item['order_id'])->totalPaid(),
+            ]),
+            $orders
+        );
+
         $payment->orders()->attach($orders);
 
         $orderModels->each(function (Order $order): void {

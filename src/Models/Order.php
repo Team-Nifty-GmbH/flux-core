@@ -902,16 +902,27 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
 
         // Don't reset to Open if order is in a payment run state
         // Payment run lifecycle manages InOpenPaymentRun and InPayment
-        if (
-            ! (
-                in_array($paymentState, [Open::class, PartialPaid::class])
-                && (
-                    $this->payment_state instanceof InOpenPaymentRun
-                    || $this->payment_state instanceof InPayment
-                )
-            )
-            && $this->payment_state->canTransitionTo($paymentState)
-        ) {
+        // A partial payment made before entering the run keeps the run state,
+        // any payment after that is shown as partial payment
+        $inPaymentRun = $this->payment_state instanceof InOpenPaymentRun
+            || $this->payment_state instanceof InPayment;
+        $keepPaymentRunState = $inPaymentRun
+            && match ($paymentState) {
+                Open::class => true,
+                PartialPaid::class => bccomp(
+                    bcround(
+                        $this->paymentRuns()
+                            ->orderByDesc('order_payment_run.pivot_id')
+                            ->value('order_payment_run.total_paid_at_entry') ?? 0,
+                        2
+                    ),
+                    $totalPaid,
+                    2
+                ) === 0,
+                default => false,
+            };
+
+        if (! $keepPaymentRunState && $this->payment_state->canTransitionTo($paymentState)) {
             $this->payment_state->transitionTo($paymentState);
         }
 
