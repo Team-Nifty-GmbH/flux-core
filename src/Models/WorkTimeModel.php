@@ -57,7 +57,7 @@ class WorkTimeModel extends FluxModel
             return $scheduledHours;
         }
 
-        if ($date && $this->cycle_weeks > 1 && $this->schedules()->exists()) {
+        if ($date && $this->schedules()->exists()) {
             return 0;
         }
 
