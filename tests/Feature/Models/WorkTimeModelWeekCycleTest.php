@@ -131,3 +131,12 @@ test('vacation over two weeks of the cycle uses the scheduled days of each week'
         ->and(bccomp($this->employee->getUsedVacationDays(Carbon::parse('2025-01-01'), Carbon::parse('2025-12-31')), 6))
         ->toBe(0);
 });
+
+test('dates before the cycle start count the cycle backwards', function (): void {
+    $workTimeModel = $this->employee->getWorkTimeModel(Carbon::parse('2025-01-08'));
+    $cycleStartsAt = Carbon::parse('2025-01-08');
+
+    expect(bccomp($workTimeModel->getDailyWorkHours(Carbon::parse('2025-01-02'), $cycleStartsAt), 8))->toBe(0)
+        ->and(bccomp($workTimeModel->getDailyWorkHours(Carbon::parse('2024-12-30'), $cycleStartsAt), 0))->toBe(0)
+        ->and(bccomp($workTimeModel->getDailyWorkHours(Carbon::parse('2024-12-23'), $cycleStartsAt), 8))->toBe(0);
+});

@@ -39,25 +39,6 @@ class WorkTimeModel extends FluxModel
     }
 
     // Public methods
-    public function getCycleWeek(CarbonInterface $date, ?CarbonInterface $cycleStartsAt = null): int
-    {
-        $cycleWeeks = max(1, (int) $this->cycle_weeks);
-
-        if ($cycleWeeks === 1 || ! $cycleStartsAt) {
-            return 1;
-        }
-
-        $weeks = intdiv(
-            (int) round(
-                $cycleStartsAt->toImmutable()->startOfWeek(CarbonInterface::MONDAY)
-                    ->diffInDays($date->toImmutable()->startOfWeek(CarbonInterface::MONDAY))
-            ),
-            7
-        );
-
-        return (($weeks % $cycleWeeks) + $cycleWeeks) % $cycleWeeks + 1;
-    }
-
     public function getDailyWorkHours(?Carbon $date = null, ?CarbonInterface $cycleStartsAt = null): string
     {
         if (! $this->has_fixed_hours) {
@@ -99,5 +80,26 @@ class WorkTimeModel extends FluxModel
             )
             ->where('weekday', $date->dayOfWeek)
             ->first();
+    }
+
+    // Protected methods
+    protected function getCycleWeek(CarbonInterface $date, ?CarbonInterface $cycleStartsAt = null): int
+    {
+        $cycleWeeks = max(1, (int) $this->cycle_weeks);
+
+        if ($cycleWeeks === 1 || ! $cycleStartsAt) {
+            return 1;
+        }
+
+        $weeks = intdiv(
+            (int) round(
+                $cycleStartsAt->toImmutable()->startOfWeek(CarbonInterface::MONDAY)
+                    ->diffInDays($date->toImmutable()->startOfWeek(CarbonInterface::MONDAY))
+            ),
+            7
+        );
+
+        // $weeks is negative before the cycle start, adding $cycleWeeks keeps the result in range
+        return (($weeks % $cycleWeeks) + $cycleWeeks) % $cycleWeeks + 1;
     }
 }
