@@ -82,7 +82,7 @@ class UpdateEmployee extends FluxAction
                 && $date
                 && Carbon::parse($date)->lte(Carbon::parse($employmentDate))
             ) {
-                $errors[$field] = [__($message)];
+                $errors[$field] = [$message];
             }
         }
 
@@ -95,7 +95,7 @@ class UpdateEmployee extends FluxAction
                 ->doesntExist()
         ) {
             $errors['employee_department_id'] = [
-                __('The selected department is not available for the selected location.'),
+                'The selected department is not available for the selected location.',
             ];
         } elseif (
             $this->getData('location_id')
@@ -105,7 +105,7 @@ class UpdateEmployee extends FluxAction
                 ->where('location_id', $this->getData('location_id'))
                 ->doesntExist()
         ) {
-            $errors['location_id'] = [__('The selected location is not available for the given department.')];
+            $errors['location_id'] = ['The selected location is not available for the given department.'];
         }
 
         if ($errors) {
