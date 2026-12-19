@@ -12,6 +12,7 @@ use FluxErp\Traits\Model\SoftDeletes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use InvalidArgumentException;
 
 class WorkTimeModel extends FluxModel
 {
@@ -39,25 +40,6 @@ class WorkTimeModel extends FluxModel
     }
 
     // Public methods
-    public function getCycleWeek(CarbonInterface $date, ?CarbonInterface $cycleStartsAt = null): int
-    {
-        $cycleWeeks = max(1, (int) $this->cycle_weeks);
-
-        if ($cycleWeeks === 1 || ! $cycleStartsAt) {
-            return 1;
-        }
-
-        $weeks = intdiv(
-            (int) round(
-                $cycleStartsAt->toImmutable()->startOfWeek(CarbonInterface::MONDAY)
-                    ->diffInDays($date->toImmutable()->startOfWeek(CarbonInterface::MONDAY))
-            ),
-            7
-        );
-
-        return (($weeks % $cycleWeeks) + $cycleWeeks) % $cycleWeeks + 1;
-    }
-
     public function getDailyWorkHours(?Carbon $date = null, ?CarbonInterface $cycleStartsAt = null): string
     {
         if (! $this->has_fixed_hours) {
@@ -99,5 +81,29 @@ class WorkTimeModel extends FluxModel
             )
             ->where('weekday', $date->dayOfWeek)
             ->first();
+    }
+
+    // Protected methods
+    protected function getCycleWeek(CarbonInterface $date, ?CarbonInterface $cycleStartsAt = null): int
+    {
+        $cycleWeeks = max(1, (int) $this->cycle_weeks);
+
+        if ($cycleWeeks === 1 || ! $cycleStartsAt) {
+            return 1;
+        }
+
+        if ($date->toImmutable()->startOfDay()->lt($cycleStartsAt->toImmutable()->startOfDay())) {
+            throw new InvalidArgumentException('The date must not be before the start of the cycle.');
+        }
+
+        $weeks = intdiv(
+            (int) round(
+                $cycleStartsAt->toImmutable()->startOfWeek(CarbonInterface::MONDAY)
+                    ->diffInDays($date->toImmutable()->startOfWeek(CarbonInterface::MONDAY))
+            ),
+            7
+        );
+
+        return $weeks % $cycleWeeks + 1;
     }
 }

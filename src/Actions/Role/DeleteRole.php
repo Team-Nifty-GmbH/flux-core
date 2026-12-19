@@ -21,10 +21,15 @@ class DeleteRole extends FluxAction
 
     public function performAction(): ?bool
     {
-        return resolve_static(Role::class, 'query')
+        $role = resolve_static(Role::class, 'query')
             ->whereKey($this->data['id'])
-            ->first()
-            ->delete();
+            ->first();
+
+        if ($role->mirrorsToSanctum()) {
+            $role->deleteSanctumMirror();
+        }
+
+        return $role->delete();
     }
 
     protected function validateData(): void

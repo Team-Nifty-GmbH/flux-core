@@ -131,3 +131,16 @@ test('vacation over two weeks of the cycle uses the scheduled days of each week'
         ->and(bccomp($this->employee->getUsedVacationDays(Carbon::parse('2025-01-01'), Carbon::parse('2025-12-31')), 6))
         ->toBe(0);
 });
+
+test('a date before the cycle start throws', function (): void {
+    $this->employee
+        ->getWorkTimeModel(Carbon::parse('2025-01-08'))
+        ->getDailyWorkHours(Carbon::parse('2025-01-07'), Carbon::parse('2025-01-08'));
+})->throws(InvalidArgumentException::class);
+
+test('the first day of the cycle is in the first week', function (): void {
+    $workTimeModel = $this->employee->getWorkTimeModel(Carbon::parse('2025-01-08'));
+
+    expect(bccomp($workTimeModel->getDailyWorkHours(Carbon::parse('2025-01-08'), Carbon::parse('2025-01-08 14:00')), 8))
+        ->toBe(0);
+});

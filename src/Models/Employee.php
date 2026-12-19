@@ -197,7 +197,9 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
     {
         $assignment = $this->getWorkTimeModelAssignment($date);
 
-        return $assignment?->workTimeModel?->getDailyWorkHours($date, $assignment->valid_from) ?? 0;
+        return $assignment
+            ?->workTimeModel
+            ?->getDailyWorkHours($date, $assignment->valid_from) ?? 0;
     }
 
     public function getDescription(): ?string
