@@ -76,7 +76,7 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
                 $current = $absenceRequest->start_date->copy();
                 while ($current->lte($absenceRequest->end_date)) {
                     if ($employeeDays->doesntContain($current)
-                        && $absenceRequest->employee->isWorkDay($current)
+                        && $absenceRequest->employee->isWorkDay($current, true)
                     ) {
                         CloseEmployeeDay::make([
                             'employee_id' => $absenceRequest->employee_id,
@@ -156,7 +156,7 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
         $totalDays = 0;
         $current = ($date ?? $this->start_date)->copy();
         while ($current->lte($date ?? $this->end_date)) {
-            if ($this->employee->isWorkDay($current)) {
+            if ($this->employee->isWorkDay($current, true)) {
                 $fraction = $this->withoutHalfDayHoliday(
                     $current,
                     $this->getDayPartFractionByTime($current) ?? $dayPartFraction

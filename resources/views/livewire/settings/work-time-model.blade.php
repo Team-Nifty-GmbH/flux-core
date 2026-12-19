@@ -58,6 +58,15 @@
                     />
                 </div>
 
+                <x-number
+                    wire:model="workTimeModelForm.work_days_per_week"
+                    :label="__('Work Days Per Week')"
+                    :hint="__('Number of working days in a standard week')"
+                    min="1"
+                    max="7"
+                    step="1"
+                />
+
                 <div
                     x-show="$wire.workTimeModelForm.has_fixed_hours"
                     x-cloak
@@ -81,15 +90,6 @@
                         min="0"
                         max="60"
                         required
-                    />
-
-                    <x-number
-                        wire:model="workTimeModelForm.work_days_per_week"
-                        :label="__('Work Days Per Week')"
-                        :hint="__('Number of working days in a standard week')"
-                        min="1"
-                        max="7"
-                        step="1"
                     />
 
                     <x-number

@@ -32,7 +32,6 @@ class CreateWorkTimeModel extends FluxAction
             $this->data = array_merge($this->data, [
                 'weekly_hours' => 0,
                 'cycle_weeks' => 1,
-                'work_days_per_week' => null,
                 'max_overtime_hours' => null,
             ]);
         }

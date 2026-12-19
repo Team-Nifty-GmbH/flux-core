@@ -427,7 +427,7 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
             && (! $this->termination_date || $this->termination_date->gte($date));
     }
 
-    public function isWorkDay(Carbon $date): bool
+    public function isWorkDay(Carbon $date, bool $forAbsences = false): bool
     {
         $assignment = $this->getWorkTimeModelAssignment($date);
 
@@ -443,6 +443,13 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
 
         if ($holiday && ! $holiday->is_half_day) {
             return false;
+        }
+
+        // Staff without fixed hours have no work days with target hours,
+        // absences like vacation still count on their usual work days.
+        if ($forAbsences && ! $assignment->workTimeModel->has_fixed_hours) {
+            return $assignment->workTimeModel->work_days_per_week
+                && $date->dayOfWeekIso <= $assignment->workTimeModel->work_days_per_week;
         }
 
         return bccomp($assignment->workTimeModel->getDailyWorkHours($date, $assignment->valid_from), 0) === 1;
