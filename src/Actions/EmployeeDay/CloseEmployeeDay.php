@@ -39,6 +39,8 @@ class CloseEmployeeDay extends FluxAction
         $actualHours = 0;
         $pauseTimes = 0;
         $breakTimes = 0;
+        $automaticBreakMs = 0;
+        $workTimeModel = $employee->getWorkTimeModel($date);
 
         $sickLeave = $absenceRequestQuery->clone()
             ->whereRelation('absenceType', 'affects_sick_leave', true)
@@ -71,9 +73,14 @@ class CloseEmployeeDay extends FluxAction
                 ->whereDate('started_at', $date)
                 ->where('is_pause', true)
                 ->sum('total_time_ms');
-            $actualHours = bcdiv(bcadd($workTimes, $pauseTimes), 3600000);
             // Pause entries carry a negative time, paused time of a work time is positive
             $breakTimes = bcsub($dayWorkTimeQuery->sum('paused_time_ms'), $pauseTimes);
+            $workedMs = (int) bcadd($workTimes, $pauseTimes, 0);
+            $automaticBreakMs = $workTimeModel?->calculateAutomaticBreakMs(
+                $workedMs,
+                (int) abs($pauseTimes)
+            ) ?? 0;
+            $actualHours = bcdiv($workedMs - $automaticBreakMs, 3600000);
             $wasPresent = bccomp($workTimes, 0) === 1;
         }
 
@@ -83,7 +90,6 @@ class CloseEmployeeDay extends FluxAction
             ->select(['id', 'is_half_day', 'day_part'])
             ->first();
 
-        $workTimeModel = $employee->getWorkTimeModel($date);
         $targetHours = 0;
         if ($isWorkDay = $employee->isWorkDay($date)) {
             $targetHours = $employee->getDailyWorkHours($date);
@@ -189,6 +195,7 @@ class CloseEmployeeDay extends FluxAction
                 'target_hours' => bcround($targetHours, 2),
                 'actual_hours' => bcround($actualHours, 2),
                 'break_minutes' => bcround(bcdiv($breakTimes, 60000)),
+                'automatic_break_minutes' => bcround(bcdiv($automaticBreakMs, 60000), 2),
             ],
             $data,
             [
