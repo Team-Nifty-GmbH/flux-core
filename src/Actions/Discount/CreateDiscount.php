@@ -47,5 +47,11 @@ class CreateDiscount extends FluxAction
                 'discount' => [__('validation.max', ['attribute' => 'discount', 'max' => 1])],
             ])->errorBag('createDiscount');
         }
+
+        if (app(Discount::class, ['attributes' => $this->data])->belongsToLockedOrder()) {
+            throw ValidationException::withMessages([
+                'is_locked' => ['Order is locked'],
+            ])->errorBag('createDiscount');
+        }
     }
 }
