@@ -168,6 +168,86 @@
                                             />
                                         </div>
                                     @endif
+                                    @if (\FluxErp\Enums\OrderTypeEnum::tryFrom(data_get($order->order_type, 'order_type_enum') ?? '')?->postsStockIn())
+                                        <div
+                                            class="space-y-4"
+                                            x-data="{
+                                                storageAreaWarehouseIds: @js(resolve_static(\FluxErp\Models\Warehouse::class, 'query')->where('requires_storage_area', true)->pluck('id')),
+                                                setStockReceiptSearch(warehouseId, productId) {
+                                                    $nextTick(() => {
+                                                        $tallstackuiSelect('order-position-storage-area-id').mergeRequestParams({
+                                                            searchFields: ['code', 'name'],
+                                                            where: [
+                                                                ['warehouse_id', '=', warehouseId],
+                                                                ['is_active', '=', true],
+                                                                ['is_storage_location', '=', true],
+                                                            ],
+                                                        });
+                                                        $tallstackuiSelect('order-position-lot-id').mergeRequestParams({
+                                                            searchFields: ['lot_number'],
+                                                            where: [['product_id', '=', productId]],
+                                                            whereNull: ['blocked_at'],
+                                                        });
+                                                    });
+                                                },
+                                            }"
+                                            x-effect="
+                                                setStockReceiptSearch(
+                                                    $wire.orderPosition
+                                                        .warehouse_id,
+                                                    $wire.orderPosition
+                                                        .product_id,
+                                                )
+                                            "
+                                        >
+                                            <div
+                                                id="order-position-storage-area-id"
+                                                x-cloak
+                                                x-show="
+                                                    $wire.orderPosition
+                                                        .product_id &&
+                                                    (storageAreaWarehouseIds.includes(
+                                                        $wire.orderPosition
+                                                            .warehouse_id,
+                                                    ) ||
+                                                        $wire.orderPosition
+                                                            .storage_area_id)
+                                                "
+                                            >
+                                                <x-flux::warehouse.storage-area-select
+                                                    model="orderPosition.storage_area_id"
+                                                    storage-location-only
+                                                />
+                                            </div>
+                                            <div
+                                                id="order-position-lot-id"
+                                                x-cloak
+                                                x-show="
+                                                    $wire.orderPosition
+                                                        .product_id &&
+                                                    ($wire.orderPosition
+                                                        .is_lot_tracked ||
+                                                        $wire.orderPosition
+                                                            .lot_id)
+                                                "
+                                            >
+                                                <x-select.styled
+                                                    wire:model="orderPosition.lot_id"
+                                                    :label="__('Lot')"
+                                                    select="label:lot_number|value:id"
+                                                    unfiltered
+                                                    :request="[
+                                                        'url' => route('search', \FluxErp\Models\Lot::class),
+                                                        'method' => 'POST',
+                                                        'params' => [
+                                                            'searchFields' => ['lot_number'],
+                                                            'whereNull' => ['blocked_at'],
+                                                        ],
+                                                    ]"
+                                                />
+                                            </div>
+                                        </div>
+                                    @endif
                                 </div>
                             @show
                         </div>
@@ -474,7 +554,17 @@
                                                         )
                                                 "
                                             />
-                                            @if (resolve_static(\FluxErp\Models\LedgerAccount::class, 'query')->where('ledger_account_type_enum', $order->isPurchase ? \FluxErp\Enums\LedgerAccountTypeEnum::Expense : \FluxErp\Enums\LedgerAccountTypeEnum::Revenue)->exists())
+                                            @php
+                                                $ledgerAccountTypes = $order->isPurchase
+                                                    ? [
+                                                        \FluxErp\Enums\LedgerAccountTypeEnum::Expense,
+                                                        \FluxErp\Enums\LedgerAccountTypeEnum::Revenue,
+                                                        \FluxErp\Enums\LedgerAccountTypeEnum::Asset,
+                                                    ]
+                                                    : [\FluxErp\Enums\LedgerAccountTypeEnum::Revenue];
+                                            @endphp
+
+                                            @if (resolve_static(\FluxErp\Models\LedgerAccount::class, 'query')->whereIn('ledger_account_type_enum', $ledgerAccountTypes)->exists())
                                                 <x-select.styled
                                                     :label="__('Ledger Account')"
                                                     wire:model.number="orderPosition.ledger_account_id"
@@ -484,13 +574,10 @@
                                                         'url' => route('search', \FluxErp\Models\LedgerAccount::class),
                                                         'method' => 'POST',
                                                         'params' => [
-                                                            'where' => [
+                                                            'whereIn' => [
                                                                 [
                                                                     'ledger_account_type_enum',
-                                                                    '=',
-                                                                    $order->isPurchase
-                                                                        ? \FluxErp\Enums\LedgerAccountTypeEnum::Expense
-                                                                        : \FluxErp\Enums\LedgerAccountTypeEnum::Revenue,
+                                                                    $ledgerAccountTypes,
                                                                 ],
                                                             ],
                                                         ],

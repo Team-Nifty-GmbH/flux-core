@@ -2,6 +2,7 @@
 
 use FluxErp\Models\OrderPosition;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Number;
 
 function renderPrintOrderPosition(array $attributes, bool $isNet = true): string
 {
@@ -22,10 +23,11 @@ function renderPrintOrderPosition(array $attributes, bool $isNet = true): string
     ], $attributes));
     $position->setRelation('product', null);
 
-    return Blade::render(
+    // Number keeps its currency in a static, so an earlier test can leave e.g. JPY behind
+    return Number::withLocale('en', fn () => Number::withCurrency('EUR', fn () => Blade::render(
         '<x-flux::print.order.order-position :position="$position" :is-net="$isNet" />',
         ['position' => $position, 'isNet' => $isNet]
-    );
+    )));
 }
 
 test('print order position renders a single row without description', function (): void {

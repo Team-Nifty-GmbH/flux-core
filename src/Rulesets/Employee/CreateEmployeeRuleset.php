@@ -69,7 +69,7 @@ class CreateEmployeeRuleset extends FluxRuleset
                 'nullable',
                 app(EnumRule::class, ['type' => SalutationEnum::class]),
             ],
-            'firstname' => 'required|string|max:255',
+            'firstname' => 'nullable|string|max:255',
             'lastname' => 'required|string|max:255',
             'date_of_birth' => 'nullable|date',
             'place_of_birth' => 'nullable|string|max:255',
@@ -85,7 +85,7 @@ class CreateEmployeeRuleset extends FluxRuleset
             'tax_identification_number' => 'nullable|string|max:255',
             'employee_number' => 'nullable|string|max:255',
             'job_title' => 'nullable|string|max:255',
-            'employment_date' => 'required|date',
+            'employment_date' => 'required_with:work_time_model_id|nullable|date',
             'termination_date' => 'nullable|date|after:employment_date',
             'probation_period_until' => 'nullable|date|after:employment_date',
             'fixed_term_contract_until' => 'nullable|date|after:employment_date',
@@ -123,7 +123,7 @@ class CreateEmployeeRuleset extends FluxRuleset
             'is_active' => 'boolean',
 
             'work_time_model_id' => [
-                'required',
+                'nullable',
                 'integer',
                 app(ModelExists::class, ['model' => WorkTimeModel::class])
                     ->where('is_active', true),
