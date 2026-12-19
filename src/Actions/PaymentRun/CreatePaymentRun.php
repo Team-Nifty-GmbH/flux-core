@@ -79,8 +79,10 @@ class CreatePaymentRun extends FluxAction
 
             $seen[] = $item['order_id'];
 
-            if (bccomp($item['amount'], 0, 2) !== bccomp($order->balance ?? 0, 0, 2)
-                || bccomp(bcabs($item['amount']), bcabs($order->balance ?? 0), 2) === 1
+            $balance = bcround($order->balance ?? 0, 2);
+
+            if (bccomp($item['amount'], 0, 2) !== bccomp($balance, 0, 2)
+                || bccomp(bcabs($item['amount']), bcabs($balance), 2) === 1
             ) {
                 $errors['orders.' . $index . '.amount'] = ['The amount exceeds the open balance of the order.'];
             }
