@@ -32,7 +32,10 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
     {
         static::creating(function (WorkTime $workTime): void {
             $workTime->started_at = $workTime->started_at ?? now();
-            $workTime->user_id = $workTime->user_id ?? auth()->id();
+            // A work time booked for an employee without a login must not move to whoever is logged in.
+            if (is_null($workTime->employee_id)) {
+                $workTime->user_id = $workTime->user_id ?? auth()->id();
+            }
         });
 
         static::saving(function (WorkTime $workTime): void {

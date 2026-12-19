@@ -6,6 +6,8 @@ use FluxErp\Models\Order;
 use FluxErp\Models\Permission;
 use FluxErp\Settings\SearchSettings;
 use FluxErp\Traits\Model\HasParentMorphClass;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Psr7\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Laravel\Scout\EngineManager;
@@ -160,6 +162,58 @@ test('falls back to keyword search when the embedder fails', function (): void {
 
     expect($sent)->not->toBeEmpty()
         ->each(
+            fn ($query) => $query->not->toHaveKey('hybrid')
+                ->not->toHaveKey('vector')
+        )
+        ->and(data_get($component->get('return'), Contact::class . '.0.id'))
+        ->toBe($contact->getKey());
+});
+
+test('retries keyword only when the hybrid search fails', function (): void {
+    $this->user->assignRole(Role::findOrCreate('Super Admin'));
+    $contact = Contact::factory()->create();
+    SearchSettings::fake([
+        'semantic_search_enabled' => true,
+        'embedder_url' => 'https://embedder.test/v1/embeddings',
+        'embedder_api_key' => null,
+        'embedder_model' => 'test-embed',
+        'semantic_ratio' => 0.5,
+    ]);
+    Http::fake(['embedder.test/*' => Http::response(['data' => [['embedding' => [0.1, 0.2]]]])]);
+
+    config(['scout.driver' => 'meilisearch']);
+    app(EngineManager::class)->forgetDrivers();
+
+    $sent = [];
+    $client = Mockery::mock(Client::class);
+    $client->shouldReceive('multiSearch')
+        ->twice()
+        ->andReturnUsing(function (array $queries) use (&$sent, $contact): array {
+            $sent[] = array_map(fn (SearchQuery $query) => $query->toArray(), $queries);
+
+            if (count($sent) === 1) {
+                throw new ConnectException('timed out', new Request('POST', 'multi-search'));
+            }
+
+            return [
+                'results' => array_map(
+                    fn (SearchQuery $query) => [
+                        'indexUid' => $query->toArray()['indexUid'],
+                        'hits' => $query->toArray()['indexUid'] === (new Contact())->searchableAs()
+                            ? [['id' => $contact->getKey()]]
+                            : [],
+                    ],
+                    $queries
+                ),
+            ];
+        });
+    app()->instance(Client::class, $client);
+
+    $component = Livewire::test(SearchBar::class)
+        ->set('search', 'Patrick');
+
+    expect($sent[0])->each(fn ($query) => $query->toHaveKey('hybrid'))
+        ->and($sent[1])->each(
             fn ($query) => $query->not->toHaveKey('hybrid')
                 ->not->toHaveKey('vector')
         )

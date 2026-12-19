@@ -17,6 +17,7 @@ class CreateRoleRuleset extends FluxRuleset
         return [
             'name' => 'required|string|max:255|unique:roles,name',
             'guard_name' => 'required|string|max:255',
+            'has_sanctum_mirror' => 'boolean|declined_if:guard_name,sanctum',
             'permissions' => 'array',
             'permissions.*' => [
                 'required',
