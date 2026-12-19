@@ -258,6 +258,8 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
             );
         }
 
+        $totalDays = bcround($totalDays);
+
         if ($includeAdjustments) {
             $maxEffectiveDate ??= $end;
             $adjustments = $this->employeeBalanceAdjustments()
