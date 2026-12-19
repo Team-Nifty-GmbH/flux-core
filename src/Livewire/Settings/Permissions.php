@@ -3,8 +3,10 @@
 namespace FluxErp\Livewire\Settings;
 
 use FluxErp\Actions\Role\CreateRole;
+use FluxErp\Actions\Role\CreateRoleFromTemplate;
 use FluxErp\Actions\Role\DeleteRole;
 use FluxErp\Actions\Role\UpdateRole;
+use FluxErp\Facades\RoleTemplate;
 use FluxErp\Livewire\DataTables\RoleList;
 use FluxErp\Livewire\Forms\RoleForm;
 use FluxErp\Models\Permission;
@@ -25,6 +27,10 @@ class Permissions extends RoleList
 
     public RoleForm $roleForm;
 
+    public ?string $roleTemplate = null;
+
+    public ?string $roleTemplateName = null;
+
     protected function getTableActions(): array
     {
         return [
@@ -36,6 +42,17 @@ class Permissions extends RoleList
                     'wire:click' => 'edit()',
                 ])
                 ->when(resolve_static(CreateRole::class, 'canPerformAction', [false])),
+            DataTableButton::make()
+                ->text(__('From template'))
+                ->color('indigo')
+                ->icon('document-duplicate')
+                ->attributes([
+                    'x-on:click' => '$tsui.open.modal(\'create-role-from-template-modal\')',
+                ])
+                ->when(
+                    RoleTemplate::all()
+                    && resolve_static(CreateRoleFromTemplate::class, 'canPerformAction', [false])
+                ),
         ];
     }
 
@@ -69,6 +86,29 @@ class Permissions extends RoleList
                 ])
                 ->when(resolve_static(DeleteRole::class, 'canPerformAction', [false])),
         ];
+    }
+
+    #[Renderless]
+    public function createFromTemplate(): bool
+    {
+        try {
+            CreateRoleFromTemplate::make([
+                'template' => $this->roleTemplate,
+                'name' => $this->roleTemplateName,
+            ])
+                ->checkPermission()
+                ->validate()
+                ->execute();
+        } catch (ValidationException|UnauthorizedException $e) {
+            exception_to_notifications($e, $this);
+
+            return false;
+        }
+
+        $this->reset('roleTemplate', 'roleTemplateName');
+        $this->loadData();
+
+        return true;
     }
 
     #[Renderless]
@@ -153,12 +193,29 @@ class Permissions extends RoleList
         return true;
     }
 
+    public function updatedRoleTemplate(): void
+    {
+        $name = data_get(RoleTemplate::get($this->roleTemplate ?? ''), 'name');
+
+        $this->roleTemplateName = $name ? __($name) : null;
+    }
+
     protected function getViewData(): array
     {
         return array_merge(
             parent::getViewData(),
             [
                 'guards' => array_keys(config('auth.guards')),
+                'roleTemplates' => collect(RoleTemplate::all())
+                    ->map(fn (array $template, string $key): array => [
+                        'value' => $key,
+                        'label' => __(data_get($template, 'name')),
+                        'description' => ($description = data_get($template, 'description'))
+                            ? __($description)
+                            : null,
+                    ])
+                    ->values()
+                    ->all(),
                 'users' => resolve_static(User::class, 'query')
                     ->where('is_active', true)
                     ->get(['id', 'name'])

@@ -1,5 +1,6 @@
 <?php
 
+use FluxErp\Facades\RoleTemplate;
 use FluxErp\Livewire\Settings\Permissions;
 use FluxErp\Models\Permission;
 use FluxErp\Models\Role;
@@ -51,4 +52,38 @@ test('a role mirrored to sanctum offers and saves the permissions that exist und
         ->call('edit', $role->getKey())
         ->assertSet('roleForm.has_sanctum_mirror', true)
         ->assertSet('roleForm.permissions', ['orders.get', 'api.reports']);
+});
+
+test('creates a role from a registered template', function (): void {
+    Permission::findOrCreate('orders.get', 'web');
+    RoleTemplate::register(key: 'front-desk', name: 'Front Desk', permissions: ['orders.get']);
+
+    Livewire::test(Permissions::class)
+        ->set('roleTemplate', 'front-desk')
+        ->call('createFromTemplate')
+        ->assertReturned(true)
+        ->assertSet('roleTemplate', null);
+
+    expect(Role::query()->where('name', 'Front Desk')->where('guard_name', 'web')->first()?->has_sanctum_mirror)
+        ->toBeTrue();
+
+    RoleTemplate::unregister('front-desk');
+});
+
+test('creates a role from a template under the name given in the modal', function (): void {
+    Permission::findOrCreate('orders.get', 'web');
+    RoleTemplate::register(key: 'front-desk', name: 'Front Desk', permissions: ['orders.get']);
+
+    Livewire::test(Permissions::class)
+        ->set('roleTemplate', 'front-desk')
+        ->assertSet('roleTemplateName', 'Front Desk')
+        ->set('roleTemplateName', 'Reception')
+        ->call('createFromTemplate')
+        ->assertReturned(true)
+        ->assertSet('roleTemplateName', null);
+
+    expect(Role::query()->where('name', 'Reception')->where('guard_name', 'web')->exists())->toBeTrue()
+        ->and(Role::query()->where('name', 'Front Desk')->exists())->toBeFalse();
+
+    RoleTemplate::unregister('front-desk');
 });
