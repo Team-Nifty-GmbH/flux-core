@@ -65,6 +65,7 @@ class CreateUserRuleset extends FluxRuleset
             ],
             'force_two_factor' => 'boolean',
             'is_active' => 'sometimes|boolean',
+            'send_invitation' => 'boolean',
         ];
     }
 }

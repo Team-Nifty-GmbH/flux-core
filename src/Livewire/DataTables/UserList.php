@@ -16,6 +16,7 @@ class UserList extends BaseDataTable
         'id',
         'name',
         'email',
+        'invited_at',
     ];
 
     public array $formatters = [
