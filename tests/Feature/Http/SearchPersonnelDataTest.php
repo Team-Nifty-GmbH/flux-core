@@ -51,6 +51,18 @@ test('employee search keeps simple filters without the personnel data permission
     expect(collect($response->json())->pluck('id')->all())->toBe([$this->employee->getKey()]);
 });
 
+test('employee search matches only the name without the personnel data permission', function (): void {
+    $response = $this->post(route('search', Employee::class), ['search' => '4321']);
+
+    $response->assertOk();
+    expect($response->json())->toBeEmpty();
+
+    $response = $this->post(route('search', Employee::class), ['search' => 'Test Empl']);
+
+    $response->assertOk();
+    expect(collect($response->json())->pluck('id')->all())->toBe([$this->employee->getKey()]);
+});
+
 test('employee search refuses other columns without the personnel data permission', function (array $parameters): void {
     $this->post(route('search', Employee::class), $parameters)->assertForbidden();
 })->with([

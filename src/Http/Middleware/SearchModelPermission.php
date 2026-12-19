@@ -31,6 +31,7 @@ class SearchModelPermission
     // without the personnel data permission an employee search serves selects only
     protected array $employeeSelectColumns = [
         'id',
+        'name',
         'user_id',
         'tenant_id',
         'employee_department_id',
@@ -87,6 +88,12 @@ class SearchModelPermission
             abort_unless($instance instanceof Employee, 403);
 
             $parameters = Arr::only($request->all(), $this->employeeSelectParameters);
+
+            // the full text index holds every employee field, a select searches the name only
+            if (array_key_exists('search', $parameters)) {
+                $parameters['searchFields'] = ['name'];
+            }
+
             $request->query->replace();
             $request->replace($parameters);
             $request->attributes->set('searchColumns', $this->employeeSelectColumns);
