@@ -44,5 +44,15 @@ class UpdateDiscount extends FluxAction
                 'discount' => [__('validation.max', ['attribute' => 'discount', 'max' => 1])],
             ])->errorBag('updateDiscount');
         }
+
+        if (resolve_static(Discount::class, 'query')
+            ->whereKey($this->data['id'])
+            ->first()
+            ->belongsToLockedOrder()
+        ) {
+            throw ValidationException::withMessages([
+                'is_locked' => ['Order is locked'],
+            ])->errorBag('updateDiscount');
+        }
     }
 }

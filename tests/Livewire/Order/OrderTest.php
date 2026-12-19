@@ -1,6 +1,9 @@
 <?php
 
 use FluxErp\Actions\ContactBankConnection\CalculateContactBankConnectionBalance;
+use FluxErp\Actions\Discount\CreateDiscount;
+use FluxErp\Actions\Discount\DeleteDiscount;
+use FluxErp\Actions\Discount\UpdateDiscount;
 use FluxErp\Actions\Printing;
 use FluxErp\Enums\CreditAccountPostingEnum;
 use FluxErp\Enums\OrderTypeEnum;
@@ -157,6 +160,52 @@ test('create and manage discount', function (): void {
         ->assertHasNoErrors();
 
     $this->assertSoftDeleted('discounts', ['id' => $discount->id]);
+});
+
+test('discounts of a locked order cannot be changed', function (): void {
+    $discount = CreateDiscount::make([
+        'model_type' => morph_alias(Order::class),
+        'model_id' => $this->order->getKey(),
+        'discount' => 0.1,
+        'is_percentage' => true,
+    ])->validate()->execute();
+
+    $this->order->update(['is_locked' => true]);
+
+    CreateDiscount::assertValidationErrors([
+        'model_type' => morph_alias(Order::class),
+        'model_id' => $this->order->getKey(),
+        'discount' => 0.2,
+        'is_percentage' => true,
+    ], 'is_locked');
+    CreateDiscount::assertValidationErrors([
+        'model_type' => morph_alias(OrderPosition::class),
+        'model_id' => $this->order->orderPositions()->value('id'),
+        'discount' => 0.2,
+        'is_percentage' => true,
+    ], 'is_locked');
+    UpdateDiscount::assertValidationErrors([
+        'id' => $discount->getKey(),
+        'discount' => 0.2,
+    ], 'is_locked');
+    DeleteDiscount::assertValidationErrors(['id' => $discount->getKey()], 'is_locked');
+});
+
+test('recalculating totals leaves a locked order untouched', function (): void {
+    $this->order->update(['is_locked' => true]);
+    Discount::factory()->create([
+        'model_type' => morph_alias(Order::class),
+        'model_id' => $this->order->getKey(),
+        'discount' => 0.5,
+        'is_percentage' => true,
+    ]);
+    $totalGrossPrice = $this->order->refresh()->total_gross_price;
+
+    Livewire::test(OrderView::class, ['id' => $this->order->getKey()])
+        ->call('recalculateOrderTotals')
+        ->assertOk();
+
+    expect($this->order->refresh()->total_gross_price)->toEqual($totalGrossPrice);
 });
 
 test('create documents', function (): void {
