@@ -23,8 +23,12 @@ use TeamNiftyGmbH\DataTable\Contracts\InteractsWithDataTables;
 
 class SearchController extends Controller
 {
+    protected ?array $searchColumns = null;
+
     public function __invoke(Request $request, ?string $model = null)
     {
+        $this->searchColumns = $request->attributes->get('searchColumns');
+
         // check if $model is a morph alias
         $model = morphed_model($model) ?? $model;
         $model = qualify_model(str_replace('/', '\\', $model));
@@ -318,6 +322,10 @@ class SearchController extends Controller
                 $column = Str::afterLast(Str::before(Str::before(strtolower($column), ' as '), '->'), '.');
 
                 abort_if(in_array(trim($column), $hidden, true), 403);
+                abort_if(
+                    ! is_null($this->searchColumns) && ! in_array(trim($column), $this->searchColumns, true),
+                    403
+                );
             }
         }
     }
@@ -478,7 +486,7 @@ class SearchController extends Controller
 
     protected function visibleOnly(Model $item, array $keys): array
     {
-        $keys = array_diff(array_filter($keys, 'is_string'), $item->getHidden());
+        $keys = array_diff(array_filter($keys, 'is_string'), $item->getHidden(), encrypted_attributes($item));
 
         $keys = array_filter($keys, function (string $key) use ($item): bool {
             if ($item->hasAttribute($key) || $this->isRelation($item, $key)) {
