@@ -59,6 +59,7 @@
                         <a href="{{ route('my-profile') }}">
                             <x-dropdown.items :text="__('My profile')" />
                         </a>
+                        @stack('nav-user-menu-items')
 
                         <div>
                             <div x-show="window.nuxbeAppBridge" x-cloak>

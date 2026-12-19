@@ -14,6 +14,13 @@
         />
         <div x-cloak x-show="!$wire.sepaMandate.id" class="flex flex-col gap-4">
             <x-select.styled
+                wire:model="sepaMandate.tenant_id"
+                required
+                :label="__('Tenant')"
+                select="label:name|value:id"
+                :options="$tenants"
+            />
+            <x-select.styled
                 wire:model="sepaMandate.sepa_mandate_type_enum"
                 required
                 :label="__('Type')"
