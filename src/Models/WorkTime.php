@@ -116,8 +116,13 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
                     $originalEmployeeId = $workTime->getOriginal('employee_id');
                     $originalDate = $workTime->employeeDayDate($workTime->getOriginal('started_at'));
 
+                    // Only a day that was closed before can hold the hours of this work time
                     if ($originalEmployeeId
                         && ($originalEmployeeId !== $workTime->employee_id || $originalDate !== $date)
+                        && resolve_static(EmployeeDay::class, 'query')
+                            ->where('employee_id', $originalEmployeeId)
+                            ->where('date', $originalDate)
+                            ->exists()
                     ) {
                         static::closeEmployeeDay($originalEmployeeId, $originalDate);
                     }
@@ -357,7 +362,10 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
     public function employeeDayDate(mixed $startedAt): string
     {
         if ($this->is_pause && $this->parent_id) {
-            $startedAt = $this->parent()->value('started_at') ?? $startedAt;
+            $startedAt = ($this->relationLoaded('parent')
+                ? $this->parent?->started_at
+                : $this->parent()->value('started_at')
+            ) ?? $startedAt;
         }
 
         return Carbon::parse($startedAt)
