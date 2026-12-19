@@ -142,3 +142,58 @@ test('the command applies the carryover', function (): void {
 
     expect(carryoverAdjustments($this->employee)->first()?->amount)->toEqual(5);
 });
+
+test('a carryover booked by hand during the year is not booked again and expires', function (): void {
+    bookVacationDays($this->employee, 22, Carbon::create($this->year - 1, 6));
+    app(EmployeeBalanceAdjustment::class)->create([
+        'employee_id' => $this->employee->getKey(),
+        'type' => EmployeeBalanceAdjustmentTypeEnum::VacationCarryover,
+        'reason' => EmployeeBalanceAdjustmentReasonEnum::Carryover,
+        'amount' => 4,
+        'effective_date' => Carbon::create($this->year, 1, 15),
+    ]);
+
+    $this->travelTo(Carbon::create($this->year, 4, 2));
+    ApplyVacationCarryover::make([])->validate()->execute();
+
+    $adjustments = carryoverAdjustments($this->employee);
+
+    expect($adjustments)->toHaveCount(2)
+        ->and($adjustments->last()->amount)->toEqual(-4)
+        ->and($adjustments->last()->effective_date->toDateString())->toBe($this->year . '-04-01');
+});
+
+test('a deleted automatic carryover is not booked again', function (): void {
+    bookVacationDays($this->employee, 22, Carbon::create($this->year - 1, 6));
+    $this->travelTo(Carbon::create($this->year, 1, 2));
+    ApplyVacationCarryover::make([])->validate()->execute();
+
+    carryoverAdjustments($this->employee)->first()->delete();
+
+    $this->travelTo(Carbon::create($this->year, 4, 2));
+    ApplyVacationCarryover::make([])->validate()->execute();
+
+    expect(carryoverAdjustments($this->employee))->toBeEmpty();
+});
+
+test('the expiry is booked on the day after the expiry date in the display timezone', function (): void {
+    config(['flux.display_timezone' => 'Europe/Berlin']);
+    bookVacationDays($this->employee, 22, Carbon::create($this->year - 1, 6));
+    $this->travelTo(Carbon::create($this->year, 1, 2));
+    ApplyVacationCarryover::make([])->validate()->execute();
+
+    $this->travelTo(Carbon::create($this->year, 4, 1, 0, 30, 0, 'Europe/Berlin'));
+    ApplyVacationCarryover::make([])->validate()->execute();
+
+    expect(carryoverAdjustments($this->employee))->toHaveCount(2);
+});
+
+test('automatic bookings carry a description', function (): void {
+    bookVacationDays($this->employee, 22, Carbon::create($this->year - 1, 6));
+    $this->travelTo(Carbon::create($this->year, 4, 2));
+
+    ApplyVacationCarryover::make([])->validate()->execute();
+
+    expect(carryoverAdjustments($this->employee)->pluck('description')->all())
+        ->toBe([__('Automatic carryover'), __('Automatic carryover expiry')]);
+});

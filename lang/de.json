@@ -501,6 +501,8 @@
     "Auto Send": "Automatisch per E-Mail versenden",
     "Auto Send Reminders": "Mahnungen automatisch versenden",
     "Auto send reminders": "Mahnungen automatisch versenden",
+    "Automatic carryover": "Automatischer Urlaubsübertrag",
+    "Automatic carryover expiry": "Verfall des Urlaubsübertrags",
     "Automatically generate PDFs when the schedule runs": "Automatisch PDFs erstellen wenn der Zeitplan ausgeführt wird",
     "Automatically send generated PDFs via email": "Erstellte PDFs automatisch per E-Mail versenden",
     "Automatically send payment reminders for overdue invoices": "Automatisch Zahlungserinnerungen für überfällige Rechnungen senden",
