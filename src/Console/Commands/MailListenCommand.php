@@ -62,8 +62,8 @@ class MailListenCommand extends Command
 
         $junk = $mailAccount->mailFolders()
             ->whereKeyNot($inbox->getKey())
-            ->where('is_junk', true)
             ->where('is_active', true)
+            ->where('is_junk', true)
             ->first();
         $failingSince = null;
         $pendingFolderIds = [];
