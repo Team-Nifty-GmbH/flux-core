@@ -30,6 +30,13 @@ class Role extends SpatieRole implements InteractsWithDataTables
         });
     }
 
+    protected function casts(): array
+    {
+        return [
+            'has_sanctum_mirror' => 'boolean',
+        ];
+    }
+
     // Relations
     public function users(): BelongsToMany
     {
@@ -43,6 +50,11 @@ class Role extends SpatieRole implements InteractsWithDataTables
     }
 
     // Public methods
+    public function deleteSanctumMirror(): void
+    {
+        $this->sanctumMirror()?->delete();
+    }
+
     public function getAvatarUrl(): ?string
     {
         return route('icons', ['name' => 'users']);
@@ -63,6 +75,11 @@ class Role extends SpatieRole implements InteractsWithDataTables
         return null;
     }
 
+    public function mirrorsToSanctum(): bool
+    {
+        return $this->has_sanctum_mirror && $this->guard_name !== 'sanctum';
+    }
+
     public function notify($instance): void
     {
         foreach ($this->users as $user) {
@@ -75,5 +92,82 @@ class Role extends SpatieRole implements InteractsWithDataTables
         foreach ($this->users as $user) {
             $user->notifyNow($instance, $channels);
         }
+    }
+
+    public function sanctumMirror(): ?static
+    {
+        return static::query()
+            ->where('parent_id', $this->getKey())
+            ->where('guard_name', 'sanctum')
+            ->first();
+    }
+
+    /**
+     * The ids among $permissionIds that this role cannot hold itself but its sanctum
+     * mirror can, e.g. permissions that only exist for API clients. Empty for a role
+     * without a mirror.
+     */
+    public function sanctumOnlyPermissionIds(array $permissionIds): array
+    {
+        if (! $this->mirrorsToSanctum() || ! $permissionIds) {
+            return [];
+        }
+
+        return resolve_static(Permission::class, 'query')
+            ->whereKey($permissionIds)
+            ->where('guard_name', 'sanctum')
+            ->pluck('id')
+            ->all();
+    }
+
+    /**
+     * Brings the sanctum role linked to this one by parent_id in line with it,
+     * creating it if needed: the same users, this role's permissions as far as they
+     * exist under sanctum, and the permissions that exist under sanctum only. Those
+     * are $sanctumOnlyPermissionIds when given, else the ones the mirror already has.
+     */
+    public function syncSanctumMirror(?array $sanctumOnlyPermissionIds = null): void
+    {
+        if (! $this->mirrorsToSanctum()) {
+            return;
+        }
+
+        $mirror = $this->sanctumMirror()
+            ?? resolve_static(
+                static::class,
+                'create',
+                [
+                    [
+                        'parent_id' => $this->getKey(),
+                        'name' => $this->name,
+                        'guard_name' => 'sanctum',
+                    ],
+                ]
+            );
+
+        $sanctumOnlyPermissionIds ??= resolve_static(Permission::class, 'query')
+            ->whereKey($mirror->permissions()->pluck('permissions.id'))
+            ->whereNotIn(
+                'name',
+                resolve_static(Permission::class, 'query')
+                    ->where('guard_name', $this->guard_name)
+                    ->select('name')
+            )
+            ->pluck('id')
+            ->all();
+
+        $mirror->syncPermissions(
+            resolve_static(Permission::class, 'query')
+                ->where('guard_name', 'sanctum')
+                ->whereIn('name', $this->permissions()->pluck('permissions.name'))
+                ->pluck('id')
+                ->merge($sanctumOnlyPermissionIds)
+                ->unique()
+                ->all()
+        );
+
+        $mirror
+            ->users()
+            ->sync($this->users()->pluck('users.id'));
     }
 }
