@@ -119,6 +119,14 @@ class UpdateWorkTime extends FluxAction
             ->whereKey($this->data['id'])
             ->first();
 
+        if ($workTime->user_id !== auth()->user()?->getKey()
+            && ! resolve_static(UpdateLockedWorkTime::class, 'canPerformAction', [false])
+        ) {
+            throw ValidationException::withMessages([
+                'id' => [__('Only own work times can be changed.')],
+            ])->errorBag('updateWorkTime');
+        }
+
         if (($this->data['ended_at'] ?? false)
             && $workTime->started_at->gt(Carbon::parse($this->data['ended_at']))
         ) {
