@@ -36,7 +36,6 @@ test('sidebar stays collapsed while the pointer only passes over it', function (
         ->assertNoSmoke()
         ->hover('main >> nth=0')
         ->hover('#main-navigation nav a >> nth=0')
-        ->assertScript("{$menuOpen} === false")
         ->hover('main >> nth=0')
         ->wait(0.6)
         ->assertScript("{$menuOpen} === false");

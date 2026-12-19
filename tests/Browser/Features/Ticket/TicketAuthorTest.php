@@ -12,6 +12,7 @@ test('author select follows the reloaded author after a comment is saved', funct
     ]);
     $address = Address::factory()->create([
         'contact_id' => Contact::factory()->create()->getKey(),
+        'is_active' => true,
     ]);
 
     $page = visit(route('tickets.id', ['id' => $ticket->getKey()]))

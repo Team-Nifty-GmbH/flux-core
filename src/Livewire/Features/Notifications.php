@@ -16,6 +16,8 @@ class Notifications extends Component
 {
     use Actions;
 
+    public const int NOTIFY_CHUNK_SIZE = 50;
+
     #[Locked]
     public ?string $cursor = null;
 
@@ -112,30 +114,43 @@ class Notifications extends Component
     }
 
     #[Renderless]
-    public function sendNotify(array $notify): void
+    public function sendNotifications(array $notifications): void
     {
-        if (data_get($notify, 'accept') || data_get($notify, 'reject')) {
-            $notify['timeout'] = 0;
+        foreach (array_slice($notifications, 0, static::NOTIFY_CHUNK_SIZE) as $notify) {
+            if (! is_array($notify)) {
+                continue;
+            }
+
+            if (data_get($notify, 'accept') || data_get($notify, 'reject')) {
+                $notify['timeout'] = 0;
+            }
+
+            /** @var Notification $notification */
+            $notification = auth()->user()
+                ->notifications()
+                ->whereKey(data_get($notify, 'id'))
+                ->first() ?? app(Notification::class);
+
+            if (! $notification->exists) {
+                $notification->data = $notify;
+                $notification->created_at = now();
+            } elseif (data_get($notify, 'markAsRead')) {
+                $notification->markAsRead();
+            }
+
+            $notification->toast($this)
+                ->id(data_get($notify, 'contextId'))
+                ->send();
         }
-
-        /** @var Notification $notification */
-        $notification = auth()->user()
-            ->notifications()
-            ->whereKey(data_get($notify, 'id'))
-            ->first() ?? app(Notification::class);
-
-        if (! $notification->exists) {
-            $notification->data = $notify;
-            $notification->created_at = now();
-        } elseif (data_get($notify, 'markAsRead')) {
-            $notification->markAsRead();
-        }
-
-        $notification->toast($this)
-            ->id(data_get($notify, 'contextId'))
-            ->send();
 
         $this->dispatch('notifications-changed');
+    }
+
+    // Pages loaded before the broadcasts were sent in chunks still call this.
+    #[Renderless]
+    public function sendNotify(array $notify): void
+    {
+        $this->sendNotifications([$notify]);
     }
 
     #[Renderless]
