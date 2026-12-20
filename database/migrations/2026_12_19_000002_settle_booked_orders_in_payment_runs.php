@@ -17,7 +17,7 @@ return new class() extends Migration
             )
             ->update(['is_settled' => true]);
 
-        // An open order can only sit in an open or pending run after a payment and its reversal
+        // Open orders in an open or pending run could be collected again before, keep that
         DB::table('order_payment_run')
             ->whereIn(
                 'order_id',
