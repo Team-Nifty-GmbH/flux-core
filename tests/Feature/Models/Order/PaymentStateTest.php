@@ -13,6 +13,7 @@ use FluxErp\Models\Currency;
 use FluxErp\Models\Order;
 use FluxErp\Models\OrderPosition;
 use FluxErp\Models\OrderType;
+use FluxErp\Models\PaymentRun;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\Pivots\OrderTransaction;
 use FluxErp\Models\PriceList;
@@ -23,6 +24,7 @@ use FluxErp\States\Order\PaymentState\Open;
 use FluxErp\States\Order\PaymentState\Overpaid;
 use FluxErp\States\Order\PaymentState\Paid;
 use FluxErp\States\Order\PaymentState\PartialPaid;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -497,4 +499,31 @@ test('a payment run that is sent again is checked again', function (Closure $mea
             ->validate()
             ->execute();
     },
+]);
+
+test('existing payment runs release orders that were already booked', function (string $orderState, string $runState, bool $settled): void {
+    DB::table('orders')->where('id', $this->order->getKey())->update(['payment_state' => $orderState]);
+
+    $paymentRunId = PaymentRun::query()
+        ->create(['payment_run_type_enum' => 'direct_debit', 'state' => $runState])
+        ->getKey();
+
+    DB::table('order_payment_run')->insert([
+        'order_id' => $this->order->getKey(),
+        'payment_run_id' => $paymentRunId,
+        'amount' => 404.12,
+    ]);
+
+    (require __DIR__ . '/../../../../database/migrations/2026_12_19_000002_settle_booked_orders_in_payment_runs.php')
+        ->up();
+
+    expect((bool) DB::table('order_payment_run')->where('payment_run_id', $paymentRunId)->value('is_settled'))
+        ->toBe($settled);
+})->with([
+    'paid in a pending run' => ['paid', 'pending', true],
+    'overpaid in a successful run' => ['overpaid', 'successful', true],
+    'open after a returned debit in a pending run' => ['open', 'pending', true],
+    'open in a discarded run' => ['open', 'discarded', false],
+    'partially paid in an open run' => ['partial_paid', 'open', false],
+    'in a pending run' => ['in_payment', 'pending', false],
 ]);
