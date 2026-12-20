@@ -52,7 +52,8 @@ class UpdatePaymentRun extends FluxAction
     {
         parent::validateData();
 
-        if ($this->getData('state') !== Pending::$name) {
+        // A state change records the answer of the bank and is never refused
+        if ($this->getData('state') && $this->getData('state') !== OpenPaymentRun::$name) {
             return;
         }
 
@@ -64,22 +65,25 @@ class UpdatePaymentRun extends FluxAction
             return;
         }
 
-        // Payments may have arrived since the run was created
-        $orders = $paymentRun->orders()
+        // Payments may have arrived since the run was created, check before it is sent
+        $invoiceNumbers = $paymentRun->orders()
             ->withPivot('amount')
-            ->get(['orders.id', 'orders.balance']);
+            ->get(['orders.id', 'orders.invoice_number', 'orders.balance'])
+            ->filter(function (Order $order): bool {
+                $amount = $order->pivot->amount;
+                $balance = bcround($order->balance ?? 0, 2);
 
-        foreach ($orders as $order) {
-            $amount = $order->pivot->amount;
-            $balance = bcround($order->balance ?? 0, 2);
+                return bccomp($amount, 0, 2) !== bccomp($balance, 0, 2)
+                    || bccomp(bcabs($amount), bcabs($balance), 2) === 1;
+            })
+            ->pluck('invoice_number');
 
-            if (bccomp($amount, 0, 2) !== bccomp($balance, 0, 2)
-                || bccomp(bcabs($amount), bcabs($balance), 2) === 1
-            ) {
-                throw ValidationException::withMessages([
-                    'state' => ['The amount of an order exceeds its open balance.'],
-                ])->errorBag('updatePaymentRun');
-            }
+        if ($invoiceNumbers->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'orders' => [
+                    'The amount exceeds the open balance of: ' . $invoiceNumbers->implode(', '),
+                ],
+            ])->errorBag('updatePaymentRun');
         }
     }
 

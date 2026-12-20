@@ -7,6 +7,8 @@ use FluxErp\Models\OrderType;
 use FluxErp\States\Order\PaymentState\Open;
 use FluxErp\States\Order\PaymentState\Overpaid;
 use FluxErp\States\Order\PaymentState\PartialPaid;
+use FluxErp\States\PaymentRun\Open as OpenPaymentRun;
+use FluxErp\States\PaymentRun\Pending;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -41,6 +43,10 @@ class MoneyTransfer extends DirectDebit
             ->where(fn (Builder $query) => $query
                 ->whereIntegerInRaw('order_type_id', $outgoingOrderTypes)
                 ->whereState('payment_state', [Open::class, PartialPaid::class])
+                ->whereDoesntHave(
+                    'paymentRuns',
+                    fn (Builder $query) => $query->whereIn('state', [OpenPaymentRun::$name, Pending::$name])
+                )
                 ->whereHas('paymentType', function (Builder $query): void {
                     $query->where('is_direct_debit', false)
                         ->where('requires_manual_transfer', true);
@@ -48,6 +54,10 @@ class MoneyTransfer extends DirectDebit
                 ->orWhere(fn (Builder $query) => $query
                     ->whereIntegerInRaw('order_type_id', $incomingOrderTypes)
                     ->whereState('payment_state', [Open::class, PartialPaid::class, Overpaid::class])
+                    ->whereDoesntHave(
+                        'paymentRuns',
+                        fn (Builder $query) => $query->whereIn('state', [OpenPaymentRun::$name, Pending::$name])
+                    )
                 )
             );
     }

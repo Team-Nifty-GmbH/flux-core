@@ -344,7 +344,7 @@ test('an invoice in a sent payment run becomes partially paid when part of the r
         ->and($this->order->balance)->toEqual(304.12);
 });
 
-test('a payment run is not sent with an amount above the open balance', function (): void {
+test('saving an open payment run refuses an amount above the open balance', function (): void {
     $paymentRun = CreatePaymentRun::make([
         'payment_run_type_enum' => 'direct_debit',
         'orders' => [
@@ -356,12 +356,56 @@ test('a payment run is not sent with an amount above the open balance', function
 
     ($this->assignPayment)(100);
 
-    expect(fn () => UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'pending'])
+    expect(fn () => UpdatePaymentRun::make([
+        'id' => $paymentRun->getKey(),
+        'instructed_execution_date' => now()->addDay()->toDateString(),
+    ])
         ->validate()
         ->execute()
-    )->toThrow(ValidationException::class);
+    )->toThrow(ValidationException::class, 'RE-1');
 
     expect($paymentRun->refresh()->state->getValue())->toBe('open');
+});
+
+test('a bank answer is recorded on a payment run whatever was paid since', function (): void {
+    $paymentRun = CreatePaymentRun::make([
+        'payment_run_type_enum' => 'direct_debit',
+        'orders' => [
+            ['order_id' => $this->order->getKey(), 'amount' => 404.12],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    ($this->assignPayment)(100);
+
+    UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'pending'])->validate()->execute();
+
+    expect($paymentRun->refresh()->state->getValue())->toBe('pending');
+});
+
+test('an invoice in an active payment run cannot enter a second one', function (): void {
+    $paymentRun = CreatePaymentRun::make([
+        'payment_run_type_enum' => 'direct_debit',
+        'orders' => [
+            ['order_id' => $this->order->getKey(), 'amount' => 404.12],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'pending'])->validate()->execute();
+
+    ($this->assignPayment)(50);
+
+    expect($this->order->refresh()->payment_state)->toBeInstanceOf(PartialPaid::class);
+
+    CreatePaymentRun::assertValidationErrors([
+        'payment_run_type_enum' => 'direct_debit',
+        'orders' => [
+            ['order_id' => $this->order->getKey(), 'amount' => 354.12],
+        ],
+    ], 'orders.0.order_id');
 });
 
 test('removing a partially paid invoice from a payment run keeps it partially paid', function (): void {

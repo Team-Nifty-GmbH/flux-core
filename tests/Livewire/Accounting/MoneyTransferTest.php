@@ -10,6 +10,7 @@ use FluxErp\Models\Contact;
 use FluxErp\Models\Currency;
 use FluxErp\Models\Order;
 use FluxErp\Models\OrderType;
+use FluxErp\Models\PaymentRun;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
 use FluxErp\States\Order\PaymentState\InOpenPaymentRun;
@@ -154,4 +155,28 @@ test('lists a partially paid credit for money transfer', function (): void {
         ->getDataForTesting();
 
     expect(collect(data_get($data, 'data'))->pluck('id')->all())->toBe([$this->order->getKey()]);
+});
+
+test('does not list an invoice that is in an active payment run', function (): void {
+    Order::query()
+        ->whereKey($this->order->getKey())
+        ->update([
+            'invoice_number' => 'RE-PARTIAL',
+            'total_gross_price' => 404.12,
+            'balance' => 100,
+            'payment_state' => PartialPaid::$name,
+        ]);
+
+    PaymentRun::query()
+        ->create(['payment_run_type_enum' => 'direct_debit', 'state' => 'pending'])
+        ->orders()
+        ->attach($this->order->getKey(), ['amount' => 404.12]);
+
+    $data = Livewire::test(DirectDebit::class)
+        ->call('loadData')
+        ->assertOk()
+        ->instance()
+        ->getDataForTesting();
+
+    expect(data_get($data, 'data'))->toBeEmpty();
 });
