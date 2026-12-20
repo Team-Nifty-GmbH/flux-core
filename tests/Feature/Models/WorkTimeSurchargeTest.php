@@ -3,12 +3,14 @@
 use Carbon\Carbon;
 use FluxErp\Actions\Employee\CreateEmployee;
 use FluxErp\Actions\WorkTimeModel\CreateWorkTimeModel;
+use FluxErp\Actions\WorkTimeSurchargeType\UpdateWorkTimeSurchargeType;
 use FluxErp\Enums\SurchargeTypeEnum;
 use FluxErp\Models\Holiday;
 use FluxErp\Models\Location;
 use FluxErp\Models\WorkTime;
 use FluxErp\Models\WorkTimeSurcharge;
 use FluxErp\Models\WorkTimeSurchargeType;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
     $workTimeModel = CreateWorkTimeModel::make([
@@ -317,4 +319,39 @@ describe('in the display timezone', function (): void {
         expect($workTime->employeeDayDate($workTime->started_at))->toBe('2026-12-08')
             ->and(($this->minutes)($workTime))->toBe([['Night', '2026-12-08', 330]]);
     });
+});
+
+test('a partial update cannot leave half a time window', function (array $data): void {
+    $type = ($this->surchargeType)([
+        'name' => 'Night',
+        'surcharge_type_enum' => SurchargeTypeEnum::Night,
+        'time_from' => '22:00',
+        'time_to' => '06:00',
+    ]);
+
+    expect(fn () => UpdateWorkTimeSurchargeType::make(array_merge(['id' => $type->getKey()], $data))
+        ->validate()
+        ->execute()
+    )->toThrow(ValidationException::class)
+        ->and($type->refresh()->time_from)->toStartWith('22:00');
+})->with([
+    'start removed' => [['time_from' => null]],
+    'end removed' => [['time_to' => null]],
+    'both removed from a night type' => [['time_from' => null, 'time_to' => null]],
+]);
+
+test('a partial update may change one end of a time window', function (): void {
+    $type = ($this->surchargeType)([
+        'name' => 'Night',
+        'surcharge_type_enum' => SurchargeTypeEnum::Night,
+        'time_from' => '22:00',
+        'time_to' => '06:00',
+    ]);
+
+    UpdateWorkTimeSurchargeType::make(['id' => $type->getKey(), 'time_from' => '20:00'])
+        ->validate()
+        ->execute();
+
+    expect($type->refresh()->time_from)->toStartWith('20:00')
+        ->and($type->time_to)->toStartWith('06:00');
 });
