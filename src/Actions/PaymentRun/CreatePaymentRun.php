@@ -34,7 +34,8 @@ class CreatePaymentRun extends FluxAction
             ->whereIntegerInRaw('id', array_column($orders, 'order_id'))
             ->withExists([
                 'paymentRuns as in_active_payment_run' => fn (Builder $query) => $query
-                    ->whereIn('state', [Open::$name, Pending::$name]),
+                    ->whereIn('state', [Open::$name, Pending::$name])
+                    ->where('order_payment_run.is_settled', false),
             ])
             ->lockForUpdate()
             ->get();
@@ -79,7 +80,8 @@ class CreatePaymentRun extends FluxAction
             ->whereIntegerInRaw('id', array_column($items, 'order_id'))
             ->withExists([
                 'paymentRuns as in_active_payment_run' => fn (Builder $query) => $query
-                    ->whereIn('state', [Open::$name, Pending::$name]),
+                    ->whereIn('state', [Open::$name, Pending::$name])
+                    ->where('order_payment_run.is_settled', false),
             ])
             ->get(['id', 'invoice_number', 'balance', 'payment_state'])
             ->keyBy('id');

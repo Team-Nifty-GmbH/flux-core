@@ -13,6 +13,7 @@ use FluxErp\States\PaymentRun\NotSuccessful;
 use FluxErp\States\PaymentRun\Open as OpenPaymentRun;
 use FluxErp\States\PaymentRun\Pending;
 use FluxErp\States\PaymentRun\Successful;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 
@@ -61,19 +62,27 @@ class UpdatePaymentRun extends FluxAction
             ->whereKey($this->getData('id'))
             ->first();
 
-        if (! $paymentRun->state instanceof OpenPaymentRun) {
+        // Sent runs wait for the bank, every other run may be sent (again)
+        if ($paymentRun->state instanceof Pending || $paymentRun->state instanceof Successful) {
             return;
         }
 
-        // Payments may have arrived since the run was created, check before it is sent
+        // Payments or other runs may have come up since the run was created, check before it is sent
         $invoiceNumbers = $paymentRun->orders()
             ->withPivot('amount')
+            ->withExists([
+                'paymentRuns as in_other_active_payment_run' => fn (Builder $query) => $query
+                    ->whereKeyNot($paymentRun->getKey())
+                    ->whereIn('state', [OpenPaymentRun::$name, Pending::$name])
+                    ->where('order_payment_run.is_settled', false),
+            ])
             ->get(['orders.id', 'orders.invoice_number', 'orders.balance'])
             ->filter(function (Order $order): bool {
                 $amount = $order->pivot->amount;
                 $balance = bcround($order->balance ?? 0, 2);
 
-                return bccomp($amount, 0, 2) !== bccomp($balance, 0, 2)
+                return $order->in_other_active_payment_run
+                    || bccomp($amount, 0, 2) !== bccomp($balance, 0, 2)
                     || bccomp(bcabs($amount), bcabs($balance), 2) === 1;
             })
             ->pluck('invoice_number');
@@ -81,7 +90,7 @@ class UpdatePaymentRun extends FluxAction
         if ($invoiceNumbers->isNotEmpty()) {
             throw ValidationException::withMessages([
                 'orders' => [
-                    'The amount exceeds the open balance of: ' . $invoiceNumbers->implode(', '),
+                    'The amount exceeds the open balance or the order is in another payment run: ' . $invoiceNumbers->implode(', '),
                 ],
             ])->errorBag('updatePaymentRun');
         }

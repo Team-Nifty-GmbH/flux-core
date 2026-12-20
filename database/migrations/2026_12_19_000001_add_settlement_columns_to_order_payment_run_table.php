@@ -10,13 +10,14 @@ return new class() extends Migration
     {
         Schema::table('order_payment_run', function (Blueprint $table): void {
             $table->decimal('total_paid_at_entry', 40, 10)->nullable()->after('amount');
+            $table->boolean('is_settled')->default(false)->after('success');
         });
     }
 
     public function down(): void
     {
         Schema::table('order_payment_run', function (Blueprint $table): void {
-            $table->dropColumn('total_paid_at_entry');
+            $table->dropColumn(['total_paid_at_entry', 'is_settled']);
         });
     }
 };

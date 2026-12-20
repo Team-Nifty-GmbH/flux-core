@@ -46,6 +46,7 @@ class MoneyTransfer extends DirectDebit
                 ->whereDoesntHave(
                     'paymentRuns',
                     fn (Builder $query) => $query->whereIn('state', [OpenPaymentRun::$name, Pending::$name])
+                        ->where('order_payment_run.is_settled', false)
                 )
                 ->whereHas('paymentType', function (Builder $query): void {
                     $query->where('is_direct_debit', false)
@@ -57,6 +58,7 @@ class MoneyTransfer extends DirectDebit
                     ->whereDoesntHave(
                         'paymentRuns',
                         fn (Builder $query) => $query->whereIn('state', [OpenPaymentRun::$name, Pending::$name])
+                            ->where('order_payment_run.is_settled', false)
                     )
                 )
             );

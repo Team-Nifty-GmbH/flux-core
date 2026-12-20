@@ -926,6 +926,14 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
             $this->payment_state->transitionTo($paymentState);
         }
 
+        // Once booked, a payment run no longer holds the order, even if the payment is returned later
+        if (in_array($paymentState, [Paid::class, Overpaid::class]) && $this->getKey()) {
+            resolve_static(OrderPaymentRun::class, 'query')
+                ->where('order_id', $this->getKey())
+                ->where('is_settled', false)
+                ->update(['is_settled' => true]);
+        }
+
         $this->calculateBalance();
 
         return $this;

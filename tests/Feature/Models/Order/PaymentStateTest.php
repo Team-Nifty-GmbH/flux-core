@@ -428,3 +428,73 @@ test('removing a partially paid invoice from a payment run keeps it partially pa
     expect($this->order->refresh()->payment_state)->toBeInstanceOf(PartialPaid::class)
         ->and($this->order->balance)->toEqual(304.12);
 });
+
+test('a returned debit can be collected again', function (): void {
+    $paymentRun = CreatePaymentRun::make([
+        'payment_run_type_enum' => 'direct_debit',
+        'orders' => [
+            ['order_id' => $this->order->getKey(), 'amount' => 404.12],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'pending'])->validate()->execute();
+
+    ($this->assignPayment)(404.12);
+
+    expect($this->order->refresh()->payment_state)->toBeInstanceOf(Paid::class);
+
+    ($this->assignPayment)(-404.12);
+
+    expect($this->order->refresh()->payment_state)->toBeInstanceOf(Open::class);
+
+    $secondRun = CreatePaymentRun::make([
+        'payment_run_type_enum' => 'direct_debit',
+        'orders' => [
+            ['order_id' => $this->order->getKey(), 'amount' => 404.12],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    expect($secondRun->orders()->whereKey($this->order->getKey())->exists())->toBeTrue();
+});
+
+test('a payment run that is sent again is checked again', function (Closure $meanwhile): void {
+    $paymentRun = CreatePaymentRun::make([
+        'payment_run_type_enum' => 'direct_debit',
+        'orders' => [
+            ['order_id' => $this->order->getKey(), 'amount' => 404.12],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'pending'])->validate()->execute();
+    UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'not_successful'])->validate()->execute();
+
+    $meanwhile($this);
+
+    expect(fn () => UpdatePaymentRun::make([
+        'id' => $paymentRun->getKey(),
+        'instructed_execution_date' => now()->addDay()->toDateString(),
+    ])
+        ->validate()
+        ->execute()
+    )->toThrow(ValidationException::class, 'RE-1');
+})->with([
+    'paid by transfer' => function ($test): void {
+        ($test->assignPayment)(404.12);
+    },
+    'in another run' => function ($test): void {
+        CreatePaymentRun::make([
+            'payment_run_type_enum' => 'direct_debit',
+            'orders' => [
+                ['order_id' => $test->order->getKey(), 'amount' => 404.12],
+            ],
+        ])
+            ->validate()
+            ->execute();
+    },
+]);

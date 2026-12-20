@@ -77,6 +77,7 @@ class DirectDebit extends OrderList
             ->whereDoesntHave(
                 'paymentRuns',
                 fn (Builder $query) => $query->whereIn('state', [OpenPaymentRun::$name, Pending::$name])
+                    ->where('order_payment_run.is_settled', false)
             )
             ->where('balance', '>', 0)
             ->whereNotNull('invoice_number')

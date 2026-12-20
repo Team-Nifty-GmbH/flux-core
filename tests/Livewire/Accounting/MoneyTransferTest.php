@@ -180,3 +180,26 @@ test('does not list an invoice that is in an active payment run', function (): v
 
     expect(data_get($data, 'data'))->toBeEmpty();
 });
+
+test('lists an invoice whose collection in a payment run was booked', function (): void {
+    Order::query()
+        ->whereKey($this->order->getKey())
+        ->update([
+            'invoice_number' => 'RE-RETURNED',
+            'total_gross_price' => 404.12,
+            'balance' => 404.12,
+        ]);
+
+    PaymentRun::query()
+        ->create(['payment_run_type_enum' => 'direct_debit', 'state' => 'pending'])
+        ->orders()
+        ->attach($this->order->getKey(), ['amount' => 404.12, 'is_settled' => true]);
+
+    $data = Livewire::test(DirectDebit::class)
+        ->call('loadData')
+        ->assertOk()
+        ->instance()
+        ->getDataForTesting();
+
+    expect(collect(data_get($data, 'data'))->pluck('id')->all())->toBe([$this->order->getKey()]);
+});
