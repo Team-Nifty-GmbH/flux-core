@@ -234,6 +234,43 @@ test('the work times of a day in the attendance overview are those of the displa
         ->and($otherDay->exists)->toBeTrue();
 });
 
+test('a pause after midnight is listed in the attendance overview on the day of its daily work time', function (): void {
+    config(['flux.display_timezone' => 'Europe/Berlin']);
+
+    $day = Carbon::now('Europe/Berlin')->next(Carbon::MONDAY)->startOfDay();
+    $nextDay = $day->copy()->addDay();
+
+    $parent = lockedDailyWorkTime($this->employee, $day->copy()->setTime(20, 0), $nextDay->copy()->setTime(4, 0));
+    $pause = lockedDailyWorkTime(
+        $this->employee,
+        $nextDay->copy()->setTime(1, 0),
+        $nextDay->copy()->setTime(1, 30),
+        ['is_pause' => true, 'parent_id' => $parent->getKey()]
+    );
+
+    $workTimesOf = function (Carbon $date): array {
+        Livewire::actingAs($this->user)
+            ->test(AttendanceOverviewRow::class, [
+                'lazy' => false,
+                'employeeId' => $this->employee->getKey(),
+                'year' => $date->year,
+                'month' => $date->month,
+                'calendarDays' => [],
+                'absenceTypes' => [],
+                'departmentId' => 0,
+            ])
+            ->call('showWorkTime', $date->toDateString());
+
+        $query = WorkTime::query();
+        (SessionFilter::retrieve(Livewire::new(WorkTimes::class)->getCacheKey())->getClosure())($query);
+
+        return $query->orderBy('id')->pluck('id')->all();
+    };
+
+    expect($workTimesOf($day))->toBe([$parent->getKey(), $pause->getKey()])
+        ->and($workTimesOf($nextDay))->toBe([]);
+});
+
 test('locking a work time and moving it in one save leaves the unclosed old day alone', function (): void {
     $day = Carbon::now()->next(Carbon::TUESDAY)->startOfDay();
 
@@ -274,4 +311,19 @@ test('the reclose command moves existing work times to the day of the display ti
     expect(employeeDayOf($this->employee, $previousUtcDay)?->actual_hours)->toEqual(0)
         ->and(employeeDayOf($this->employee, $day->toDateString())?->actual_hours)->toEqual(7.5)
         ->and(employeeDayOf($this->employee, $untouched->toDateString()))->toBeNull();
+});
+
+test('the reclose command creates no employee day for a previous date without one', function (): void {
+    config(['flux.display_timezone' => 'Europe/Berlin']);
+
+    $day = Carbon::now('Europe/Berlin')->next(Carbon::MONDAY)->startOfDay();
+    lockedDailyWorkTime($this->employee, $day->copy()->setTime(0, 30), $day->copy()->setTime(8, 0));
+
+    $previousUtcDay = $day->copy()->utc()->toDateString();
+    expect(employeeDayOf($this->employee, $previousUtcDay))->toBeNull();
+
+    $this->artisan('flux:reclose-employee-days-in-display-timezone')->assertSuccessful();
+
+    expect(employeeDayOf($this->employee, $previousUtcDay))->toBeNull()
+        ->and(employeeDayOf($this->employee, $day->toDateString())?->actual_hours)->toEqual(7.5);
 });

@@ -118,8 +118,18 @@ class AttendanceOverviewRow extends Component
             fn (Builder $query) => $query
                 ->where('employee_id', $employee->getKey())
                 ->where('is_daily_work_time', true)
-                ->where('started_at', '>=', $from)
-                ->where('started_at', '<', $until),
+                // A pause counts for the day of its daily work time
+                ->where(fn (Builder $query) => $query
+                    ->where(fn (Builder $query) => $query
+                        ->whereNull('parent_id')
+                        ->where('started_at', '>=', $from)
+                        ->where('started_at', '<', $until)
+                    )
+                    ->orWhereHas('parent', fn (Builder $query) => $query
+                        ->where('started_at', '>=', $from)
+                        ->where('started_at', '<', $until)
+                    )
+                ),
             $name
         )
             ->store();

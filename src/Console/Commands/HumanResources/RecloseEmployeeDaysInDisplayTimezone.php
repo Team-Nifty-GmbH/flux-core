@@ -3,6 +3,7 @@
 namespace FluxErp\Console\Commands\HumanResources;
 
 use FluxErp\Actions\EmployeeDay\CloseEmployeeDay;
+use FluxErp\Models\EmployeeDay;
 use FluxErp\Models\WorkTime;
 use Illuminate\Console\Command;
 use Throwable;
@@ -33,10 +34,20 @@ class RecloseEmployeeDaysInDisplayTimezone extends Command
                     ->toDateString();
                 $date = $workTime->employeeDayDate($workTime->started_at);
 
-                if ($previousDate !== $date) {
-                    $days[$workTime->employee_id . '|' . $previousDate] = [$workTime->employee_id, $previousDate];
-                    $days[$workTime->employee_id . '|' . $date] = [$workTime->employee_id, $date];
+                if ($previousDate === $date) {
+                    return;
                 }
+
+                // Only a previous day that was closed holds hours of this work time
+                if (resolve_static(EmployeeDay::class, 'query')
+                    ->where('employee_id', $workTime->employee_id)
+                    ->where('date', $previousDate)
+                    ->exists()
+                ) {
+                    $days[$workTime->employee_id . '|' . $previousDate] = [$workTime->employee_id, $previousDate];
+                }
+
+                $days[$workTime->employee_id . '|' . $date] = [$workTime->employee_id, $date];
             });
 
         foreach ($days as [$employeeId, $date]) {
