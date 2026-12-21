@@ -1,5 +1,13 @@
 <x-flux::print.first-page-header>
-    {!! nl2br(implode('<br>', $model->to)) !!}
+    {!!
+        implode(
+            '<br>',
+            array_map(
+                fn (mixed $to): string => nl2br(e(is_array($to) ? data_get($to, 'full') ?? data_get($to, 'mail') : $to)),
+                $model->to ?? []
+            )
+        )
+    !!}
     <x-slot:right-block>
         <div style="display: inline-block">
             @section('first-page-right-block')
@@ -11,5 +19,11 @@
     </x-slot:right-block>
 </x-flux::print.first-page-header>
 <main style="padding-top: 32px">
-    <div>{!! $model->html_body ?? $model->text_body !!}</div>
+    <div>
+        {!!
+            filled($model->html_body)
+                ? resolve_static(\FluxErp\Support\Html\RichTextSanitizer::class, 'sanitize', ['html' => $model->html_body])
+                : nl2br(e($model->text_body ?? ''))
+        !!}
+    </div>
 </main>

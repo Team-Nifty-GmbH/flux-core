@@ -16,18 +16,19 @@ class MailFolder extends FluxModel
     protected static function booted(): void
     {
         static::saved(function (MailFolder $mailFolder): void {
-            if (! $mailFolder->is_sent
-                || (! $mailFolder->wasChanged('is_sent') && ! $mailFolder->wasRecentlyCreated)
-            ) {
-                return;
-            }
+            foreach (['is_junk', 'is_sent', 'is_trash'] as $flag) {
+                if (! $mailFolder->{$flag}
+                    || (! $mailFolder->wasChanged($flag) && ! $mailFolder->wasRecentlyCreated)
+                ) {
+                    continue;
+                }
 
-            // A mail account keeps its sent mails in exactly one folder.
-            resolve_static(MailFolder::class, 'query')
-                ->whereKeyNot($mailFolder->getKey())
-                ->where('mail_account_id', $mailFolder->mail_account_id)
-                ->where('is_sent', true)
-                ->update(['is_sent' => false]);
+                resolve_static(MailFolder::class, 'query')
+                    ->whereKeyNot($mailFolder->getKey())
+                    ->where('mail_account_id', $mailFolder->mail_account_id)
+                    ->where($flag, true)
+                    ->update([$flag => false]);
+            }
         });
     }
 
@@ -38,7 +39,9 @@ class MailFolder extends FluxModel
             'can_create_purchase_invoice' => 'boolean',
             'can_create_ticket' => 'boolean',
             'is_active' => 'boolean',
+            'is_junk' => 'boolean',
             'is_sent' => 'boolean',
+            'is_trash' => 'boolean',
         ];
     }
 

@@ -15,6 +15,7 @@ use FluxErp\Livewire\Forms\MailFolderForm;
 use FluxErp\Mail\MailDriverManager;
 use FluxErp\Models\MailAccount;
 use FluxErp\Models\MailFolder;
+use FluxErp\Models\Tenant;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -263,6 +264,18 @@ class MailAccounts extends MailAccountList
         } catch (ValidationException|Exception $e) {
             exception_to_notifications($e, $this, form: $this->mailAccount);
         }
+    }
+
+    protected function getViewData(): array
+    {
+        return array_merge(
+            parent::getViewData(),
+            [
+                'hasMultipleTenants' => resolve_static(Tenant::class, 'query')
+                    ->where('is_active', true)
+                    ->count() > 1,
+            ]
+        );
     }
 
     protected function loadFolders(): void

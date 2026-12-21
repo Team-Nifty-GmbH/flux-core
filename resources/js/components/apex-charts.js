@@ -1,7 +1,13 @@
-import ApexCharts from 'apexcharts';
+import { Chart } from 'chart.js';
+import ApexCharts from './apex-chart-adapter.js';
 import colors from 'tailwindcss/colors';
 
+Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+Chart.defaults.color = '#9ca3af';
+Chart.defaults.borderColor = 'rgba(156, 163, 175, 0.25)';
+
 window.colors = colors;
+window.Chart = Chart;
 window.ApexCharts = ApexCharts;
 
 function apexCharts($wire) {
@@ -9,8 +15,24 @@ function apexCharts($wire) {
         chart: null,
         chartType: null,
         livewireOptions: {},
-        height: null,
         widgetOptions: [],
+        teardown: null,
+        destroy() {
+            this.teardown?.();
+        },
+        async download() {
+            if (!this.chart) {
+                return;
+            }
+
+            const { imgURI } = await this.chart.dataURI();
+            const link = document.createElement('a');
+            link.download =
+                (this.$root.querySelector('h2')?.textContent?.trim() ||
+                    'chart') + '.png';
+            link.href = imgURI;
+            link.click();
+        },
         async loadWidgetOptions() {
             this.widgetOptions = await $wire.getWidgetOptions();
         },
@@ -21,16 +43,23 @@ function apexCharts($wire) {
                 return;
             }
 
-            this.height = this.$el.querySelector('.chart').clientHeight;
             const themeObserver = new MutationObserver(() =>
                 this.chart.updateOptions(this.options),
             );
             themeObserver.observe(document.body, {
                 attributeFilter: ['class'],
             });
-            document.addEventListener('livewire:navigating', () => {
+            const onNavigating = () => this.teardown();
+            this.teardown = () => {
                 themeObserver.disconnect();
-                this.chart.destroy();
+                document.removeEventListener(
+                    'livewire:navigating',
+                    onNavigating,
+                );
+                this.chart?.destroy();
+            };
+            document.addEventListener('livewire:navigating', onNavigating, {
+                once: true,
             });
 
             this.mapLivewireData($wire.options);
@@ -347,7 +376,6 @@ function apexCharts($wire) {
                 chart: {
                     redrawOnParentResize: true,
                     type: null,
-                    height: this.height,
                     fontFamily: 'inherit',
                     foreColor: isDark ? '#d1d5db' : '#373d3f',
                     toolbar: {
@@ -400,11 +428,7 @@ function apexCharts($wire) {
                             colors: isDark ? '#9ca3af' : '#6b7280',
                             fontSize: '12px',
                         },
-                        formatter:
-                            this.xAxisFormatter ??
-                            function (val) {
-                                return val;
-                            },
+                        formatter: this.xAxisFormatter,
                     },
                     axisBorder: {
                         show: false,
@@ -419,11 +443,7 @@ function apexCharts($wire) {
                             colors: isDark ? '#9ca3af' : '#6b7280',
                             fontSize: '12px',
                         },
-                        formatter:
-                            this.yAxisFormatter ??
-                            function (val) {
-                                return val;
-                            },
+                        formatter: this.yAxisFormatter,
                     },
                 },
                 tooltip: {
@@ -439,13 +459,6 @@ function apexCharts($wire) {
                 plotOptions: {
                     bar: {
                         borderRadius: 4,
-                        borderRadiusApplication: 'end',
-                        // 'all' also rounds the base of a stack by mirroring that segment
-                        // with a CSS transform (transform-box: fill-box). WebKit keeps the
-                        // box of the first animation frame, so in an iOS WKWebView the base
-                        // segments animate below the axis. Rounding only the far end needs
-                        // no mirror.
-                        borderRadiusWhenStacked: 'last',
                         columnWidth: '60%',
                     },
                     pie: {

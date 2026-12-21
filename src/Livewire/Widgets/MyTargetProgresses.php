@@ -38,7 +38,6 @@ class MyTargetProgresses extends RadialBarChart
     public function mount(): void
     {
         $this->userId = auth()->id();
-        $this->chart['id'] = data_get($this->chart, 'id') ?? ('apx-' . $this->getId());
 
         parent::mount();
     }
@@ -54,10 +53,6 @@ class MyTargetProgresses extends RadialBarChart
         $this->resetData();
         $this->calculateChart();
         $this->updateData();
-        // When not skipping rerender, we need to force apex charts to reflow
-        $chartId = data_get($this->chart, 'id');
-        $this->js("requestAnimationFrame(() => { if (window.ApexCharts) { ApexCharts.exec('{$chartId}',
-         'updateOptions', {}, false, true); } })");
     }
 
     public function calculateChart(): void

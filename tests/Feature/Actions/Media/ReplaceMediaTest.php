@@ -120,6 +120,23 @@ test('a failing replace keeps the old file of a single file collection', functio
         ->and(replaceMediaExists($old))->toBeTrue();
 });
 
+test('replacing media with a file above the size limit is a validation error and keeps the old file', function (): void {
+    $old = replaceMediaSeed($this->order, 'invoice');
+    config(['media-library.max_file_size' => 50 * 1024]);
+
+    expect(
+        fn () => ReplaceMedia::make([
+            'id' => $old->getKey(),
+            'media' => UploadedFile::fake()->createWithContent('huge.pdf', "%PDF-1.4\n" . str_repeat('x', 60 * 1024)),
+        ])
+            ->force()
+            ->validate()
+            ->execute()
+    )
+        ->toThrow(ValidationException::class, 'The file huge.pdf exceeds the maximum upload size of 50 KB.')
+        ->and(replaceMediaExists($old))->toBeTrue();
+});
+
 test('replacing media of a collection without single file only touches the replaced media', function (): void {
     $old = replaceMediaSeed($this->order, 'documents');
     $sibling = replaceMediaSeed($this->order, 'documents', 'sibling.pdf');
