@@ -3,16 +3,21 @@
 namespace FluxErp\Console\Commands\HumanResources;
 
 use FluxErp\Models\WorkTime;
+use FluxErp\Models\WorkTimeSurcharge;
 use FluxErp\Models\WorkTimeSurchargeType;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use function Laravel\Prompts\error;
 use function Laravel\Prompts\info;
 use function Laravel\Prompts\table;
+use function Laravel\Prompts\warning;
 
 class BackfillWorkTimeSurcharges extends Command
 {
-    protected $description = 'Calculate the surcharges of locked work times that have none yet, '
+    protected $description = 'Calculate the missing surcharges of locked work times, '
         . 'for the current or the previous month.';
 
     protected $signature = 'flux:backfill-work-time-surcharges
@@ -33,6 +38,7 @@ class BackfillWorkTimeSurcharges extends Command
         }
 
         $workTimeCount = 0;
+        $keptCount = 0;
         $minutes = [];
 
         resolve_static(WorkTime::class, 'query')
@@ -43,24 +49,17 @@ class BackfillWorkTimeSurcharges extends Command
             ->where('is_daily_work_time', true)
             ->where('is_locked', true)
             ->where('is_pause', false)
-            ->whereDoesntHave('workTimeSurcharges')
+            ->select('id')
             ->lazyById()
-            ->each(function (WorkTime $workTime) use (&$workTimeCount, &$minutes): void {
-                $surcharges = $workTime->getSurcharges();
+            ->each(function (WorkTime $workTime) use (&$workTimeCount, &$keptCount, &$minutes): void {
+                [$surcharges, $hasKept] = DB::transaction(fn (): array => $this->backfill($workTime->getKey()));
 
-                if (! $surcharges) {
-                    return;
-                }
-
-                $workTimeCount++;
+                $workTimeCount += $surcharges ? 1 : 0;
+                $keptCount += $hasKept ? 1 : 0;
 
                 foreach ($surcharges as $surcharge) {
                     $typeId = data_get($surcharge, 'work_time_surcharge_type_id');
                     $minutes[$typeId] = ($minutes[$typeId] ?? 0) + data_get($surcharge, 'minutes');
-
-                    if ($this->option('force')) {
-                        $workTime->workTimeSurcharges()->create($surcharge);
-                    }
                 }
             });
 
@@ -86,6 +85,51 @@ class BackfillWorkTimeSurcharges extends Command
             . $workTimeCount
         );
 
+        if ($keptCount) {
+            warning(
+                'Work times left with their stored surcharges, although a new type would replace or shorten them: '
+                . $keptCount
+            );
+        }
+
         return self::SUCCESS;
+    }
+
+    protected function backfill(int $workTimeId): array
+    {
+        $workTime = resolve_static(WorkTime::class, 'query')
+            ->whereKey($workTimeId)
+            ->when($this->option('force'), fn (Builder $query) => $query->lockForUpdate())
+            ->first();
+
+        if (! $workTime) {
+            return [[], false];
+        }
+
+        $stored = $workTime->workTimeSurcharges()
+            ->with(['workTimeSurchargeType' => fn (BelongsTo $query) => $query->withTrashed()])
+            ->get();
+        $storedGroups = $stored
+            ->map(fn (WorkTimeSurcharge $surcharge): ?string => $surcharge->workTimeSurchargeType?->group())
+            ->all();
+        $groups = resolve_static(WorkTimeSurchargeType::class, 'query')
+            ->get()
+            ->mapWithKeys(fn (WorkTimeSurchargeType $type): array => [$type->getKey() => $type->group()]);
+
+        [$kept, $surcharges] = collect($workTime->getSurcharges())
+            ->reject(fn (array $surcharge): bool => $stored->contains(
+                'work_time_surcharge_type_id',
+                data_get($surcharge, 'work_time_surcharge_type_id')
+            ))
+            ->partition(fn (array $surcharge): bool => in_array(
+                $groups->get(data_get($surcharge, 'work_time_surcharge_type_id')),
+                $storedGroups
+            ));
+
+        if ($this->option('force')) {
+            $workTime->workTimeSurcharges()->createMany($surcharges);
+        }
+
+        return [$surcharges->all(), $kept->isNotEmpty()];
     }
 }

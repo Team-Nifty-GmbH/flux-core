@@ -129,3 +129,76 @@ test('months before the previous one, future months and invalid months are refus
 
     expect(WorkTimeSurcharge::query()->count())->toBe(0);
 })->with(['2026-05', '2026-08', '2026-13', 'june']);
+
+test('a type of another kind is added to a work time with stored surcharges', function (): void {
+    ($this->sunday)();
+    ($this->workTime)('2026-06-14 18:00:00', '2026-06-14 21:00:00');
+    $stored = WorkTimeSurcharge::query()->sole();
+    app(WorkTimeSurchargeType::class)->create([
+        'name' => 'Night',
+        'surcharge_type_enum' => SurchargeTypeEnum::Night,
+        'percentage' => 25,
+        'time_from' => '20:00',
+        'time_to' => '06:00',
+    ]);
+
+    foreach (range(1, 2) as $run) {
+        $this->artisan('flux:backfill-work-time-surcharges', ['month' => '2026-06', '--force' => true])
+            ->assertSuccessful();
+    }
+
+    $added = WorkTimeSurcharge::query()->whereKeyNot($stored->getKey())->sole();
+
+    expect($added->workTimeSurchargeType->name)->toBe('Night')
+        ->and($added->minutes)->toBe(180)
+        ->and($stored->fresh()->minutes)->toBe($stored->minutes);
+});
+
+test('a higher type of the same kind does not pay the same minutes twice', function (): void {
+    ($this->sunday)(50);
+    ($this->workTime)('2026-06-14 08:00:00', '2026-06-14 12:00:00');
+    app(WorkTimeSurchargeType::class)->create([
+        'name' => 'Date',
+        'surcharge_type_enum' => SurchargeTypeEnum::Date,
+        'percentage' => 125,
+        'month' => 6,
+        'day' => 14,
+    ]);
+
+    $this->artisan('flux:backfill-work-time-surcharges', ['month' => '2026-06', '--force' => true])
+        ->expectsOutputToContain('shorten them: 1')
+        ->assertSuccessful();
+
+    expect(WorkTimeSurcharge::query()->sole()->workTimeSurchargeType->name)->toBe('Sunday');
+});
+
+test('the previous month starts at its first day', function (): void {
+    ($this->workTime)('2026-05-31 08:00:00', '2026-05-31 12:00:00');
+    $first = ($this->workTime)('2026-06-01 08:00:00', '2026-06-01 12:00:00');
+    app(WorkTimeSurchargeType::class)->create([
+        'name' => 'Day',
+        'surcharge_type_enum' => SurchargeTypeEnum::Night,
+        'percentage' => 25,
+        'time_from' => '06:00',
+        'time_to' => '20:00',
+    ]);
+
+    $this->artisan('flux:backfill-work-time-surcharges', ['month' => '2026-06', '--force' => true])
+        ->assertSuccessful();
+
+    expect(WorkTimeSurcharge::query()->sole()->work_time_id)->toBe($first->getKey());
+});
+
+test('pauses inside the work time get no surcharge', function (): void {
+    $workTime = ($this->workTime)('2026-06-14 08:00:00', '2026-06-14 12:00:00');
+    ($this->workTime)('2026-06-14 10:00:00', '2026-06-14 10:30:00', [
+        'is_pause' => true,
+        'parent_id' => $workTime->getKey(),
+    ]);
+    ($this->sunday)();
+
+    $this->artisan('flux:backfill-work-time-surcharges', ['month' => '2026-06', '--force' => true])
+        ->assertSuccessful();
+
+    expect(WorkTimeSurcharge::query()->sole()->minutes)->toBe(210);
+});
