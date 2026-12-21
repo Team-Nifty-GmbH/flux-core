@@ -132,6 +132,17 @@ trait InteractsWithMedia
         return $this->calculateTree($undotted);
     }
 
+    public function getMediaDiskName(string $collectionName = 'default'): string
+    {
+        if ($collectionDisk = $this->getMediaCollection($collectionName)?->diskName) {
+            return $collectionDisk;
+        }
+
+        $disk = config('media-library.disk_name');
+
+        return $disk === 'public' && $this->storesMediaPrivately() ? 'local' : $disk;
+    }
+
     public function getMediaModel(): string
     {
         return resolve_static(FluxMedia::class, 'class');
@@ -219,6 +230,11 @@ trait InteractsWithMedia
             ->keepOriginalImageFormat()
             ->quality(80)
             ->optimize();
+    }
+
+    public function storesMediaPrivately(): bool
+    {
+        return false;
     }
 
     protected function calculateTree(array $mediaCollections): array

@@ -106,6 +106,11 @@ class Comment extends FluxModel implements HasMedia, IsSubscribable, MentionsCon
         return ['comment'];
     }
 
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
+
     // Attributes
     protected function user(): Attribute
     {

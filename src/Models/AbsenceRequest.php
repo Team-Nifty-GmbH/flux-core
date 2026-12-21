@@ -351,6 +351,11 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
     }
 
     // Protected methods
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
+
     protected function getDayPartFractionByTime(Carbon $date): ?string
     {
         if ($this->day_part?->value === AbsenceRequestDayPartEnum::Time) {

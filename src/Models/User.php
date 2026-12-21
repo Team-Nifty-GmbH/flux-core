@@ -338,6 +338,11 @@ class User extends FluxAuthenticatable implements HasLocalePreference, HasMedia,
         Mail::to($this->email)->queue(MagicLoginLink::make($this->generateLoginLink()));
     }
 
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
+
     // Attributes
     protected function password(): Attribute
     {

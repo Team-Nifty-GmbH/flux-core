@@ -211,6 +211,11 @@ class Communication extends FluxModel implements HasMedia, OffersPrinting, Targe
             ->useDisk('local');
     }
 
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
+
     public function toSearchableArray(): array
     {
         return ScoutCustomize::make($this)

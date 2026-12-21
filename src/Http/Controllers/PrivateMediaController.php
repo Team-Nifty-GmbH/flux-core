@@ -8,6 +8,7 @@ use FluxErp\Support\MediaLibrary\StreamedFile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -16,13 +17,11 @@ class PrivateMediaController extends Controller
     public function __invoke(
         Request $request,
         Media $media,
-    ): Media|StreamedResponse|RedirectResponse {
+    ): BinaryFileResponse|StreamedResponse|RedirectResponse {
         $conversion = (string) $request->query('conversion', '');
 
         if (blank($conversion)) {
-            abort_unless(Storage::disk($media->disk)->exists($media->getPathRelativeToRoot()), 404);
-
-            return $media;
+            return $this->original($media);
         }
 
         abort_unless($media->hasGeneratedConversion($conversion), 404);
@@ -55,5 +54,34 @@ class PrivateMediaController extends Controller
             $fileName,
             ['Content-Disposition' => $disposition],
         );
+    }
+
+    protected function original(Media $media): BinaryFileResponse|StreamedResponse
+    {
+        $disk = Storage::disk($media->disk);
+        $path = $media->getPathRelativeToRoot();
+
+        abort_unless($disk->exists($path), 404);
+
+        $headers = [
+            'Content-Disposition' => ContentDisposition::make(
+                HeaderUtils::DISPOSITION_INLINE,
+                $media->file_name,
+            ),
+            'Content-Type' => $disk->mimeType($path) ?: 'application/octet-stream',
+            'X-Content-Type-Options' => 'nosniff',
+        ];
+
+        if ($headers['Content-Type'] !== 'application/pdf') {
+            $headers['Content-Security-Policy'] = 'sandbox';
+        }
+
+        if ($media->getDiskDriverName() !== 'local') {
+            return StreamedFile::response($disk, $path, $media->file_name, $headers);
+        }
+
+        return response()
+            ->file($disk->path($path), $headers)
+            ->setPrivate();
     }
 }

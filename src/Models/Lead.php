@@ -262,6 +262,11 @@ class Lead extends FluxModel implements Calendarable, HasMedia, InteractsWithDat
         }
     }
 
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
+
     public function toCalendarEvent(?array $info = null): array
     {
         return [

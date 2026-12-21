@@ -188,6 +188,11 @@ class Ticket extends FluxModel implements HasMedia, InteractsWithDataTables, IsS
         return $this->detailRoute();
     }
 
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
+
     public function toSearchableArray(): array
     {
         return ScoutCustomize::make($this)

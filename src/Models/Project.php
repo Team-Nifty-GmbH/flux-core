@@ -175,6 +175,11 @@ class Project extends FluxModel implements Calendarable, HasMedia, InteractsWith
         return $this->detailRoute();
     }
 
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
+
     public function toCalendarEvent(?array $info = null): array
     {
         return [

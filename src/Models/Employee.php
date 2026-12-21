@@ -547,6 +547,11 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
             ->useDisk('local');
     }
 
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
+
     public function syncWorkTimes(): void
     {
         $workTimes = resolve_static(WorkTime::class, 'query')

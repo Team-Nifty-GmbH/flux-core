@@ -101,4 +101,19 @@ class MediaFolder extends FluxModel implements HasMedia
             ])
         );
     }
+
+    public function storesMediaPrivately(): bool
+    {
+        return resolve_static(MediaFolderModel::class, 'query')
+            ->whereIntegerInRaw('media_folder_id', array_merge([$this->getKey()], $this->ancestorKeys()))
+            ->distinct()
+            ->pluck('model_type')
+            ->contains(function (string $modelType): bool {
+                $model = morphed_model($modelType);
+
+                return $model
+                    && method_exists($model, 'storesMediaPrivately')
+                    && app($model)->storesMediaPrivately();
+            });
+    }
 }

@@ -1619,6 +1619,11 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
         return $this->resolveMailableInvoiceAddress();
     }
 
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
+
     public function totalPaid(): string|float|int
     {
         $paid = $this->transactions()

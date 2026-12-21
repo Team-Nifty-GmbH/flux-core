@@ -161,4 +161,9 @@ class Transaction extends FluxModel implements HasMedia, InteractsWithDataTables
             ->acceptsMimeTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/svg+xml'])
             ->singleFile();
     }
+
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
 }

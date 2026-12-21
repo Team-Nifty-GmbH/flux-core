@@ -178,6 +178,11 @@ class Loan extends FluxModel implements HasMedia, InteractsWithDataTables
             : '0.00';
     }
 
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
+
     public function usedExtraRepayments(int $year): string
     {
         return bcround(

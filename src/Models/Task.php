@@ -293,6 +293,11 @@ class Task extends FluxModel implements Calendarable, HasMedia, InteractsWithDat
             ->performOnCollections('files');
     }
 
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
+
     public function toCalendarEvent(?array $info = null): array
     {
         return [
