@@ -2,6 +2,8 @@
 
 namespace FluxErp\Rulesets\MailMessage;
 
+use FluxErp\Enums\CommunicationTypeEnum;
+use FluxErp\Models\Communication;
 use FluxErp\Models\EmailTemplate;
 use FluxErp\Models\Language;
 use FluxErp\Models\MailAccount;
@@ -42,6 +44,12 @@ class SendMailRuleset extends FluxRuleset
                 'nullable',
                 'integer',
                 app(ModelExists::class, ['model' => Language::class]),
+            ],
+            'reply_to_communication_id' => [
+                'nullable',
+                'integer',
+                app(ModelExists::class, ['model' => Communication::class])
+                    ->where('communication_type_enum', CommunicationTypeEnum::Mail),
             ],
             'to' => 'required|array',
             'to.*' => 'email|distinct',

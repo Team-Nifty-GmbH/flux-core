@@ -18,6 +18,8 @@ trait HasAttributeTranslations
 {
     public ?array $translations = null;
 
+    protected ?int $pendingTranslationLanguageId = null;
+
     abstract protected function translatableAttributes(): array;
 
     public static function getTranslatableAttributes(): array
@@ -34,27 +36,34 @@ trait HasAttributeTranslations
                 return;
             }
 
-            $model->localize($languageId);
+            $model->pendingTranslationLanguageId = $languageId;
         });
 
         static::saving(function (Model $model): void {
             $languageId = static::resolveLanguageId();
 
-            if (is_null($languageId) || $model->translations !== null) {
+            if (is_null($languageId)
+                || $model->translations !== null
+                || ! is_null($model->pendingTranslationLanguageId)
+            ) {
                 return;
             }
 
             foreach ($model->translatableAttributes() as $translatableAttribute) {
+                if (! array_key_exists($translatableAttribute, $model->getAttributes())) {
+                    continue;
+                }
+
                 $value = $model->getAttribute($translatableAttribute);
 
-                if (is_null($value)) {
+                if (is_null($value) && ! $model->exists) {
                     continue;
                 }
 
                 $model->translations[] = [
                     'language_id' => $languageId,
                     'attribute' => $translatableAttribute,
-                    'value' => (string) $value,
+                    'value' => is_null($value) ? null : (string) $value,
                 ];
 
                 if ($model->exists) {
@@ -67,6 +76,8 @@ trait HasAttributeTranslations
             if (! $model->translations) {
                 return;
             }
+
+            $existingTranslationIds = null;
 
             foreach ($model->translations as $translation) {
                 if (blank(data_get($translation, 'value'))
@@ -83,12 +94,16 @@ trait HasAttributeTranslations
                         true
                     )
                 ) {
-                    if ($attributeTranslationId = $model->attributeTranslations()
-                        ->where('language_id', data_get($translation, 'language_id'))
-                        ->where('attribute', data_get($translation, 'attribute'))
-                        ->latest('id')
-                        ->value('id')
-                    ) {
+                    $existingTranslationIds ??= $model->attributeTranslations()
+                        ->orderBy('id')
+                        ->get(['id', 'language_id', 'attribute'])
+                        ->mapWithKeys(fn (AttributeTranslation $attributeTranslation): array => [
+                            $attributeTranslation->language_id . '|' . $attributeTranslation->attribute => $attributeTranslation->getKey(),
+                        ]);
+
+                    $translationKey = data_get($translation, 'language_id') . '|' . data_get($translation, 'attribute');
+
+                    if ($attributeTranslationId = $existingTranslationIds->pull($translationKey)) {
                         DeleteAttributeTranslation::make([
                             'id' => $attributeTranslationId,
                         ])
@@ -121,12 +136,18 @@ trait HasAttributeTranslations
                 return null;
             }
 
-            $languageId = Cache::memo()->rememberForever(
-                'language_id_' . $locale,
-                fn () => resolve_static(Language::class, 'query')
+            $cacheKey = 'language_id_' . $locale;
+            $languageId = Cache::memo()->get($cacheKey);
+
+            if (is_null($languageId)) {
+                $languageId = resolve_static(Language::class, 'query')
                     ->where('language_code', $locale)
-                    ->value('id')
-            );
+                    ->value('id') ?? 0;
+
+                Cache::memo()->put($cacheKey, $languageId, $languageId ? null : now()->addMinutes(10));
+            }
+
+            $languageId = (int) $languageId ?: null;
         }
 
         if ($languageId === $default?->getKey()) {
@@ -183,6 +204,8 @@ trait HasAttributeTranslations
             ->pluck('value', 'attribute')
             ->toArray();
 
+        $translations = array_intersect_key($translations, $this->getAttributes());
+
         if ($translations) {
             $this->fill($translations);
         }
@@ -193,5 +216,13 @@ trait HasAttributeTranslations
     public function newCollection(array $models = []): Collection
     {
         return app(TranslatableCollection::class, ['items' => $models]);
+    }
+
+    public function pullPendingTranslationLanguageId(): ?int
+    {
+        $languageId = $this->pendingTranslationLanguageId;
+        $this->pendingTranslationLanguageId = null;
+
+        return $languageId;
     }
 }

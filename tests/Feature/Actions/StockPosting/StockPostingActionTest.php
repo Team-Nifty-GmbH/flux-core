@@ -182,3 +182,48 @@ test('create stock posting attaches a newly created serial number to the given a
     expect(SerialNumber::query()->whereKey($posting->serial_number_id)->first()->addresses()->pluck('addresses.id')->all())
         ->toBe([$address->getKey()]);
 });
+
+test('a manual withdrawal takes its amount out of the remaining stock', function (): void {
+    $receipt = CreateStockPosting::make([
+        'warehouse_id' => $this->warehouse->getKey(),
+        'product_id' => $this->product->getKey(),
+        'posting' => 9500,
+    ])->validate()->execute();
+
+    CreateStockPosting::make([
+        'warehouse_id' => $this->warehouse->getKey(),
+        'product_id' => $this->product->getKey(),
+        'posting' => -100,
+    ])->validate()->execute();
+
+    expect(StockPosting::query()->where('product_id', $this->product->getKey())->sum('posting'))->toEqual(9400)
+        ->and($receipt->refresh()->remaining_stock)->toEqual(9400);
+});
+
+test('a manual withdrawal from a lot only takes stock of that lot', function (): void {
+    $lot = Lot::factory()->create(['product_id' => $this->product->getKey()]);
+    $otherLot = Lot::factory()->create(['product_id' => $this->product->getKey()]);
+
+    $otherReceipt = CreateStockPosting::make([
+        'warehouse_id' => $this->warehouse->getKey(),
+        'product_id' => $this->product->getKey(),
+        'lot_id' => $otherLot->getKey(),
+        'posting' => 5,
+    ])->validate()->execute();
+    $receipt = CreateStockPosting::make([
+        'warehouse_id' => $this->warehouse->getKey(),
+        'product_id' => $this->product->getKey(),
+        'lot_id' => $lot->getKey(),
+        'posting' => 5,
+    ])->validate()->execute();
+
+    CreateStockPosting::make([
+        'warehouse_id' => $this->warehouse->getKey(),
+        'product_id' => $this->product->getKey(),
+        'lot_id' => $lot->getKey(),
+        'posting' => -2,
+    ])->validate()->execute();
+
+    expect($receipt->refresh()->remaining_stock)->toEqual(3)
+        ->and($otherReceipt->refresh()->remaining_stock)->toEqual(5);
+});

@@ -1,11 +1,14 @@
 <?php
 
+use FluxErp\Enums\LedgerAccountTypeEnum;
 use FluxErp\Enums\PropertyTypeEnum;
 use FluxErp\Enums\StockRemovalStrategyEnum;
 use FluxErp\Livewire\Product\Product;
 use FluxErp\Models\Address;
 use FluxErp\Models\Contact;
 use FluxErp\Models\Language;
+use FluxErp\Models\LedgerAccount;
+use FluxErp\Models\Pivots\ProductSupplier;
 use FluxErp\Models\Price;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\Product as ProductModel;
@@ -13,6 +16,7 @@ use FluxErp\Models\ProductCrossSelling;
 use FluxErp\Models\ProductProperty;
 use FluxErp\Models\Tag;
 use FluxErp\Models\VatRate;
+use FluxErp\Tests\Livewire\Product\ProductRelabeledSupplierTestClass;
 use Illuminate\Support\Facades\Session;
 use Livewire\Livewire;
 
@@ -154,6 +158,22 @@ test('save product successfully', function (): void {
     $this->product->refresh();
     expect($this->product->name)->toEqual('Updated Product Name');
     expect($this->product->description)->toEqual('Updated description');
+});
+
+test('save product with revenue account', function (): void {
+    $revenueAccount = LedgerAccount::factory()->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'ledger_account_type_enum' => LedgerAccountTypeEnum::Revenue,
+    ]);
+
+    Livewire::test(Product::class, ['id' => $this->product->id])
+        ->set('product.ledger_account_id', $revenueAccount->getKey())
+        ->call('save')
+        ->assertOk()
+        ->assertHasNoErrors()
+        ->assertReturned(true);
+
+    expect($this->product->refresh()->ledger_account_id)->toBe($revenueAccount->getKey());
 });
 
 test('save product validation fails', function (): void {
@@ -317,6 +337,16 @@ test('the packaging ean field reaches the supplier block', function (): void {
     Livewire::test(Product::class, ['id' => $this->product->id])
         ->assertOk()
         ->assertSeeHtml('supplier.packaging_ean');
+});
+
+test('the supplier block renders the fields the component declares', function (): void {
+    $component = Livewire::test(ProductRelabeledSupplierTestClass::class, ['id' => $this->product->id])
+        ->assertOk()
+        ->assertSee('Remark for the buyer');
+
+    foreach (resolve_static(ProductSupplier::class, 'pivotColumns') as $column) {
+        $component->assertSeeHtml('supplier.' . $column);
+    }
 });
 
 test('the price per basic unit reaches the prices tab', function (): void {
@@ -493,4 +523,15 @@ test('adding a property keeps the existing ones when the form holds them as a pl
 
     expect($this->product->productProperties()->pluck('product_properties.id')->sort()->values()->all())
         ->toBe($expected);
+});
+
+test('the general tab offers the serial number switch and saves it', function (): void {
+    Livewire::test(Product::class, ['id' => $this->product->id])
+        ->assertSeeHtml('wire:model="product.has_serial_numbers"')
+        ->set('product.has_serial_numbers', true)
+        ->call('save')
+        ->assertOk()
+        ->assertHasNoErrors();
+
+    expect($this->product->refresh()->has_serial_numbers)->toBeTrue();
 });

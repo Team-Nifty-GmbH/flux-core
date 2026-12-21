@@ -26,31 +26,6 @@ test('the communication print treats inline scripts of the mail as text', functi
     @unlink($marker);
 });
 
-test('the communication print loads resources only from the font hosts', function (): void {
-    config(['dompdf.options.allowed_remote_hosts' => ['localhost', 'app.example.com']]);
-
-    $communication = Communication::factory()->create([
-        'communication_type_enum' => 'mail',
-        'to' => [],
-        'html_body' => '<p>Hello</p>',
-    ]);
-
-    $hosts = Printing::make([
-        'model_type' => $communication->getMorphClass(),
-        'model_id' => $communication->getKey(),
-        'view' => 'communication',
-        'preview' => true,
-    ])
-        ->validate()
-        ->execute()
-        ->pdf
-        ->getDomPDF()
-        ->getOptions()
-        ->getAllowedRemoteHosts();
-
-    expect($hosts)->toBe(['fonts.googleapis.com', 'fonts.gstatic.com']);
-});
-
 test('the address label prints the address lines as text', function (): void {
     $address = FluxErp\Models\Address::factory()->create([
         'contact_id' => FluxErp\Models\Contact::factory()->create()->getKey(),

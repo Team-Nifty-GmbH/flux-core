@@ -6,6 +6,7 @@ use BadMethodCallException;
 use FluxErp\Actions\Printing;
 use FluxErp\Livewire\Forms\CommunicationForm;
 use FluxErp\Models\Communication;
+use FluxErp\Models\MailAccount;
 use FluxErp\Models\Media;
 use FluxErp\Models\Tenant;
 use FluxErp\Models\User;
@@ -18,6 +19,7 @@ use Illuminate\Mail\Attachment;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
+use Illuminate\Mail\Mailables\Headers;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Cache;
 use Laravel\SerializableClosure\SerializableClosure;
@@ -43,11 +45,20 @@ class GenericMail extends Mailable
             }
         }
 
-        $this->tenant ??= data_get($this->mailMessageForm, 'tenant_id')
-            ? resolve_static(Tenant::class, 'query')
-                ->whereKey(data_get($this->mailMessageForm, 'tenant_id'))
-                ->first()
-            : resolve_static(Tenant::class, 'default');
+        if ($tenantId = data_get($this->mailMessageForm, 'tenant_id')) {
+            $this->tenant ??= resolve_static(Tenant::class, 'query')
+                ->whereKey($tenantId)
+                ->first();
+        }
+
+        if ($mailAccountId = data_get($this->mailMessageForm, 'mail_account_id')) {
+            $this->tenant ??= resolve_static(MailAccount::class, 'query')
+                ->whereKey($mailAccountId)
+                ->first(['id', 'tenant_id'])
+                ?->tenant;
+        }
+
+        $this->tenant ??= resolve_static(Tenant::class, 'default');
 
         $this->mailMessageForm = $this->mailMessageForm instanceof Arrayable
             ? $this->mailMessageForm->toArray()
@@ -121,7 +132,7 @@ class GenericMail extends Mailable
             data_set(
                 $this->mailMessageForm,
                 'subject',
-                render_editor_blade(
+                render_mail_subject(
                     data_get($this->mailMessageForm, 'subject'),
                     $bladeParameters ?? []
                 )
@@ -149,6 +160,27 @@ class GenericMail extends Mailable
     {
         return new Content(
             markdown: 'flux::emails.generic',
+        );
+    }
+
+    public function headers(): Headers
+    {
+        $answeredMessageId = data_get($this->mailMessageForm, 'reply_to_communication_id')
+            ? resolve_static(Communication::class, 'query')
+                ->whereKey(data_get($this->mailMessageForm, 'reply_to_communication_id'))
+                ->value('message_id')
+            : null;
+
+        if (blank($answeredMessageId)) {
+            return new Headers();
+        }
+
+        // In-Reply-To and References thread the answer with the answered mail in every mail client.
+        $answeredMessageId = trim($answeredMessageId, '<>');
+
+        return new Headers(
+            references: [$answeredMessageId],
+            text: ['In-Reply-To' => '<' . $answeredMessageId . '>'],
         );
     }
 

@@ -62,7 +62,10 @@ class OrderCollection extends Collection
 
         $count = $items->count();
 
-        return '<div>' . $postalAddress . ($count > 1 ? ' (' . $count . ' ' . __('Orders') . ')' : '') . '</div>';
+        return '<div>'
+            . e($postalAddress)
+            . ($count > 1 ? ' (' . $count . ' ' . __('Orders') . ')' : '')
+            . '</div>';
     }
 
     protected function buildPopup(BaseCollection $items): string

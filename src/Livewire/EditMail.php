@@ -317,9 +317,21 @@ class EditMail extends Component
 
         if (! $this->multiple && $this->templateData) {
             try {
-                $renderedSubject = render_editor_blade($renderedSubject, $this->templateData);
-                $renderedHtmlBody = render_editor_blade($renderedHtmlBody, $this->templateData);
-                $renderedTextBody = render_editor_blade($renderedTextBody, $this->templateData);
+                $renderedSubject = e(render_mail_subject(
+                    $renderedSubject,
+                    $this->templateData,
+                    true
+                ));
+                $renderedHtmlBody = render_editor_blade(
+                    $renderedHtmlBody,
+                    $this->templateData,
+                    true
+                );
+                $renderedTextBody = render_editor_blade(
+                    $renderedTextBody,
+                    $this->templateData,
+                    true
+                );
             } catch (Exception $e) {
                 $this->toast()
                     ->error(__('Template rendering failed: ') . $e->getMessage())
@@ -745,10 +757,10 @@ class EditMail extends Component
         $renderedData = [];
 
         if (! blank(data_get($message, 'subject'))) {
-            $renderedData['subject'] = render_editor_blade(
+            $renderedData['subject'] = e(render_mail_subject(
                 html_entity_decode(data_get($message, 'subject')),
                 $bladeParams
-            );
+            ));
         }
 
         if (! blank(data_get($message, 'html_body'))) {

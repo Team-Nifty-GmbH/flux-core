@@ -130,6 +130,13 @@ class Order extends Component
                     ->whereHasTenant($this->order->tenant_id)
                     ->get(['id', 'name'])
                     ->toArray(),
+                'orderTypes' => resolve_static(OrderType::class, 'query')
+                    ->where('is_active', true)
+                    ->where('is_hidden', false)
+                    ->whereHasTenant($this->order->tenant_id)
+                    ->ordered()
+                    ->get(['id', 'name'])
+                    ->toArray(),
                 'languages' => resolve_static(Language::class, 'query')
                     ->get(['id', 'name'])
                     ->toArray(),
@@ -312,6 +319,7 @@ class Order extends Component
         $bankConnectionId = resolve_static(BankConnection::class, 'query')
             ->where('is_active', true)
             ->where('is_virtual', true)
+            ->orderByRaw('ledger_account_id IS NOT NULL')
             ->value('id');
 
         if (! $bankConnectionId) {
@@ -649,9 +657,10 @@ class Order extends Component
             'invoice_number',
         ];
 
+        // calculatePrices() also recalculates the payment state and balance of invoiced orders
         $order = resolve_static(OrderModel::class, 'query')
             ->whereKey($this->order->id)
-            ->first($columns);
+            ->first(array_merge($columns, ['payment_state', 'contract_total_amount']));
 
         $order->calculatePrices()->save();
 

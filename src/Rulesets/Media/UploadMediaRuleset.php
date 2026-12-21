@@ -3,6 +3,7 @@
 namespace FluxErp\Rulesets\Media;
 
 use FluxErp\Models\Media;
+use FluxErp\Rules\MediaSource;
 use FluxErp\Rules\MediaUploadType;
 use FluxErp\Rules\MorphClassExists;
 use FluxErp\Rules\MorphExists;
@@ -38,7 +39,10 @@ class UploadMediaRuleset extends FluxRuleset
                 'max:255',
                 Rule::in(array_keys(config('filesystems.disks'))),
             ],
-            'media' => 'required',
+            'media' => [
+                'required',
+                app(MediaSource::class),
+            ],
             'media_type' => ['sometimes', app(MediaUploadType::class)],
             'collection_name' => 'sometimes|required|string|max:255',
             'categories.*' => 'sometimes|array',

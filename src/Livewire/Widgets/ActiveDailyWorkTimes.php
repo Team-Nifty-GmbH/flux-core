@@ -5,9 +5,12 @@ namespace FluxErp\Livewire\Widgets;
 use FluxErp\Livewire\Dashboard\Dashboard;
 use FluxErp\Livewire\Support\Widgets\ValueList;
 use FluxErp\Models\WorkTime;
+use FluxErp\Traits\Livewire\Widget\ShowsWorkedTime;
 
 class ActiveDailyWorkTimes extends ValueList
 {
+    use ShowsWorkedTime;
+
     public static function getCategory(): ?string
     {
         return 'Time Tracking';
@@ -24,7 +27,10 @@ class ActiveDailyWorkTimes extends ValueList
             ->where('is_daily_work_time', true)
             ->where('is_locked', false)
             ->where('is_pause', false)
-            ->with('user:id,name')
+            ->with([
+                'user:id,name',
+                'children' => fn ($query) => $query->where('is_pause', true),
+            ])
             ->get();
 
         $usersWithPause = resolve_static(WorkTime::class, 'query')
@@ -51,6 +57,7 @@ class ActiveDailyWorkTimes extends ValueList
                     )
                     . '<div>' . $item->user?->name . '</div>
                 </div>',
+            'subLabel' => $this->workedTimeSubLabel($item),
             'value' => $item->started_at
                 ->locale(app()->getLocale())
                 ->timezone(auth()->user()?->timezone ?? config('app.timezone'))

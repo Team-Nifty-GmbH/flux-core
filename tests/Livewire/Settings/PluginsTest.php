@@ -66,3 +66,16 @@ test('installing uploaded plugins only takes files uploaded through the form', f
 
     expect($upload::$received)->toBe(['first.zip']);
 });
+
+test('renders when composer reports no installed packages', function (): void {
+    $composer = Mockery::mock(FluxErp\Helpers\Composer::class);
+    $composer->shouldReceive('showAvailable')->andReturn([]);
+    $composer->shouldReceive('installed')->andReturn(['installed' => []]);
+    app()->instance('composer', $composer);
+    Illuminate\Support\Facades\Cache::forget('flux.plugins.available');
+
+    Livewire::withoutLazyLoading()
+        ->test(Plugins::class)
+        ->assertOk()
+        ->assertSet('installed', []);
+});

@@ -87,6 +87,25 @@
             :options="$this->vatRates"
             select="label:name|value:id"
         />
+        <x-select.styled
+            :label="__('Revenue Account')"
+            wire:model="product.ledger_account_id"
+            select="label:name|value:id|description:number"
+            unfiltered
+            :request="[
+                'url' => route('search', \FluxErp\Models\LedgerAccount::class),
+                'method' => 'POST',
+                'params' => [
+                    'where' => [
+                        [
+                            'ledger_account_type_enum',
+                            '=',
+                            \FluxErp\Enums\LedgerAccountTypeEnum::Revenue,
+                        ],
+                    ],
+                ],
+            ]"
+        />
     </x-card>
     <template x-for="priceList in $wire.priceLists">
         <x-card class="space-y-2.5">
