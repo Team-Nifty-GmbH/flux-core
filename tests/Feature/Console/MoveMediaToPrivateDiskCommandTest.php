@@ -5,6 +5,7 @@ use FluxErp\Jobs\ArtisanJob;
 use FluxErp\Models\Address;
 use FluxErp\Models\Contact;
 use FluxErp\Models\Currency;
+use FluxErp\Models\Employee;
 use FluxErp\Models\Media;
 use FluxErp\Models\MediaFolder;
 use FluxErp\Models\Order;
@@ -192,4 +193,37 @@ test('the update moves existing media and queues a second pass', function (): vo
 
     expect($media->refresh()->disk)->toBe('local');
     Queue::assertPushed(ArtisanJob::class, 1);
+});
+
+test('moves media in custom collections and in subfolders of an employee', function (): void {
+    $employee = app(Employee::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'firstname' => 'John',
+        'lastname' => 'Doe',
+        'employment_date' => '2025-01-01',
+    ]);
+    $folder = app(MediaFolder::class)->create(['name' => 'custom']);
+    $child = app(MediaFolder::class)->create(['name' => 'child', 'parent_id' => $folder->getKey()]);
+    $grandchild = app(MediaFolder::class)->create(['name' => 'grandchild', 'parent_id' => $child->getKey()]);
+    $employee->mediaFolders()->attach($folder->getKey());
+
+    $media = [
+        mediaOnPublicDisk($employee, 'custom'),
+        mediaOnPublicDisk($this->order, 'invoice.custom.nested'),
+        mediaOnPublicDisk($folder, $folder->slug),
+        mediaOnPublicDisk($child, $child->slug),
+        mediaOnPublicDisk($grandchild, $grandchild->slug),
+    ];
+
+    $this->artisan('flux:move-media-to-private-disk')
+        ->expectsOutputToContain('Media moved: 5')
+        ->assertSuccessful();
+
+    foreach ($media as $item) {
+        expect($item->refresh())
+            ->disk->toBe('local')
+            ->conversions_disk->toBe('local');
+    }
+
+    expect(contentsOf('public'))->toBe([]);
 });

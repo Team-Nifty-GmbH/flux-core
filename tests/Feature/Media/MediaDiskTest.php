@@ -2,6 +2,7 @@
 
 use FluxErp\Actions\Media\ReplaceMedia;
 use FluxErp\Actions\Media\UploadMedia;
+use FluxErp\Actions\MediaFolder\CreateMediaFolder;
 use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Models\AbsenceRequest;
 use FluxErp\Models\Address;
@@ -31,6 +32,7 @@ use FluxErp\Models\Tenant;
 use FluxErp\Models\Ticket;
 use FluxErp\Models\Transaction;
 use FluxErp\Models\User;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -81,6 +83,9 @@ test('document collections resolve to the private disk', function (string $model
     [Order::class, 'order-confirmation'],
     [Order::class, 'delivery-note'],
     [Order::class, 'default'],
+    [Order::class, 'invoice.custom.nested'],
+    [Employee::class, 'custom'],
+    [Employee::class, 'documents.custom'],
     [PurchaseInvoice::class, 'purchase_invoice'],
     [Transaction::class, 'attachment'],
     [SepaMandate::class, 'signed_mandate'],
@@ -177,4 +182,64 @@ test('a media folder uses the disk of the model its tree belongs to', function (
     expect($folder->getMediaDiskName())->toBe('local')
         ->and($child->getMediaDiskName())->toBe('local')
         ->and($catalog->getMediaDiskName())->toBe('public');
+});
+
+test('files in custom folders and subfolders of an employee are stored on the private disk', function (): void {
+    $employee = app(Employee::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'firstname' => 'John',
+        'lastname' => 'Doe',
+        'employment_date' => '2025-01-01',
+    ]);
+
+    $createFolder = fn (string $name, ?int $parentId = null): MediaFolder => CreateMediaFolder::make([
+        'name' => $name,
+        'parent_id' => $parentId,
+        'model_type' => $employee->getMorphClass(),
+        'model_id' => $employee->getKey(),
+    ])
+        ->validate()
+        ->execute();
+
+    $folder = $createFolder('Custom');
+    $child = $createFolder('Child', $folder->getKey());
+    $grandchild = $createFolder('Grandchild', $child->getKey());
+
+    foreach ([$folder, $child, $grandchild] as $target) {
+        $media = UploadMedia::make([
+            'model_type' => $target->getMorphClass(),
+            'model_id' => $target->getKey(),
+            'collection_name' => $target->slug,
+            'media' => UploadedFile::fake()->image('document.png', 800, 600),
+        ])
+            ->validate()
+            ->execute();
+
+        expect($media->refresh())
+            ->disk->toBe('local')
+            ->conversions_disk->toBe('local');
+    }
+
+    expect(Storage::disk('public')->allFiles())->toBe([]);
+});
+
+test('only catalog models and branding keep media on the public disk by default', function (): void {
+    $public = collect(Relation::morphMap())
+        ->filter(fn (string $class): bool => str_starts_with($class, 'FluxErp\\Models\\')
+            && method_exists($class, 'storesMediaPrivately')
+            && $class !== MediaFolder::class
+            && ! app($class)->storesMediaPrivately()
+        )
+        ->values()
+        ->sort()
+        ->values()
+        ->all();
+
+    expect($public)->toBe([
+        Category::class,
+        EmailTemplate::class,
+        Product::class,
+        Resource::class,
+        Tenant::class,
+    ]);
 });
