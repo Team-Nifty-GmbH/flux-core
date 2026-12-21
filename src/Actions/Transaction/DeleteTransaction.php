@@ -7,6 +7,7 @@ use FluxErp\Contracts\SupportsBulkExecution;
 use FluxErp\Models\Order;
 use FluxErp\Models\Transaction;
 use FluxErp\Rulesets\Transaction\DeleteTransactionRuleset;
+use Illuminate\Validation\ValidationException;
 
 class DeleteTransaction extends DispatchableFluxAction implements SupportsBulkExecution
 {
@@ -44,5 +45,21 @@ class DeleteTransaction extends DispatchableFluxAction implements SupportsBulkEx
             });
 
         return $deleted;
+    }
+
+    protected function validateData(): void
+    {
+        parent::validateData();
+
+        if (resolve_static(Transaction::class, 'query')
+            ->whereKey($this->getData('id'))
+            ->whereRelation('bankConnection', 'is_cash_book', true)
+            ->exists()
+        ) {
+            throw ValidationException::withMessages([
+                'id' => [__('A booking of a cash book cannot be deleted. Correct it with a counter booking.')],
+            ])
+                ->errorBag('deleteTransaction');
+        }
     }
 }
