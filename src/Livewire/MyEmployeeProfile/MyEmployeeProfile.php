@@ -5,6 +5,7 @@ namespace FluxErp\Livewire\MyEmployeeProfile;
 use FluxErp\Htmlables\TabButton;
 use FluxErp\Livewire\Employee\Employee;
 use FluxErp\Models\Employee as EmployeeModel;
+use FluxErp\Settings\CoreSettings;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class MyEmployeeProfile extends Employee
@@ -31,7 +32,7 @@ class MyEmployeeProfile extends Employee
 
     public function getTabs(): array
     {
-        return [
+        return array_values(array_filter([
             TabButton::make('employee.dashboard')
                 ->text(__('Dashboard'))
                 ->isLivewireComponent()
@@ -50,6 +51,11 @@ class MyEmployeeProfile extends Employee
                 ->text(__('Employee Days'))
                 ->isLivewireComponent()
                 ->wireModel('employee.id'),
+            app(CoreSettings::class)->show_work_time_corrections
+                ? TabButton::make('my-employee-profile.work-times')
+                    ->text(__('Work Times'))
+                    ->isLivewireComponent()
+                : null,
             TabButton::make('employee.attachments')
                 ->text(__('Attachments'))
                 ->isLivewireComponent()
@@ -58,6 +64,6 @@ class MyEmployeeProfile extends Employee
                 ->text(__('Comments'))
                 ->isLivewireComponent()
                 ->wireModel('employee.id'),
-        ];
+        ]));
     }
 }

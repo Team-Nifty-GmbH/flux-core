@@ -36,6 +36,9 @@ class CoreSettingsForm extends SettingsForm
 
     public ?string $license_key = null;
 
+    #[RenderAs(RenderAs::TOGGLE, label: 'Show employees the corrections of their work times')]
+    public bool $show_work_time_corrections = false;
+
     public static function commentModelOptions(): array
     {
         return collect(Relation::morphMap())

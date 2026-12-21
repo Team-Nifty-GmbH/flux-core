@@ -12,6 +12,7 @@ beforeEach(function (): void {
         'dashboard_time_frame' => TimeFrameEnum::ThisMonth,
         'license_key' => null,
         'formal_salutation' => false,
+        'show_work_time_corrections' => false,
     ]);
 
     $this->permissions = [
