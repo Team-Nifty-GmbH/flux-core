@@ -44,7 +44,7 @@ class UserForm extends FluxForm
 
     public bool $has_dark_mode = false;
 
-    public bool $is_active = false;
+    public bool $is_active = true;
 
     public ?int $language_id = null;
 
@@ -67,6 +67,8 @@ class UserForm extends FluxForm
     public ?array $printers = [];
 
     public array $roles = [];
+
+    public bool $send_invitation = false;
 
     public ?string $timezone = null;
 

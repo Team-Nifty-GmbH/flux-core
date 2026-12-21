@@ -6,6 +6,7 @@ use FluxErp\Enums\ComparisonTypeEnum;
 use FluxErp\Enums\TimeFrameEnum;
 use FluxErp\Facades\Widget;
 use FluxErp\Models\Role;
+use FluxErp\Models\Tenant;
 use FluxErp\Models\Widget as WidgetModel;
 use FluxErp\Support\Auth\PermissionSet;
 use FluxErp\Traits\Livewire\EnsureUsedInLivewire;
@@ -36,15 +37,20 @@ trait RendersWidgets
 
     public array $params = [
         'timeFrame' => TimeFrameEnum::ThisMonth,
-        'dateRange' => [],
+        'dateRange' => null,
         'comparisonType' => ComparisonTypeEnum::Auto,
-        'comparisonRange' => [],
+        'comparisonRange' => null,
+        'tenantId' => null,
     ];
 
     public bool $sync = false;
 
     #[Locked]
     public array $widgets = [];
+
+    protected bool $hasRoleDashboards = true;
+
+    protected bool $hasTenantSelector = false;
 
     public static function registerPreset(string $name, array $widgets): void
     {
@@ -90,7 +96,29 @@ trait RendersWidgets
     #[Computed]
     public function canEditRoleDashboards(): bool
     {
-        return PermissionSet::make()->allows(route_to_permission('settings.permissions', false));
+        return $this->hasRoleDashboards
+            && PermissionSet::make()->allows(route_to_permission('settings.permissions', false));
+    }
+
+    /**
+     * All and the tenants of the user, empty while there is nothing to choose.
+     */
+    #[Computed]
+    public function tenantOptions(): array
+    {
+        if (! $this->hasTenantSelector) {
+            return [];
+        }
+
+        $tenants = resolve_static(Tenant::class, 'query')
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->toArray();
+
+        return count($tenants) > 1
+            ? array_merge([['id' => null, 'name' => __('All')]], $tenants)
+            : [];
     }
 
     #[Js]
@@ -222,9 +250,14 @@ trait RendersWidgets
         );
     }
 
-    public function updatedParams(): void
+    public function updatedParams(mixed $value, ?string $key = null): void
     {
-        $this->dispatch('dashboard-params-updated', params: $this->params);
+        if ($key === 'tenantId') {
+            $this->dispatch('dashboard-tenant-updated', tenantId: $value ? (int) $value : null);
+        } else {
+            $this->dispatch('dashboard-params-updated', params: $this->params);
+        }
+
         $this->skipRender();
     }
 

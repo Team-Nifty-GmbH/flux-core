@@ -6,6 +6,7 @@ use Carbon\Carbon;
 use FluxErp\Actions\FluxAction;
 use FluxErp\Models\WorkTime;
 use FluxErp\Rulesets\WorkTime\UpdateWorkTimeRuleset;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 
@@ -59,7 +60,11 @@ class UpdateWorkTime extends FluxAction
         if ($workTime->is_daily_work_time && $workTime->is_locked && ! $workTime->is_pause) {
             // if a daily work time pause is currently running delete it
             $pauseTime = resolve_static(WorkTime::class, 'query')
-                ->where('user_id', $workTime->user_id)
+                ->when(
+                    $workTime->user_id,
+                    fn (Builder $query) => $query->where('user_id', $workTime->user_id),
+                    fn (Builder $query) => $query->where('employee_id', $workTime->employee_id)
+                )
                 ->where('is_daily_work_time', true)
                 ->where('is_locked', false)
                 ->where('is_pause', true)
@@ -73,7 +78,11 @@ class UpdateWorkTime extends FluxAction
 
             // end all active work times for this user
             resolve_static(WorkTime::class, 'query')
-                ->where('user_id', $workTime->user_id)
+                ->when(
+                    $workTime->user_id,
+                    fn (Builder $query) => $query->where('user_id', $workTime->user_id),
+                    fn (Builder $query) => $query->where('employee_id', $workTime->employee_id)
+                )
                 ->where('is_locked', false)
                 ->where('id', '!=', $workTime->id)
                 ->get()

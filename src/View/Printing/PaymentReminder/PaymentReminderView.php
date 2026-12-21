@@ -21,10 +21,7 @@ class PaymentReminderView extends PrintableView
     {
         return view('print::payment-reminder.payment-reminder', [
             'model' => $this->model,
-            'text' => Blade::render(
-                html_entity_decode($this->model->getPaymentReminderText()?->reminder_body ?? ''),
-                ['paymentReminder' => $this->model]
-            ),
+            'text' => $this->model->getPaymentReminderText()?->reminder_body,
             'subject' => Blade::render(
                 html_entity_decode(
                     $this->model->getPaymentReminderText()?->reminder_subject ?? $this->getSubject()

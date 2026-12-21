@@ -8,7 +8,9 @@ use FluxErp\Models\AbsenceRequest as AbsenceRequestModel;
 use FluxErp\Models\AbsenceType;
 use FluxErp\Models\Employee;
 use FluxErp\Models\Pivots\EmployeeWorkTimeModel;
+use FluxErp\Models\Token;
 use FluxErp\Models\WorkTimeModel;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
 test('renders successfully', function (): void {
@@ -214,4 +216,55 @@ test('can reject absence request', function (): void {
         ->assertReturned(true);
 
     expect($absenceRequest->refresh()->state->value)->toEqual('rejected');
+});
+
+test('status changes caused by an api token show the token name', function (): void {
+    $employee = app(Employee::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'user_id' => $this->user->getKey(),
+        'firstname' => 'Test',
+        'lastname' => 'Employee',
+        'is_active' => true,
+    ]);
+
+    $absenceType = app(AbsenceType::class)->create([
+        'name' => 'Krank',
+        'code' => 'KRK',
+        'color' => '#ef4444',
+        'employee_can_create' => EmployeeCanCreateEnum::Yes,
+        'affects_overtime' => false,
+        'affects_sick_leave' => true,
+        'affects_vacation' => false,
+        'is_active' => true,
+    ]);
+
+    $absenceRequest = app(AbsenceRequestModel::class)->create([
+        'employee_id' => $employee->getKey(),
+        'absence_type_id' => $absenceType->getKey(),
+        'state' => 'pending',
+        'day_part' => AbsenceRequestDayPartEnum::FullDay,
+        'start_date' => now()->addWeek(),
+        'end_date' => now()->addWeek(),
+    ]);
+    $token = app(Token::class)->create(['name' => 'printer-bridge']);
+
+    DB::table('activity_log')->insert([
+        'log_name' => 'absence_request_state_changes',
+        'description' => 'approved',
+        'subject_type' => morph_alias(AbsenceRequestModel::class),
+        'subject_id' => $absenceRequest->getKey(),
+        'causer_type' => morph_alias(Token::class),
+        'causer_id' => $token->getKey(),
+        'event' => 'approved',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $activities = Livewire::test(AbsenceRequest::class, ['id' => $absenceRequest->getKey()])
+        ->call('getStatusChanges')
+        ->get('activities');
+
+    expect(collect($activities)->pluck('causer.name')->all())->toContain('printer-bridge')
+        ->and(collect($activities)->firstWhere('causer.name', 'printer-bridge'))
+        ->toHaveKey('causer.avatar_url', null);
 });

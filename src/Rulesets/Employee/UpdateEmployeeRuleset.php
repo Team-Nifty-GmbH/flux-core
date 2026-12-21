@@ -2,6 +2,7 @@
 
 namespace FluxErp\Rulesets\Employee;
 
+use FluxErp\Enums\PaymentIntervalEnum;
 use FluxErp\Enums\SalaryTypeEnum;
 use FluxErp\Enums\SalutationEnum;
 use FluxErp\Models\Country;
@@ -9,6 +10,7 @@ use FluxErp\Models\Employee;
 use FluxErp\Models\EmployeeDepartment;
 use FluxErp\Models\Location;
 use FluxErp\Models\Scopes\UserTenantScope;
+use FluxErp\Models\Tenant;
 use FluxErp\Models\User;
 use FluxErp\Models\VacationCarryoverRule;
 use FluxErp\Rules\EnumRule;
@@ -48,6 +50,12 @@ class UpdateEmployeeRuleset extends FluxRuleset
                 'integer',
                 app(ModelExists::class, ['model' => Employee::class, 'subject' => Employee::class]),
             ],
+            'tenant_id' => [
+                'sometimes',
+                'required',
+                'integer',
+                app(ModelExists::class, ['model' => Tenant::class, 'subject' => Employee::class]),
+            ],
             'user_id' => [
                 'nullable',
                 'integer',
@@ -67,7 +75,7 @@ class UpdateEmployeeRuleset extends FluxRuleset
                 'nullable',
                 app(EnumRule::class, ['type' => SalutationEnum::class]),
             ],
-            'firstname' => 'sometimes|required|string|max:255',
+            'firstname' => 'nullable|string|max:255',
             'lastname' => 'sometimes|required|string|max:255',
             'date_of_birth' => 'nullable|date',
             'place_of_birth' => 'nullable|string|max:255',
@@ -83,7 +91,7 @@ class UpdateEmployeeRuleset extends FluxRuleset
             'tax_identification_number' => 'nullable|string|max:255',
             'employee_number' => 'nullable|string|max:255',
             'job_title' => 'nullable|string|max:255',
-            'employment_date' => 'sometimes|required|date',
+            'employment_date' => 'nullable|date',
             'termination_date' => 'nullable|date|after:employment_date',
             'probation_period_until' => 'nullable|date|after:employment_date',
             'fixed_term_contract_until' => 'nullable|date|after:employment_date',
@@ -98,10 +106,18 @@ class UpdateEmployeeRuleset extends FluxRuleset
                 'string',
                 app(EnumRule::class, ['type' => SalaryTypeEnum::class]),
             ],
-            'payment_interval' => 'nullable|string|in:weekly,biweekly,monthly,quarterly,annual',
+            'payment_interval' => [
+                'nullable',
+                'string',
+                app(EnumRule::class, ['type' => PaymentIntervalEnum::class]),
+            ],
             'hourly_rate' => [
                 'nullable',
                 app(Numeric::class, ['min' => 0]),
+            ],
+            'employer_contribution_rate' => [
+                'nullable',
+                app(Numeric::class, ['min' => 0, 'max' => 100]),
             ],
             'health_insurance' => 'nullable|string|max:255',
             'health_insurance_member_number' => 'nullable|string|max:255',

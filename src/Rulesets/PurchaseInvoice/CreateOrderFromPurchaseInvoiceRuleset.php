@@ -2,6 +2,7 @@
 
 namespace FluxErp\Rulesets\PurchaseInvoice;
 
+use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Models\Contact;
 use FluxErp\Models\Currency;
 use FluxErp\Models\Order;
@@ -73,7 +74,15 @@ class CreateOrderFromPurchaseInvoiceRuleset extends FluxRuleset
             'order_type_id' => [
                 'required',
                 'integer',
-                app(ModelExists::class, ['model' => OrderType::class]),
+                app(ModelExists::class, ['model' => OrderType::class])
+                    ->whereIn(
+                        'order_type_enum',
+                        array_filter(
+                            OrderTypeEnum::cases(),
+                            fn (OrderTypeEnum $orderTypeEnum) => $orderTypeEnum->isPurchase()
+                        )
+                    )
+                    ->where('is_active', true),
             ],
             'payment_type_id' => [
                 'required',
