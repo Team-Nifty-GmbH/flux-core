@@ -38,7 +38,7 @@ class BackfillWorkTimeSurcharges extends Command
         }
 
         $workTimeCount = 0;
-        $keptCount = 0;
+        $kept = [];
         $minutes = [];
 
         resolve_static(WorkTime::class, 'query')
@@ -49,13 +49,21 @@ class BackfillWorkTimeSurcharges extends Command
             ->where('is_daily_work_time', true)
             ->where('is_locked', true)
             ->where('is_pause', false)
-            ->select('id')
+            ->select(['id', 'employee_id', 'started_at'])
+            ->with('employee:id,name')
             ->lazyById()
-            ->each(function (WorkTime $workTime) use (&$workTimeCount, &$keptCount, &$minutes): void {
+            ->each(function (WorkTime $workTime) use ($timezone, &$workTimeCount, &$kept, &$minutes): void {
                 [$surcharges, $hasKept] = DB::transaction(fn (): array => $this->backfill($workTime->getKey()));
 
                 $workTimeCount += $surcharges ? 1 : 0;
-                $keptCount += $hasKept ? 1 : 0;
+
+                if ($hasKept) {
+                    $kept[] = [
+                        $workTime->getKey(),
+                        $workTime->employee?->name,
+                        $workTime->started_at->copy()->setTimezone($timezone)->toDateString(),
+                    ];
+                }
 
                 foreach ($surcharges as $surcharge) {
                     $typeId = data_get($surcharge, 'work_time_surcharge_type_id');
@@ -85,11 +93,12 @@ class BackfillWorkTimeSurcharges extends Command
             . $workTimeCount
         );
 
-        if ($keptCount) {
+        if ($kept) {
             warning(
                 'Work times left with their stored surcharges, although a new type would replace or shorten them: '
-                . $keptCount
+                . count($kept)
             );
+            table(['Work time', 'Employee', 'Date'], $kept);
         }
 
         return self::SUCCESS;

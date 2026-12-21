@@ -167,6 +167,7 @@ test('a higher type of the same kind does not pay the same minutes twice', funct
 
     $this->artisan('flux:backfill-work-time-surcharges', ['month' => '2026-06', '--force' => true])
         ->expectsOutputToContain('shorten them: 1')
+        ->expectsOutputToContain('2026-06-14')
         ->assertSuccessful();
 
     expect(WorkTimeSurcharge::query()->sole()->workTimeSurchargeType->name)->toBe('Sunday');
