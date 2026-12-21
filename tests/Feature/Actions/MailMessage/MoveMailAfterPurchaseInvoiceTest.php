@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
 beforeEach(function (): void {
+    config(['queue.default' => 'sync']);
+
     $this->remote = new class() implements MailSyncDriver, MovesMailMessages
     {
         public ?Throwable $failure = null;
