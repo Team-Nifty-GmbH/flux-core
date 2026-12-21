@@ -250,6 +250,7 @@ test('saving keeps users assigned while the order was open', function (): void {
 
 test('the invoice preview carries what the lightbox needs', function (): void {
     Storage::fake();
+    $this->freezeSecond();
 
     $this->order->update(['is_locked' => false, 'invoice_number' => null]);
 
