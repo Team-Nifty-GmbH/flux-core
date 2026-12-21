@@ -5,14 +5,45 @@ namespace FluxErp\Mail;
 use Closure;
 use FluxErp\Actions\MailFolder\UpdateMailFolder;
 use FluxErp\Contracts\MailSyncDriver;
+use FluxErp\Contracts\MovesMailMessages;
 use FluxErp\Contracts\ReportsSyncProgress;
 use FluxErp\Models\Communication;
 use FluxErp\Models\MailAccount;
 use FluxErp\Models\MailFolder;
+use Illuminate\Support\Arr;
+use RuntimeException;
+use Webklex\PHPIMAP\IMAP;
 
-class ImapMailSyncDriver implements MailSyncDriver, ReportsSyncProgress
+class ImapMailSyncDriver implements MailSyncDriver, MovesMailMessages, ReportsSyncProgress
 {
     protected ?Closure $progressCallback = null;
+
+    public function moveMessage(Communication $message, MailFolder $target): ?string
+    {
+        $client = $message->mailAccount->getImapClient()
+            ?? throw new RuntimeException('Mail account ' . $message->mail_account_id . ' is not connected.');
+
+        $source = $message->mailFolder;
+        $status = $client->openFolder($source->slug, true);
+
+        if ($source->uid_validity && (int) data_get($status, 'uidvalidity') !== $source->uid_validity) {
+            throw new RuntimeException('The uids of mail folder ' . $source->getKey() . ' changed, sync it first.');
+        }
+
+        $response = $client->getConnection()
+            ->moveMessage($target->slug, (int) $message->message_uid, null, IMAP::ST_UID)
+            ->validatedData();
+
+        if (! preg_match(
+            '/\[COPYUID \d+ \d+ (\d+)]/i',
+            implode("\n", Arr::flatten(Arr::wrap($response))),
+            $matches
+        )) {
+            throw new RuntimeException('The mail server did not confirm moving mail ' . $message->getKey() . '.');
+        }
+
+        return $matches[1];
+    }
 
     public function syncFolders(MailAccount $account): array
     {

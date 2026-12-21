@@ -114,7 +114,7 @@ class MessageSendingEventSubscriber
         try {
             $mailAccount = $this->sendingMailAccount($event->message, data_get($communicationForm, 'mail_account_id'));
 
-            if ($mailAccount) {
+            if ($mailAccount?->usesImap()) {
                 dispatch(app(
                     AppendMailToSentFolderJob::class,
                     ['mailAccount' => $mailAccount, 'message' => $event->sent->toString()]

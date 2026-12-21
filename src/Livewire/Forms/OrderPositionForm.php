@@ -53,9 +53,13 @@ class OrderPositionForm extends FluxForm
 
     public bool $is_free_text = false;
 
+    public bool $is_lot_tracked = false;
+
     public bool $is_net = true;
 
     public ?int $ledger_account_id = null;
+
+    public ?int $lot_id = null;
 
     public ?string $margin = null;
 
@@ -91,6 +95,8 @@ class OrderPositionForm extends FluxForm
     public ?string $slug_position = null;
 
     public ?int $sort_number = null;
+
+    public ?int $storage_area_id = null;
 
     public null|string|float $total_base_gross_price = null;
 

@@ -73,6 +73,22 @@ test('parseRepeatStringToArray for months with day', function (): void {
     expect($result['monthly'])->toBe('day');
 });
 
+test('parseRepeatStringToArray for weeks with weekdays', function (): void {
+    $result = Helper::parseRepeatStringToArray('next Mon +1 weeks,next Wed +1 weeks');
+
+    expect($result['unit'])->toBe('weeks');
+    expect($result['interval'])->toBe(2);
+    expect($result['weekdays'])->toBe(['Mon', 'Wed']);
+});
+
+test('parseRepeatStringToArray for weeks without weekday', function (): void {
+    $result = Helper::parseRepeatStringToArray('+2 weeks');
+
+    expect($result['unit'])->toBe('weeks');
+    expect($result['interval'])->toBe(2);
+    expect($result['weekdays'])->toBe([]);
+});
+
 test('classExists returns class for valid model', function (): void {
     $result = Helper::classExists('Order', isModel: true);
 
@@ -89,4 +105,16 @@ test('classExists returns full class when already FQCN', function (): void {
     $result = Helper::classExists(FluxErp\Models\Order::class, isModel: true);
 
     expect($result)->toBe(FluxErp\Models\Order::class);
+});
+
+test('parseRepeatStringToArray ignores weekday tokens that are no weekday', function (): void {
+    $result = Helper::parseRepeatStringToArray('next Monsoon +1 weeks');
+
+    expect($result['weekdays'])->toBe([]);
+});
+
+test('parseRepeatStringToArray rejects a fractional weekly interval', function (): void {
+    $result = Helper::parseRepeatStringToArray('next Mon +1.5 weeks');
+
+    expect($result['interval'])->toBeNull();
 });

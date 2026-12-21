@@ -8,11 +8,14 @@ use FluxErp\Models\BlockedFile;
 use FluxErp\Models\Communication;
 use FluxErp\Models\MailAccount;
 use FluxErp\Models\Tag;
+use FluxErp\Rules\MediaSource;
 use FluxErp\Rulesets\Communication\CreateCommunicationRuleset;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Spatie\MediaLibrary\MediaCollections\Exceptions\FileNameNotAllowed;
+use SplFileInfo;
 
 class CreateMailMessage extends FluxAction
 {
@@ -68,7 +71,8 @@ class CreateMailMessage extends FluxAction
                 $attachment['model_id'] = $mailMessage->id;
                 $attachment['model_type'] = app(Communication::class)->getMorphClass();
                 $attachment['collection_name'] = 'attachments';
-                $attachment['media_type'] ??= is_file(data_get($attachment, 'media', ''))
+                $attachment['media_type'] ??= data_get($attachment, 'media') instanceof SplFileInfo
+                    || resolve_static(MediaSource::class, 'isStagedPath', ['path' => data_get($attachment, 'media')])
                     ? null
                     : 'string';
 
@@ -80,7 +84,7 @@ class CreateMailMessage extends FluxAction
                     UploadMedia::make($attachment)
                         ->validate()
                         ->execute();
-                } catch (FileNameNotAllowed $exception) {
+                } catch (FileNameNotAllowed|ValidationException $exception) {
                     Log::warning('Skipped mail attachment: ' . $exception->getMessage(), [
                         'communication_id' => $mailMessage->getKey(),
                         'file_name' => data_get($attachment, 'file_name'),

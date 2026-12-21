@@ -13,6 +13,8 @@ class AttachmentRuleset extends FluxRuleset
         return array_merge(
             [
                 'attachments' => 'array',
+                // the communication actions store a string as file content, never read it as a path
+                'attachments.*.media' => 'required',
             ],
             Arr::prependKeysWith(
                 Arr::except(
@@ -21,6 +23,7 @@ class AttachmentRuleset extends FluxRuleset
                         'model_id',
                         'model_type',
                         'collection_name',
+                        'media',
                         'media_type',
                         'parent_id',
                     ]
