@@ -402,6 +402,23 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
         return $workHours;
     }
 
+    public function getWorkedDates(Carbon $start, Carbon $end): array
+    {
+        $timezone = config('flux.display_timezone') ?? config('app.timezone');
+
+        return $this->workTimes()
+            ->where('is_daily_work_time', true)
+            ->where('is_pause', false)
+            ->where('total_time_ms', '>', 0)
+            ->where('started_at', '>=', Carbon::parse($start->toDateString(), $timezone)->utc())
+            ->where('started_at', '<', Carbon::parse($end->toDateString(), $timezone)->addDay()->utc())
+            ->pluck('started_at')
+            ->map(fn (CarbonInterface $startedAt) => $startedAt->copy()->setTimezone($timezone)->toDateString())
+            ->unique()
+            ->values()
+            ->all();
+    }
+
     public function getWorkTimeModel(?Carbon $date = null): ?WorkTimeModel
     {
         return $this->getWorkTimeModelAssignment($date)?->workTimeModel;

@@ -237,6 +237,7 @@ class CloseEmployeeDay extends FluxAction
             ->whereDate('date', $date)
             ->first();
 
+        $wasPresent = bccomp($employeeDay?->actual_hours ?? 0, 0) === 1;
         $dayData = static::calculateDayData($employee, $date);
         $workTimes = $dayData->pull('work_times');
         $absenceRequests = $dayData->pull('absence_requests');
@@ -262,6 +263,16 @@ class CloseEmployeeDay extends FluxAction
 
         $employeeDay->workTimes()->sync($workTimes);
         $employeeDay->absenceRequests()->sync($absenceRequests);
+
+        if ($wasPresent !== (bccomp($employeeDay->actual_hours, 0) === 1)
+            && $employee->getWorkTimeModel($date)?->has_flexible_work_days
+        ) {
+            resolve_static(AbsenceRequest::class, 'recalculateWeeks', [
+                'employeeId' => $employee->getKey(),
+                'start' => $date,
+                'end' => $date,
+            ]);
+        }
 
         return $employeeDay->withoutRelations()->fresh();
     }

@@ -31,7 +31,7 @@ class UpdateWorkTimeModelRuleset extends FluxRuleset
                 'required',
                 app(Numeric::class, ['min' => 0, 'max' => 365]),
             ],
-            'work_days_per_week' => 'nullable|required_if_accepted:has_flexible_work_days|integer|min:1|max:7',
+            'work_days_per_week' => 'nullable|integer|min:1|max:7',
             'max_overtime_hours' => [
                 'nullable',
                 app(Numeric::class, ['min' => 0]),

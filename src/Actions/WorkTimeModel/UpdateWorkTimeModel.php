@@ -6,6 +6,7 @@ use FluxErp\Actions\FluxAction;
 use FluxErp\Models\WorkTimeModel;
 use FluxErp\Rulesets\WorkTimeModel\UpdateWorkTimeModelRuleset;
 use Illuminate\Support\Arr;
+use Illuminate\Validation\ValidationException;
 
 class UpdateWorkTimeModel extends FluxAction
 {
@@ -64,6 +65,25 @@ class UpdateWorkTimeModel extends FluxAction
                 'cycle_weeks' => 1,
                 'max_overtime_hours' => null,
             ]);
+        }
+    }
+
+    protected function validateData(): void
+    {
+        parent::validateData();
+
+        $workTimeModel = resolve_static(WorkTimeModel::class, 'query')
+            ->whereKey($this->getData('id'))
+            ->first(['id', 'work_days_per_week', 'has_flexible_work_days'])
+            ->fill(Arr::only($this->getData(), ['work_days_per_week', 'has_flexible_work_days']));
+
+        if ($workTimeModel->has_flexible_work_days && ! $workTimeModel->work_days_per_week) {
+            throw ValidationException::withMessages([
+                'work_days_per_week' => [
+                    __('validation.required', ['attribute' => __('Work Days Per Week')]),
+                ],
+            ])
+                ->errorBag('updateWorkTimeModel');
         }
     }
 }

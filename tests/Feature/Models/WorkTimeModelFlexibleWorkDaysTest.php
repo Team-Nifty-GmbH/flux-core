@@ -1,7 +1,10 @@
 <?php
 
 use Carbon\Carbon;
+use FluxErp\Actions\AbsenceRequest\ApproveAbsenceRequest;
 use FluxErp\Actions\AbsenceRequest\CreateAbsenceRequest;
+use FluxErp\Actions\AbsenceRequest\RejectAbsenceRequest;
+use FluxErp\Actions\AbsenceRequest\RevokeAbsenceRequest;
 use FluxErp\Actions\EmployeeDay\CloseEmployeeDay;
 use FluxErp\Actions\WorkTimeModel\CreateWorkTimeModel;
 use FluxErp\Actions\WorkTimeModel\UpdateWorkTimeModel;
@@ -19,6 +22,7 @@ use FluxErp\Models\Holiday;
 use FluxErp\Models\Pivots\EmployeeWorkTimeModel;
 use FluxErp\Models\WorkTime;
 use FluxErp\Models\WorkTimeModel;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -370,4 +374,110 @@ test('moving only the dates of an approved absence updates the others of the wee
     $moved->fresh()->update(['start_date' => '2026-06-22', 'end_date' => '2026-06-22']);
 
     expect($rest->fresh()->work_days_affected)->toEqual(5);
+});
+
+test('worked days take places before absences', function (): void {
+    $sick = ($this->absenceType)(['name' => 'Sick', 'code' => 'SICK', 'affects_sick_leave' => true]);
+    foreach (range(15, 17) as $day) {
+        ($this->work)('2026-06-' . $day, 8);
+    }
+
+    expect(($this->absent)('2026-06-18', '2026-06-21', $sick)->work_days_affected)->toEqual(2)
+        ->and(($this->closeWeek)('2026-06-15'))->toEqual(0);
+});
+
+test('vacation on the weekend after a full work week costs nothing', function (): void {
+    $vacation = ($this->absent)('2026-06-20', '2026-06-21');
+    expect($vacation->work_days_affected)->toEqual(2);
+
+    foreach (range(15, 19) as $day) {
+        ($this->work)('2026-06-' . $day, 8);
+    }
+
+    expect(($this->closeWeek)('2026-06-15'))->toEqual(0)
+        ->and($vacation->fresh()->work_days_affected)->toEqual(0)
+        ->and(($this->used)())->toEqual(0);
+});
+
+test('a worked day inside a vacation is not used, half a day off shares the place of the work', function (): void {
+    ($this->work)('2026-06-15', 8);
+    ($this->work)('2026-06-22', 4);
+
+    expect(($this->absent)('2026-06-15', '2026-06-21')->work_days_affected)->toEqual(4)
+        ->and(($this->absent)('2026-06-22', dayPart: AbsenceRequestDayPartEnum::FirstHalf)->work_days_affected)
+        ->toEqual(0.5);
+});
+
+test('sick days count before vacation days', function (): void {
+    $sick = ($this->absenceType)(['name' => 'Sick', 'code' => 'SICK', 'affects_sick_leave' => true]);
+    $vacation = ($this->absent)('2026-06-15', '2026-06-19');
+    $sickLeave = ($this->absent)('2026-06-20', '2026-06-21', $sick);
+
+    expect($sickLeave->work_days_affected)->toEqual(2)
+        ->and($vacation->fresh()->work_days_affected)->toEqual(3)
+        ->and(($this->used)())->toEqual(3);
+});
+
+test('a change closes only days of its own weeks again', function (): void {
+    ($this->absent)('2026-06-01', '2026-06-21');
+    $days = $this->employee->employeeDays();
+    $days->clone()->update(['target_hours' => 1]);
+
+    ($this->absent)('2026-06-22');
+    app(AbsenceRequest::class)->create([
+        'employee_id' => $this->employee->getKey(),
+        'absence_type_id' => $this->vacation->getKey(),
+        'start_date' => '2026-06-15',
+        'end_date' => '2026-06-15',
+        'day_part' => AbsenceRequestDayPartEnum::FullDay,
+        'state' => AbsenceRequestStateEnum::Pending,
+    ]);
+    expect($days->clone()->where('target_hours', 1)->count())->toBe(21);
+
+    ($this->absent)('2026-06-15');
+    expect($days->clone()->whereDate('date', '<', '2026-06-15')->where('target_hours', 1)->count())->toBe(14)
+        ->and($days->clone()->whereBetween('date', ['2026-06-15', '2026-06-21'])->where('target_hours', 1)->count())
+        ->toBe(0);
+});
+
+test('approving, revoking and rejecting through the actions updates the week', function (): void {
+    $rest = ($this->absent)('2026-06-16', '2026-06-21');
+    $monday = app(AbsenceRequest::class)->create([
+        'employee_id' => $this->employee->getKey(),
+        'absence_type_id' => $this->vacation->getKey(),
+        'start_date' => '2026-06-15',
+        'end_date' => '2026-06-15',
+        'day_part' => AbsenceRequestDayPartEnum::FullDay,
+        'state' => AbsenceRequestStateEnum::Pending,
+    ]);
+    $affected = fn (): float => (float) $rest->fresh()->work_days_affected;
+
+    expect($affected())->toEqual(5);
+    ApproveAbsenceRequest::make(['id' => $monday->getKey()])->validate()->execute();
+    expect($affected())->toEqual(4);
+    RevokeAbsenceRequest::make(['id' => $monday->getKey()])->validate()->execute();
+    expect($affected())->toEqual(5);
+    RejectAbsenceRequest::make(['id' => $monday->getKey()])->validate()->execute();
+    expect($affected())->toEqual(5);
+});
+
+test('half a day in a full week leaves the other days', function (): void {
+    ($this->absent)('2026-06-15', dayPart: AbsenceRequestDayPartEnum::FirstHalf);
+
+    expect(($this->absent)('2026-06-16', '2026-06-21')->work_days_affected)->toEqual(4)
+        ->and(($this->used)())->toEqual(4.5);
+});
+
+test('an update cannot take the work days from a flexible model', function (): void {
+    UpdateWorkTimeModel::make(['id' => $this->workTimeModel->getKey(), 'work_days_per_week' => null])->validate();
+})->throws(ValidationException::class);
+
+test('an update can turn on flexible work days when the model has its work days', function (): void {
+    $this->workTimeModel->update(['has_flexible_work_days' => false]);
+
+    UpdateWorkTimeModel::make(['id' => $this->workTimeModel->getKey(), 'has_flexible_work_days' => true])
+        ->validate()
+        ->execute();
+
+    expect($this->workTimeModel->fresh()->has_flexible_work_days)->toBeTrue();
 });
