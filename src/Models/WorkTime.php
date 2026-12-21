@@ -379,6 +379,13 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
     {
         $this->workTimeSurcharges()->delete();
 
+        foreach ($this->getSurcharges() as $surcharge) {
+            $this->workTimeSurcharges()->create($surcharge);
+        }
+    }
+
+    public function getSurcharges(): array
+    {
         if (! $this->employee_id
             || ! $this->is_daily_work_time
             || ! $this->is_locked
@@ -386,7 +393,7 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
             || ! $this->ended_at
             || $this->trashed()
         ) {
-            return;
+            return [];
         }
 
         $types = resolve_static(WorkTimeSurchargeType::class, 'query')
@@ -394,7 +401,7 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
             ->get();
 
         if ($types->isEmpty()) {
-            return;
+            return [];
         }
 
         // Windows, weekdays and holidays are local, all minutes count for the employee day.
@@ -458,6 +465,8 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
             ? max(0, $grossSeconds - ($this->paused_time_ms ?? 0) / 1000) / $grossSeconds
             : 0;
 
+        $surcharges = [];
+
         foreach ($seconds as $typeId => $typeSeconds) {
             $type = $types->find($typeId);
             $minutes = (int) round($typeSeconds * $workedShare / 60);
@@ -466,15 +475,17 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
                 continue;
             }
 
-            $this->workTimeSurcharges()->create([
+            $surcharges[] = [
                 'employee_id' => $this->employee_id,
                 'work_time_surcharge_type_id' => $typeId,
                 'date' => $employeeDay,
                 'minutes' => $minutes,
                 'percentage' => $type->percentage,
                 'is_tax_free' => $type->is_tax_free,
-            ]);
+            ];
         }
+
+        return $surcharges;
     }
 
     public function toCalendarEvent(?array $info = null): array
