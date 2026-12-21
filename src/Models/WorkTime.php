@@ -13,6 +13,7 @@ use FluxErp\Traits\Model\Filterable;
 use FluxErp\Traits\Model\HasPackageFactory;
 use FluxErp\Traits\Model\HasParentChildRelations;
 use FluxErp\Traits\Model\HasUuid;
+use FluxErp\Traits\Model\LogsActivity;
 use FluxErp\Traits\Model\SoftDeletes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -25,13 +26,16 @@ use Throwable;
 
 class WorkTime extends FluxModel implements Calendarable, Targetable
 {
-    use Filterable, HasPackageFactory, HasParentChildRelations, HasUuid, SoftDeletes;
+    use Filterable, HasPackageFactory, HasParentChildRelations, HasUuid, LogsActivity, SoftDeletes;
 
     protected static function booted(): void
     {
         static::creating(function (WorkTime $workTime): void {
             $workTime->started_at = $workTime->started_at ?? now();
-            $workTime->user_id = $workTime->user_id ?? auth()->id();
+            // A work time booked for an employee without a login must not move to whoever is logged in.
+            if (is_null($workTime->employee_id)) {
+                $workTime->user_id = $workTime->user_id ?? auth()->id();
+            }
         });
 
         static::saving(function (WorkTime $workTime): void {
