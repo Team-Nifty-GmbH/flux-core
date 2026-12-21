@@ -58,6 +58,14 @@
                     />
                 </div>
 
+                <div class="sm:col-span-2">
+                    <x-toggle
+                        wire:model="workTimeModelForm.has_flexible_work_days"
+                        :label="__('Flexible Work Days')"
+                        :hint="__('Turn on for shift work on changing days. Absences count on any day up to the work days per week, overtime is counted against the weekly hours.')"
+                    />
+                </div>
+
                 <x-number
                     wire:model="workTimeModelForm.work_days_per_week"
                     :label="__('Work Days Per Week')"
@@ -117,7 +125,13 @@
         </x-card>
 
         {{-- Work Schedule Configuration --}}
-        <div x-show="$wire.workTimeModelForm.has_fixed_hours" x-cloak>
+        <div
+            x-show="
+                $wire.workTimeModelForm.has_fixed_hours &&
+                !$wire.workTimeModelForm.has_flexible_work_days
+            "
+            x-cloak
+        >
             <x-card :header="__('Weekly Schedule')">
                 <div
                     x-data="{

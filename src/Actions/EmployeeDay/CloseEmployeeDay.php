@@ -167,12 +167,21 @@ class CloseEmployeeDay extends FluxAction
             $actualHours
         );
 
-        if ($employee->salary_type === SalaryTypeEnum::Hourly && bccomp($plusMinusOvertimeHours, 0) === -1) {
+        if ($employee->salary_type === SalaryTypeEnum::Hourly
+            && ! $workTimeModel?->has_flexible_work_days
+            && bccomp($plusMinusOvertimeHours, 0) === -1
+        ) {
             $plusMinusOvertimeHours = 0;
         }
 
         if ($workTimeModel && ! $workTimeModel->has_fixed_hours) {
             $plusMinusOvertimeHours = 0;
+        }
+
+        if ($workTimeModel?->has_flexible_work_days) {
+            $isWorkDay = $wasPresent || $usedAbsenceRequests->contains(
+                fn (AbsenceRequest $absenceRequest) => $absenceRequest->getAffectedWorkDays($date, $date)->isNotEmpty()
+            );
         }
 
         $data = array_map(

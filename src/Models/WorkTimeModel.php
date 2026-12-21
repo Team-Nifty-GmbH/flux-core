@@ -23,6 +23,7 @@ class WorkTimeModel extends FluxModel
         return [
             'overtime_compensation' => OvertimeCompensationEnum::class,
             'has_fixed_hours' => 'boolean',
+            'has_flexible_work_days' => 'boolean',
             'is_active' => 'boolean',
         ];
     }
@@ -57,7 +58,7 @@ class WorkTimeModel extends FluxModel
             return $scheduledHours;
         }
 
-        if ($date && $this->schedules()->exists()) {
+        if ($date && ! $this->has_flexible_work_days && $this->schedules()->exists()) {
             return 0;
         }
 
@@ -74,6 +75,10 @@ class WorkTimeModel extends FluxModel
 
     public function getSchedule(CarbonInterface $date, ?CarbonInterface $cycleStartsAt = null): ?WorkTimeModelSchedule
     {
+        if ($this->has_flexible_work_days) {
+            return null;
+        }
+
         return $this->schedules()
             ->when(
                 $this->cycle_weeks > 1,

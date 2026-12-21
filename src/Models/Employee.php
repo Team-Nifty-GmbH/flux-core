@@ -445,8 +445,10 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
             return false;
         }
 
-        // Staff without fixed hours have no work days with target hours,
-        // absences like vacation still count on their usual work days.
+        if ($forAbsences && $assignment->workTimeModel->has_flexible_work_days) {
+            return true;
+        }
+
         if ($forAbsences && ! $assignment->workTimeModel->has_fixed_hours) {
             return $assignment->workTimeModel->work_days_per_week
                 && $date->dayOfWeekIso <= $assignment->workTimeModel->work_days_per_week;

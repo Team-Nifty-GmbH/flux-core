@@ -19,6 +19,8 @@ class WorkTimeModelForm extends FluxForm
 
     public bool $has_fixed_hours = true;
 
+    public bool $has_flexible_work_days = false;
+
     #[Locked]
     public ?int $id = null;
 
