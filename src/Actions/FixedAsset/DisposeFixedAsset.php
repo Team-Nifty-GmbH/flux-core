@@ -90,7 +90,9 @@ class DisposeFixedAsset extends FluxAction
         }
 
         if ($fixedAsset->externally_depreciated_until
-            && $disposedAt->copy()->endOfMonth()->lt($fixedAsset->externally_depreciated_until)
+            && $disposedAt->copy()
+                ->endOfMonth()
+                ->lt($fixedAsset->externally_depreciated_until)
         ) {
             $errors['disposed_at'][] = __('The disposal cannot be before the months depreciated elsewhere.');
         }
