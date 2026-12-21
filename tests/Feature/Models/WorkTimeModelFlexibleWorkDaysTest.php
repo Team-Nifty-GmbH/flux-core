@@ -481,3 +481,41 @@ test('an update can turn on flexible work days when the model has its work days'
 
     expect($this->workTimeModel->fresh()->has_flexible_work_days)->toBeTrue();
 });
+
+test('work on a holiday does not take a second place', function (): void {
+    $sick = ($this->absenceType)(['name' => 'Sick', 'code' => 'SICK', 'affects_sick_leave' => true]);
+    app(Holiday::class)->create([
+        'name' => 'Holiday',
+        'date' => '2026-06-17',
+        'day_part' => DayPartEnum::FullDay,
+        'is_active' => true,
+    ]);
+    foreach (range(15, 17) as $day) {
+        ($this->work)('2026-06-' . $day, 8);
+    }
+
+    expect(($this->absent)('2026-06-18', '2026-06-21', $sick)->work_days_affected)->toEqual(2)
+        ->and(($this->closeWeek)('2026-06-15'))->toEqual(8);
+});
+
+test('a removed work time gives its place back once the day is closed again', function (): void {
+    $workTime = ($this->work)('2026-06-15', 8);
+    $vacation = ($this->absent)('2026-06-16', '2026-06-21');
+    ($this->closeWeek)('2026-06-15');
+    expect($vacation->fresh()->work_days_affected)->toEqual(4);
+
+    $workTime->delete();
+    ($this->closeWeek)('2026-06-15');
+
+    expect($vacation->fresh()->work_days_affected)->toEqual(5);
+});
+
+test('a week over the end of a month is counted as one week', function (): void {
+    $vacation = ($this->absent)('2026-06-29', '2026-06-30');
+    foreach (['01', '02', '03', '04', '05'] as $day) {
+        ($this->work)('2026-07-' . $day, 8);
+    }
+
+    expect(($this->closeWeek)('2026-06-29'))->toEqual(0)
+        ->and($vacation->fresh()->work_days_affected)->toEqual(0);
+});

@@ -446,7 +446,8 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
                 fn (AbsenceRequest $absenceRequest) => $absenceRequest->absenceType?->affects_sick_leave
             );
 
-            if (in_array($date, $workedDates)
+            if ($isWorkDay
+                && in_array($date, $workedDates)
                 && $sickLeave->doesntContain(
                     fn (AbsenceRequest $absenceRequest) => $absenceRequest->day_part?->value
                         === AbsenceRequestDayPartEnum::FullDay
@@ -464,10 +465,7 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
 
         return $this->day_part?->value === AbsenceRequestDayPartEnum::FullDay
             ? $counted
-            : array_merge($counted, array_filter(
-                $worked,
-                fn (string $date) => $this->employee->isWorkDay(Carbon::parse($date), true)
-            ));
+            : array_merge($counted, $worked);
     }
 
     protected function getDailyWorkHours(Carbon $date): string|int|float
