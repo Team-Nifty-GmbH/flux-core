@@ -23,6 +23,11 @@ class UpdateMailFolderRuleset extends FluxRuleset
                 'integer',
                 app(ModelExists::class, ['model' => MailFolder::class, 'subject' => MailFolder::class]),
             ],
+            'purchase_invoice_mail_folder_id' => [
+                'nullable',
+                'integer',
+                app(ModelExists::class, ['model' => MailFolder::class]),
+            ],
             'remote_id' => 'nullable|string|max:255',
             'name' => 'sometimes|required|string|max:255',
             'slug' => 'sometimes|required|string|max:255',
