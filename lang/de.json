@@ -2054,6 +2054,7 @@
     "Only order positions from given order allowed.": "Nur Aufragspositionen des gegebenen Auftrags sind erlaubt.",
     "Only orders with a positive position amount can be adjusted.": "Nur Aufträge mit positiver Positionsmenge können angepasst werden.",
     "Only orders with exactly one position can be adjusted.": "Nur Aufträge mit genau einer Position können angepasst werden.",
+    "Only own work times can be changed.": "Nur eigene Arbeitszeiten können geändert werden.",
     "Only purchase orders can be financed.": "Nur Einkaufsaufträge können finanziert werden.",
     "Only storage areas marked as storage location can hold stock": "Nur als Lagerplatz markierte Fächer können Bestand aufnehmen",
     "Open": "Offen",
