@@ -716,6 +716,17 @@ if (! function_exists('render_editor_blade')) {
             $isTemplate ? html_entity_decode($html) : $html
         ) ?? $html;
 
+        if ($isTemplate) {
+            // The editor writes a variable as {{ <id> }} when it turns its content into plain text
+            $converted = preg_replace_callback(
+                '/\{\{\s*([\w.\-]+)\s*\}\}/',
+                fn (array $matches): string => ($expression = FluxErp\Facades\Editor::resolveById($matches[1]))
+                    ? '{{ ' . $expression . ' }}'
+                    : $matches[0],
+                $converted
+            ) ?? $converted;
+        }
+
         $rendered = $isTemplate
             ? Illuminate\Support\Facades\Blade::render($converted, $data)
             : $converted;
@@ -753,5 +764,24 @@ if (! function_exists('split_html_for_print')) {
     function split_html_for_print(?string $html): array
     {
         return app(FluxErp\Printing\HtmlPrintChunker::class)->chunk($html);
+    }
+}
+
+if (! function_exists('encrypted_attributes')) {
+    function encrypted_attributes(Illuminate\Database\Eloquent\Model $model): array
+    {
+        return array_keys(
+            array_filter(
+                $model->getCasts(),
+                fn (mixed $cast): bool => is_string($cast)
+                    && (
+                        str_starts_with($cast, 'encrypted')
+                        || str_starts_with(
+                            class_basename(Illuminate\Support\Str::before($cast, ':')),
+                            'AsEncrypted'
+                        )
+                    )
+            )
+        );
     }
 }

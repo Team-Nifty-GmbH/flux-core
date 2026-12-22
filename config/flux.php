@@ -17,6 +17,11 @@ return [
 
     'display_timezone' => env('FLUX_DISPLAY_TIMEZONE'),
 
+    'octane' => [
+        // FrankenPHP worker threads per instance. Unset keeps Octane's default (two per CPU).
+        'workers' => env('OCTANE_WORKERS'),
+    ],
+
     'meilisearch' => [
         'timeout' => (int) env('MEILISEARCH_TIMEOUT', 3),
     ],

@@ -33,11 +33,15 @@
         </x-slot>
     @endisset
 
-    {{-- Footer --}}
+    {{-- Footer: a package may hand in $mailFooter (plain text, e.g. via a view composer) --}}
     <x-slot:footer>
         <x-mail::footer>
-            © {{ date('Y') }} {{ $tenant->name }}.
-            @lang('All rights reserved.')
+            @if (filled($mailFooter ?? null))
+                {!! implode('<br>', array_map('e', preg_split('/\R/', trim($mailFooter)))) !!}
+            @else
+                © {{ date('Y') }} {{ $tenant->name }}.
+                @lang('All rights reserved.')
+            @endif
         </x-mail::footer>
     </x-slot>
 </x-mail::layout>
