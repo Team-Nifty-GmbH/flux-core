@@ -123,8 +123,9 @@ class UpdateWorkTime extends FluxAction
             && ! resolve_static(UpdateLockedWorkTime::class, 'canPerformAction', [false])
         ) {
             throw ValidationException::withMessages([
-                'id' => [__('Only own work times can be changed.')],
-            ])->errorBag('updateWorkTime');
+                'id' => ['Only own work times can be changed.'],
+            ])
+                ->errorBag('updateWorkTime');
         }
 
         if (($this->data['ended_at'] ?? false)
