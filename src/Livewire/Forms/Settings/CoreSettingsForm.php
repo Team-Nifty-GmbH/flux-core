@@ -36,6 +36,9 @@ class CoreSettingsForm extends SettingsForm
 
     public ?string $license_key = null;
 
+    #[RenderAs(type: RenderAs::TOGGLE, label: 'Show notifications as pop-up')]
+    public bool $notification_popups = true;
+
     #[RenderAs(RenderAs::TOGGLE, label: 'Show employees the corrections of their work times')]
     public bool $show_work_time_corrections = false;
 

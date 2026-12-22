@@ -447,6 +447,12 @@ class FluxServiceProvider extends ServiceProvider
             ]);
         }
 
+        // Octane passes octane.caddy.env to FrankenPHP after its own variables, so this wins over
+        // --workers and holds when Forge's Octane integration owns the daemon command.
+        if ($workers = (int) config('flux.octane.workers')) {
+            config(['octane.caddy.env.CADDY_SERVER_WORKER_DIRECTIVE' => 'num ' . $workers]);
+        }
+
         if ($this->app->runningInConsole()) {
             config([
                 'tinker.alias' => [
