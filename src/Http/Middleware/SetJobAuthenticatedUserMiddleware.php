@@ -12,7 +12,13 @@ class SetJobAuthenticatedUserMiddleware
     public function handle($job, Closure $next)
     {
         $previous = auth()->user();
-        $user = morph_to(Context::get('user'));
+        $context = Context::get('user');
+
+        // A job dispatched synchronously in its user's own request (broadcastNow, dispatchSync)
+        // already has that user, loading it again costs one query per job.
+        $user = $previous && $context === $previous->getMorphClass() . ':' . $previous->getAuthIdentifier()
+            ? $previous
+            : morph_to($context);
 
         if ($user instanceof Authenticatable) {
             if (! $previous || $previous->isNot($user)) {
