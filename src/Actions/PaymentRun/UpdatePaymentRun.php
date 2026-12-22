@@ -49,6 +49,31 @@ class UpdatePaymentRun extends FluxAction
         return $payment->withoutRelations()->fresh();
     }
 
+    protected function propagateStateToOrders(PaymentRun $paymentRun, string $newState): void
+    {
+        $targetState = match (true) {
+            in_array($newState, [Pending::$name, Successful::$name]) => InPayment::class,
+            in_array($newState, [NotSuccessful::$name, Discarded::$name]) => Open::class,
+            default => null,
+        };
+
+        if (! $targetState) {
+            return;
+        }
+
+        $paymentRun->orders()
+            ->each(function (Order $order) use ($targetState): void {
+                if ($order->payment_state->canTransitionTo($targetState)) {
+                    $order->payment_state->transitionTo($targetState);
+
+                    // Back from a run the order may still be partially paid
+                    if ($targetState === Open::class) {
+                        $order->calculatePaymentState()->save();
+                    }
+                }
+            });
+    }
+
     protected function validateData(): void
     {
         parent::validateData();
@@ -90,34 +115,13 @@ class UpdatePaymentRun extends FluxAction
         if ($invoiceNumbers->isNotEmpty()) {
             throw ValidationException::withMessages([
                 'orders' => [
-                    'The amount exceeds the open balance or the order is in another payment run: ' . $invoiceNumbers->implode(', '),
+                    __(
+                        'The amount exceeds the open balance or the order is in another payment run: :invoice_numbers',
+                        ['invoice_numbers' => $invoiceNumbers->implode(', ')]
+                    ),
                 ],
-            ])->errorBag('updatePaymentRun');
+            ])
+                ->errorBag('updatePaymentRun');
         }
-    }
-
-    protected function propagateStateToOrders(PaymentRun $paymentRun, string $newState): void
-    {
-        $targetState = match (true) {
-            in_array($newState, [Pending::$name, Successful::$name]) => InPayment::class,
-            in_array($newState, [NotSuccessful::$name, Discarded::$name]) => Open::class,
-            default => null,
-        };
-
-        if (! $targetState) {
-            return;
-        }
-
-        $paymentRun->orders()
-            ->each(function (Order $order) use ($targetState): void {
-                if ($order->payment_state->canTransitionTo($targetState)) {
-                    $order->payment_state->transitionTo($targetState);
-
-                    // Back from a run the order may still be partially paid
-                    if ($targetState === Open::class) {
-                        $order->calculatePaymentState()->save();
-                    }
-                }
-            });
     }
 }

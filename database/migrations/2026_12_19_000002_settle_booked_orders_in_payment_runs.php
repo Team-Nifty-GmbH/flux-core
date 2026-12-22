@@ -34,8 +34,5 @@ return new class() extends Migration
             ->update(['is_settled' => true]);
     }
 
-    public function down(): void
-    {
-        //
-    }
+    public function down(): void {}
 };
