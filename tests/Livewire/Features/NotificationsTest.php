@@ -359,3 +359,45 @@ test('accept notify and mark as read without any argument do nothing', function 
 
     expect($notification->refresh()->read_at)->toBeNull();
 });
+
+test('send notifications shows no toast when the user turned pop ups off', function (): void {
+    $this->user->update(['notification_popups' => false]);
+    $own = createNotification($this->user);
+
+    $component = Livewire::actingAs($this->user)
+        ->test(Notifications::class)
+        ->call('sendNotifications', [
+            ['title' => 'Bell only'],
+            ['id' => $own->getKey(), 'markAsRead' => true, 'title' => 'Bell only own'],
+        ]);
+
+    $dispatches = collect(data_get($component->effects, 'dispatches'));
+
+    expect($dispatches->where('name', 'ts-ui:toast')->count())->toBe(0)
+        ->and($dispatches->where('name', 'notifications-changed')->count())->toBe(1)
+        ->and($own->refresh()->read_at)->not->toBeNull();
+});
+
+test('send notifications follows the instance default when the user has no choice', function (): void {
+    FluxErp\Settings\CoreSettings::fake(['notification_popups' => false]);
+    $this->user->update(['notification_popups' => null]);
+
+    $component = Livewire::actingAs($this->user)
+        ->test(Notifications::class)
+        ->call('sendNotifications', [['title' => 'Instance default']]);
+
+    expect(collect(data_get($component->effects, 'dispatches'))->where('name', 'ts-ui:toast')->count())
+        ->toBe(0);
+});
+
+test('the user choice overrides the instance default', function (): void {
+    FluxErp\Settings\CoreSettings::fake(['notification_popups' => false]);
+    $this->user->update(['notification_popups' => true]);
+
+    $component = Livewire::actingAs($this->user)
+        ->test(Notifications::class)
+        ->call('sendNotifications', [['title' => 'User override']]);
+
+    expect(collect(data_get($component->effects, 'dispatches'))->where('name', 'ts-ui:toast')->count())
+        ->toBe(1);
+});
