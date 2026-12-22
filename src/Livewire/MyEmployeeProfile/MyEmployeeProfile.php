@@ -5,6 +5,7 @@ namespace FluxErp\Livewire\MyEmployeeProfile;
 use FluxErp\Htmlables\TabButton;
 use FluxErp\Livewire\Employee\Employee;
 use FluxErp\Models\Employee as EmployeeModel;
+use FluxErp\Settings\CoreSettings;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class MyEmployeeProfile extends Employee
@@ -50,6 +51,13 @@ class MyEmployeeProfile extends Employee
                 ->text(__('Employee Days'))
                 ->isLivewireComponent()
                 ->wireModel('employee.id'),
+            ...app(CoreSettings::class)->show_work_time_corrections
+                ? [
+                    TabButton::make('my-employee-profile.work-times')
+                        ->text(__('Work Times'))
+                        ->isLivewireComponent(),
+                ]
+                : [],
             TabButton::make('my-employee-profile.change-requests')
                 ->text(__('Change Requests'))
                 ->isLivewireComponent(),

@@ -103,20 +103,32 @@ class AttendanceOverviewRow extends Component
             );
         }
 
+        $timezone = config('flux.display_timezone') ?? config('app.timezone');
+        $from = $date
+            ? Carbon::parse($date->toDateString(), $timezone)
+            : Carbon::create($this->year, $this->month, tz: $timezone);
+        // Days and months are those of the display timezone, started_at is stored in app.timezone
+        $until = ($date ? $from->copy()->addDay() : $from->copy()->addMonth())
+            ->setTimezone(config('app.timezone'))
+            ->toDateTimeString();
+        $from = $from->setTimezone(config('app.timezone'))->toDateTimeString();
+
         SessionFilter::make(
             Livewire::new(resolve_static(WorkTimes::class, 'class'))->getCacheKey(),
             fn (Builder $query) => $query
                 ->where('employee_id', $employee->getKey())
                 ->where('is_daily_work_time', true)
-                ->when(
-                    $date,
-                    fn (Builder $query) => $query->whereDate('started_at', $date),
-                )
-                ->when(
-                    ! $date,
-                    fn (Builder $query) => $query
-                        ->whereMonth('started_at', $this->month)
-                        ->whereYear('started_at', $this->year)
+                // A pause counts for the day of its daily work time
+                ->where(fn (Builder $query) => $query
+                    ->where(fn (Builder $query) => $query
+                        ->whereNull('parent_id')
+                        ->where('started_at', '>=', $from)
+                        ->where('started_at', '<', $until)
+                    )
+                    ->orWhereHas('parent', fn (Builder $query) => $query
+                        ->where('started_at', '>=', $from)
+                        ->where('started_at', '<', $until)
+                    )
                 ),
             $name
         )
