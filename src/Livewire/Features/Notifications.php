@@ -3,6 +3,7 @@
 namespace FluxErp\Livewire\Features;
 
 use FluxErp\Models\Notification;
+use FluxErp\Settings\CoreSettings;
 use FluxErp\Traits\Livewire\Actions;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\View\Factory;
@@ -116,6 +117,9 @@ class Notifications extends Component
     #[Renderless]
     public function sendNotifications(array $notifications): void
     {
+        // Without pop ups a broadcast only updates the bell, the notification waits there.
+        $showPopups = auth()->user()->notification_popups ?? app(CoreSettings::class)->notification_popups;
+
         foreach (array_slice($notifications, 0, static::NOTIFY_CHUNK_SIZE) as $notify) {
             if (! is_array($notify)) {
                 continue;
@@ -136,6 +140,10 @@ class Notifications extends Component
                 $notification->created_at = now();
             } elseif (data_get($notify, 'markAsRead')) {
                 $notification->markAsRead();
+            }
+
+            if (! $showPopups) {
+                continue;
             }
 
             $notification->toast($this)

@@ -3,6 +3,7 @@
 use FluxErp\Actions\BankConnection\CreateBankConnection;
 use FluxErp\Actions\BankConnection\DeleteBankConnection;
 use FluxErp\Actions\BankConnection\UpdateBankConnection;
+use FluxErp\Actions\Transaction\CreateTransaction;
 use FluxErp\Models\BankConnection;
 use FluxErp\Models\Tenant;
 
@@ -47,6 +48,34 @@ test('update bank connection sets whether and where it is shown on documents', f
 
     expect($updated->is_shown_on_documents)->toBeTrue()
         ->and($updated->sort_number)->toBe(3);
+});
+
+test('a cash book with bookings stays one and cannot be deleted', function (): void {
+    $cashBook = BankConnection::factory()->create(['is_cash_book' => true]);
+    CreateTransaction::make([
+        'bank_connection_id' => $cashBook->getKey(),
+        'value_date' => '2026-04-01',
+        'booking_date' => '2026-04-01',
+        'amount' => 50,
+    ])->validate()->execute();
+
+    UpdateBankConnection::assertValidationErrors(['id' => $cashBook->getKey(), 'is_cash_book' => false], 'is_cash_book');
+    DeleteBankConnection::assertValidationErrors(['id' => $cashBook->getKey()], 'id');
+
+    expect($cashBook->refresh()->is_cash_book)->toBeTrue();
+});
+
+test('an empty cash book can be switched back and deleted', function (): void {
+    $connection = BankConnection::factory()->create();
+
+    foreach ([true, false] as $isCashBook) {
+        expect(UpdateBankConnection::make(['id' => $connection->getKey(), 'is_cash_book' => $isCashBook])
+            ->validate()
+            ->execute()
+            ->is_cash_book)->toBe($isCashBook);
+    }
+
+    expect(DeleteBankConnection::make(['id' => $connection->getKey()])->validate()->execute())->toBeTrue();
 });
 
 test('the migration keeps only the first active real bank account of each tenant on documents', function (): void {
