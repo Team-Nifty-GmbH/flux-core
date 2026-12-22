@@ -84,6 +84,7 @@ test('a pro rata fraction of a day is rounded up to a half day', function (): vo
 });
 
 test('approving a vacation request checks the vacation balance', function (): void {
+    $this->employee->update(['user_id' => null]);
     assignWorkTimeModel($this->employee, $this->workTimeModel, Carbon::create($this->year));
 
     $absenceType = app(AbsenceType::class)->create([

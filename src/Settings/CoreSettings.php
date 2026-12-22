@@ -19,6 +19,8 @@ class CoreSettings extends FluxSettings
 
     public bool $notification_popups;
 
+    public bool $show_work_time_corrections = false;
+
     public static function group(): string
     {
         return 'flux';
