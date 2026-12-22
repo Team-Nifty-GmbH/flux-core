@@ -117,7 +117,7 @@ class CreateAbsenceRequest extends FluxAction
         $canApprove = resolve_static(ApproveAbsenceRequest::class, 'canPerformAction', [false]);
         $user = auth()->user();
         if (! $canApprove || ($user instanceof User && $employee->user_id === $user->getKey())) {
-            if ($absenceType->employee_can_create === EmployeeCanCreateEnum::No && ! $canApprove) {
+            if (! $canApprove && $absenceType->employee_can_create === EmployeeCanCreateEnum::No) {
                 $errors += [
                     'absence_type_id' => ['This absence type can only be entered by an approver.'],
                 ];
