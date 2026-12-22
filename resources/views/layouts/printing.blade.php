@@ -24,7 +24,10 @@
             />
         @show
         @section('head.style')
-            <x-flux::print.style :page-css="$pageCss ?? []" />
+            <x-flux::print.style
+                :page-css="$pageCss ?? []"
+                :has-footer="$hasFooter ?? true"
+            />
         @show
     @show
 </head>
