@@ -37,7 +37,7 @@ class UpdateDiscount extends FluxAction
         parent::validateData();
 
         // Check discount is max 1 if is_percentage = true
-        if ($this->getData('is_percentage', false)
+        if ($this->getData('is_percentage')
             && $this->getData('discount') > 1
         ) {
             throw ValidationException::withMessages([
