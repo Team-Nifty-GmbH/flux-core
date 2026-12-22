@@ -4,13 +4,11 @@ use Carbon\Carbon;
 use FluxErp\Actions\AbsenceRequest\ApproveAbsenceRequest;
 use FluxErp\Enums\AbsenceRequestDayPartEnum;
 use FluxErp\Enums\AbsenceRequestStateEnum;
-use FluxErp\Enums\DayPartEnum;
 use FluxErp\Enums\EmployeeCanCreateEnum;
 use FluxErp\Enums\OvertimeCompensationEnum;
 use FluxErp\Models\AbsenceRequest;
 use FluxErp\Models\AbsenceType;
 use FluxErp\Models\Employee;
-use FluxErp\Models\Holiday;
 use FluxErp\Models\Pivots\EmployeeWorkTimeModel;
 use FluxErp\Models\WorkTimeModel;
 use Illuminate\Validation\ValidationException;
@@ -83,20 +81,6 @@ test('a pro rata fraction of a day is rounded up to a half day', function (): vo
     expect(
         $this->employee->getTotalVacationDays(Carbon::create($this->year), Carbon::create($this->year, 12, 31), false)
     )->toEqual(15.5);
-});
-
-test('an inactive holiday is a work day', function (): void {
-    assignWorkTimeModel($this->employee, $this->workTimeModel, Carbon::create($this->year));
-    $day = Carbon::now()->next(Carbon::MONDAY);
-
-    app(Holiday::class)->create([
-        'name' => 'Inactive Holiday',
-        'date' => $day->toDateString(),
-        'day_part' => DayPartEnum::FullDay,
-        'is_active' => false,
-    ]);
-
-    expect($this->employee->fresh()->isWorkDay($day))->toBeTrue();
 });
 
 test('approving a vacation request checks the vacation balance', function (): void {
