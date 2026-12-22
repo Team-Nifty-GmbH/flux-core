@@ -6,7 +6,13 @@ use FluxErp\Models\Permission;
 use FluxErp\Models\Role;
 use FluxErp\Models\User;
 use FluxErp\Models\WorkTime;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Artisan;
+
+class SearchPersonnelDataCustomWorkTime extends Model
+{
+    protected $table = 'work_times';
+}
 
 beforeEach(function (): void {
     grantModelPermissions($this->user);
@@ -80,6 +86,13 @@ test('other personnel models are not searchable without the personnel data permi
     'employee_day',
     'work_time',
 ]);
+
+test('a customized personnel model that does not extend the core model stays protected', function (): void {
+    app()->bind(WorkTime::class, SearchPersonnelDataCustomWorkTime::class);
+
+    $this->post(route('search', 'work_time'), ['search' => '', 'searchFields' => ['id']])
+        ->assertForbidden();
+});
 
 test('personnel models are not reachable through relations without the personnel data permission', function (): void {
     $this->employee->update(['user_id' => $this->user->getKey()]);

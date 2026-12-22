@@ -209,7 +209,7 @@ class InitPermissions extends Command
     protected function registerSearchPermissions(): void
     {
         $this->info('Registering search permissions…');
-        $id = $this->keepPermission(SearchModelPermission::PERSONNEL_DATA_PERMISSION);
+        $id = $this->keepPermission(resolve_static(SearchModelPermission::class, 'personnelDataPermission'));
 
         if (array_key_exists($id, $this->preexistingPermissions)) {
             return;

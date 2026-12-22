@@ -26,8 +26,6 @@ use Symfony\Component\HttpFoundation\Response;
 
 class SearchModelPermission
 {
-    public const string PERSONNEL_DATA_PERMISSION = 'search.personnel-data';
-
     // without the personnel data permission an employee search serves selects only
     protected array $employeeSelectColumns = [
         'id',
@@ -61,6 +59,11 @@ class SearchModelPermission
         WorkTime::class,
     ];
 
+    public static function personnelDataPermission(): string
+    {
+        return 'search.personnel-data';
+    }
+
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
@@ -84,8 +87,8 @@ class SearchModelPermission
         $instance = app($model);
         $this->authorize($user, $instance);
 
-        if ($this->isPersonnelModel($instance) && ! $user->can(static::PERSONNEL_DATA_PERMISSION)) {
-            abort_unless($instance instanceof Employee, 403);
+        if ($this->isPersonnelModel($instance) && ! $user->can(static::personnelDataPermission())) {
+            abort_unless($this->isModel($instance, Employee::class), 403);
 
             $parameters = Arr::only($request->all(), $this->employeeSelectParameters);
 
@@ -115,7 +118,7 @@ class SearchModelPermission
                 $this->authorize($user, $related);
 
                 abort_if(
-                    $this->isPersonnelModel($related) && ! $user->can(static::PERSONNEL_DATA_PERMISSION),
+                    $this->isPersonnelModel($related) && ! $user->can(static::personnelDataPermission()),
                     403
                 );
             }
@@ -144,10 +147,16 @@ class SearchModelPermission
         }
     }
 
+    // a customized class does not have to extend the core class, so the bound class counts as well
+    protected function isModel(Model $model, string $class): bool
+    {
+        return is_a($model, $class) || is_a($model, resolve_static($class, 'class'));
+    }
+
     protected function isPersonnelModel(Model $model): bool
     {
         foreach ($this->personnelModels as $class) {
-            if (is_a($model, $class)) {
+            if ($this->isModel($model, $class)) {
                 return true;
             }
         }
