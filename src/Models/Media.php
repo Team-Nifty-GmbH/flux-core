@@ -78,6 +78,24 @@ class Media extends BaseMedia
     }
 
     // Public methods
+    /**
+     * Reads through the disk, remote disks have no local path.
+     */
+    public function contentHash(): ?string
+    {
+        $stream = rescue(fn () => $this->stream(), report: false);
+
+        if (! is_resource($stream)) {
+            return null;
+        }
+
+        $context = hash_init('md5');
+        hash_update_stream($context, $stream);
+        fclose($stream);
+
+        return hash_final($context);
+    }
+
     public function getCollection(): ?MediaCollection
     {
         return $this->model?->getMediaCollection($this->collection_name);
