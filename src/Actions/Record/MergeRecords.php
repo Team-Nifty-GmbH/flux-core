@@ -8,6 +8,7 @@ use FluxErp\Rulesets\Record\MergeRecordsRuleset;
 use Illuminate\Database\DetectsConcurrencyErrors;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -15,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
+use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
@@ -228,12 +230,15 @@ class MergeRecords extends FluxAction
             }
         }
 
-        // Delete the merge records
-        $model = morphed_model($this->getData('model_type'));
-        resolve_static($model, 'query')
-            ->whereKey($this->getData('merge_records.*.id'))
-            ->get()
-            ->each(fn (Model $model) => $model->delete());
+        // A soft delete still hands flags over to the records left behind, so everything else moves afterwards.
+        // A hard delete would take the records down with a cascading foreign key, so they have to move first.
+        if ($mainRecord::isSoftDeletable()) {
+            $this->deleteMergeRecords();
+            $this->moveReferencingRecords($mainRecord);
+        } else {
+            $this->moveReferencingRecords($mainRecord);
+            $this->deleteMergeRecords();
+        }
 
         return $mainRecord->withoutRelations()->refresh();
     }
@@ -274,6 +279,14 @@ class MergeRecords extends FluxAction
                     break;
             }
         }
+    }
+
+    protected function deleteMergeRecords(): void
+    {
+        resolve_static(morphed_model($this->getData('model_type')), 'query')
+            ->whereKey($this->getData('merge_records.*.id'))
+            ->get()
+            ->each(fn (Model $model) => $model->delete());
     }
 
     protected function foreignKeysMovableByQuery(): array
@@ -320,11 +333,75 @@ class MergeRecords extends FluxAction
 
     protected function moveByQuery(Relation $relation, Model $mainRecord): void
     {
-        $related = $relation->getRelated();
-        $keyName = $related->getKeyName();
-        $foreignKey = $relation->getForeignKeyName();
+        $this->moveRowsByQuery(
+            $this->relatedRecords($relation),
+            $relation->getForeignKeyName(),
+            $mainRecord
+        );
+    }
 
-        $this->relatedRecords($relation)
+    /**
+     * Not every model that points at the merged record is known to it as a relation: a package often only
+     * declares the belongs to on its own side. Those records would stay behind on a deleted record.
+     */
+    protected function moveReferencingRecords(Model $mainRecord): void
+    {
+        foreach (array_unique(Relation::morphMap()) as $class) {
+            $referencing = app($class);
+
+            if ($referencing instanceof Pivot
+                || $referencing->getConnection()->getName() !== $mainRecord->getConnection()->getName()
+            ) {
+                continue;
+            }
+
+            RelationFinder::forModel($referencing)
+                ->filter(fn ($relation) => is_a($relation->type, BelongsTo::class, true)
+                    && ! is_a($relation->type, MorphTo::class, true)
+                )
+                ->map(fn ($relation) => $referencing->{$relation->name}())
+                ->filter(fn (BelongsTo $relation) => $relation->getRelated()->getTable() === $mainRecord->getTable()
+                    && $relation->getOwnerKeyName() === $mainRecord->getKeyName()
+                )
+                ->map(fn (BelongsTo $relation) => $relation->getForeignKeyName())
+                ->unique()
+                ->filter(fn (string $foreignKey) => $foreignKey !== $referencing->getKeyName()
+                    && Schema::connection($referencing->getConnectionName())
+                        ->hasColumn($referencing->getTable(), $foreignKey)
+                )
+                ->each(function (string $foreignKey) use ($referencing, $mainRecord): void {
+                    try {
+                        $this->moveRowsByQuery(
+                            $referencing->newQueryWithoutScopes()
+                                ->when(
+                                    $referencing::isSoftDeletable(),
+                                    fn (EloquentBuilder $query) => $query->whereNull($referencing->getDeletedAtColumn())
+                                )
+                                ->whereIn($foreignKey, $this->getData('merge_records.*.id')),
+                            $foreignKey,
+                            $mainRecord
+                        );
+                    } catch (QueryException $e) {
+                        if ($this->causedByConcurrencyError($e)) {
+                            throw $e;
+                        }
+
+                        report($e);
+
+                        throw ValidationException::withMessages([
+                            $foreignKey => ['Related records could not be moved, nothing was merged.'],
+                        ]);
+                    }
+                });
+        }
+    }
+
+    protected function moveRowsByQuery(EloquentBuilder $query, string $foreignKey, Model $mainRecord): void
+    {
+        $related = $query->getModel();
+        $keyName = $related->getKeyName();
+
+        $query
             ->toBase()
             ->select([$keyName, $foreignKey])
             ->chunkById(
@@ -332,12 +409,14 @@ class MergeRecords extends FluxAction
                 function (Collection $rows) use ($related, $keyName, $foreignKey, $mainRecord): void {
                     $keys = $rows->pluck($keyName)->all();
 
-                    $related->newQuery()
+                    $related->newQueryWithoutScopes()
                         ->whereKey($keys)
                         ->update(array_merge(
-                            $related->newInstance()
-                                ->setUpdatedAt($related->freshTimestamp())
-                                ->getAttributes(),
+                            $related->usesTimestamps()
+                                ? $related->newInstance()
+                                    ->setUpdatedAt($related->freshTimestamp())
+                                    ->getDirty()
+                                : [],
                             [$foreignKey => $mainRecord->getKey()]
                         ));
 
