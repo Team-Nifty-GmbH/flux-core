@@ -65,7 +65,7 @@
                 />
                 <x-toggle
                     wire:model="user.notification_popups"
-                    :label="__('Show notifications as pop up')"
+                    :label="__('Show notifications as pop-up')"
                     :hint="__('Off: new notifications only appear in the bell.')"
                 />
                 <x-password

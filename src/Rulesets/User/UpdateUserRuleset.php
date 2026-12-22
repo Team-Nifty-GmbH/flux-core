@@ -67,8 +67,8 @@ class UpdateUserRuleset extends FluxRuleset
                 app(Numeric::class),
             ],
             'force_two_factor' => 'sometimes|boolean',
-            'notification_popups' => 'nullable|boolean',
             'is_active' => 'sometimes|required|boolean',
+            'notification_popups' => 'nullable|boolean',
         ];
     }
 }

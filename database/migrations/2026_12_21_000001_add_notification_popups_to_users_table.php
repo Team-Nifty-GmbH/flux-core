@@ -9,7 +9,7 @@ return new class() extends Migration
     public function up(): void
     {
         Schema::table('users', function (Blueprint $table): void {
-            $table->boolean('notification_popups')->nullable()->after('force_two_factor');
+            $table->boolean('notification_popups')->nullable()->after('is_active');
         });
     }
 

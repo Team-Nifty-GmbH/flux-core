@@ -36,7 +36,7 @@ class CoreSettingsForm extends SettingsForm
 
     public ?string $license_key = null;
 
-    #[RenderAs(type: RenderAs::TOGGLE, label: 'Show notifications as pop up')]
+    #[RenderAs(type: RenderAs::TOGGLE, label: 'Show notifications as pop-up')]
     public bool $notification_popups = true;
 
     public static function commentModelOptions(): array
