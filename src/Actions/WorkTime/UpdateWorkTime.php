@@ -119,26 +119,28 @@ class UpdateWorkTime extends FluxAction
             ->whereKey($this->data['id'])
             ->first();
 
-        if (($this->data['ended_at'] ?? false)
-            && $workTime->started_at->gt(Carbon::parse($this->data['ended_at']))
+        if ($this->getData('ended_at')
+            && $workTime->started_at->gt(Carbon::parse($this->getData('ended_at')))
         ) {
             throw ValidationException::withMessages([
                 'ended_at' => [__('The ended_at must be a date after :date.', ['date' => $workTime->started_at])],
-            ])->errorBag('updateWorkTime');
+            ])
+                ->errorBag('updateWorkTime');
         }
 
         // attendance ends when it is stamped, a later end is a locked work time.
         // Clients send their own clock, an end up to two minutes ahead counts as now.
         if ($workTime->is_daily_work_time
             && ! $workTime->is_pause
-            && ($this->data['ended_at'] ?? false)
-            && Carbon::parse($this->data['ended_at'])->isFuture()
+            && $this->getData('ended_at')
+            && Carbon::parse($this->getData('ended_at'))->isFuture()
             && ! resolve_static(UpdateLockedWorkTime::class, 'canPerformAction', [false])
         ) {
-            if (Carbon::parse($this->data['ended_at'])->gt(now()->addMinutes(2))) {
+            if (Carbon::parse($this->getData('ended_at'))->gt(now()->addMinutes(2))) {
                 throw ValidationException::withMessages([
-                    'ended_at' => [__('The end must not be in the future.')],
-                ])->errorBag('updateWorkTime');
+                    'ended_at' => ['The end must not be in the future.'],
+                ])
+                    ->errorBag('updateWorkTime');
             }
 
             $this->data['ended_at'] = now()->toDateTimeString();

@@ -2,6 +2,7 @@
 
 namespace FluxErp\Actions\WorkTime;
 
+use Carbon\Carbon;
 use FluxErp\Actions\FluxAction;
 use FluxErp\Models\WorkTime;
 use FluxErp\Rulesets\WorkTime\CreateWorkTimeRuleset;
@@ -32,34 +33,58 @@ class CreateWorkTime extends FluxAction
         return $workTime->refresh();
     }
 
+    protected function isAttendance(): bool
+    {
+        return $this->getData('is_daily_work_time') && ! $this->getData('is_pause');
+    }
+
     protected function prepareForValidation(): void
     {
         $this->data['user_id'] = auth()->user()->id;
-
-        // attendance is stamped while it happens, booking it afterwards is a locked work time
-        if ($this->isAttendance() && ! resolve_static(CreateLockedWorkTime::class, 'canPerformAction', [false])) {
-            $this->data['started_at'] = now()->toDateTimeString();
-            $this->data['ended_at'] = null;
-            $this->data['is_locked'] = false;
-        }
     }
 
     protected function validateData(): void
     {
         parent::validateData();
 
+        // attendance is stamped while it happens, booking it afterwards is a locked work time.
+        // Clients send their own clock, a start up to two minutes ago counts as now.
+        if ($this->isAttendance() && ! resolve_static(CreateLockedWorkTime::class, 'canPerformAction', [false])) {
+            $errors = [];
+
+            if ($this->getData('started_at')
+                && Carbon::parse($this->getData('started_at'))->lt(now()->subMinutes(2))
+            ) {
+                $errors['started_at'] = ['The start must not be in the past.'];
+            }
+
+            if ($this->getData('ended_at')) {
+                $errors['ended_at'] = ['A running work day can not have an end.'];
+            }
+
+            if ($this->getData('is_locked')) {
+                $errors['is_locked'] = ['A running work day can not be locked.'];
+            }
+
+            if ($errors) {
+                throw ValidationException::withMessages($errors)
+                    ->errorBag('createWorkTime');
+            }
+        }
+
         if ($this->isAttendance()
             && ! $this->getData('ended_at')
             && resolve_static(WorkTime::class, 'query')
                 ->where('user_id', $this->getData('user_id'))
                 ->where('is_daily_work_time', true)
-                ->where('is_pause', false)
                 ->where('is_locked', false)
+                ->where('is_pause', false)
                 ->exists()
         ) {
             throw ValidationException::withMessages([
-                'is_daily_work_time' => [__('A work day is already running.')],
-            ])->errorBag('createWorkTime');
+                'is_daily_work_time' => ['A work day is already running.'],
+            ])
+                ->errorBag('createWorkTime');
         }
 
         if (! $this->getData('is_pause')
@@ -78,13 +103,9 @@ class CreateWorkTime extends FluxAction
 
         if ($hasOpenPause) {
             throw ValidationException::withMessages([
-                'is_pause' => [__('A pause is already running.')],
-            ])->errorBag('createWorkTime');
+                'is_pause' => ['A pause is already running.'],
+            ])
+                ->errorBag('createWorkTime');
         }
-    }
-
-    protected function isAttendance(): bool
-    {
-        return (bool) $this->getData('is_daily_work_time') && ! $this->getData('is_pause');
     }
 }

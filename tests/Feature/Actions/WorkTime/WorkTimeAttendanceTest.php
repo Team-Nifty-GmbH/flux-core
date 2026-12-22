@@ -27,15 +27,30 @@ test('a new daily work time starts now and keeps running', function (): void {
     $workTime = CreateWorkTime::make([
         'user_id' => $this->user->getKey(),
         'is_daily_work_time' => true,
-        'is_locked' => true,
-        'started_at' => '2026-12-01 05:00:00',
-        'ended_at' => '2026-12-01 21:00:00',
+        'started_at' => '2026-12-02 09:59:30',
     ])->validate()->execute();
 
-    expect($workTime->started_at->toDateTimeString())->toBe('2026-12-02 10:00:00')
+    expect($workTime->started_at->toDateTimeString())->toBe('2026-12-02 09:59:30')
         ->and($workTime->ended_at)->toBeNull()
         ->and($workTime->is_locked)->toBeFalse();
 });
+
+test('a daily work time booked afterwards is refused', function (array $data, string $field): void {
+    expect(fn () => CreateWorkTime::make(array_merge([
+        'user_id' => $this->user->getKey(),
+        'is_daily_work_time' => true,
+    ], $data))->validate())
+        ->toThrow(fn (ValidationException $e) => expect($e->errors())->toHaveKey($field));
+
+    expect(WorkTime::query()->count())->toBe(0);
+})->with([
+    'start in the past' => [['started_at' => '2026-12-02 09:57:59'], 'started_at'],
+    'with an end' => [
+        ['started_at' => '2026-12-02 09:59:00', 'ended_at' => '2026-12-02 10:00:00'],
+        'ended_at',
+    ],
+    'locked' => [['is_locked' => true], 'is_locked'],
+]);
 
 test('a second running daily work time is refused', function (): void {
     CreateWorkTime::make([

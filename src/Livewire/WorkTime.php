@@ -191,12 +191,12 @@ class WorkTime extends Component
         }
 
         $this->workTime->fill(Arr::only($data ?? [], [
+            'contact_id',
+            'work_time_type_id',
             'trackable_type',
             'trackable_id',
             'name',
             'description',
-            'contact_id',
-            'work_time_type_id',
             'is_billable',
         ]));
 
