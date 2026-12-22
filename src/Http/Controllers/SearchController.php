@@ -115,7 +115,9 @@ class SearchController extends Controller
             $query->limit($request->input('limit'));
         } else {
             // Categories are picked by browsing the open list, ten rows hide the rest.
-            $query->limit(is_a($model, Category::class, true) ? 100 : 10);
+            $query->limit(
+                is_a(resolve_static($model, 'class'), resolve_static(Category::class, 'class'), true) ? 100 : 10
+            );
         }
 
         if ($request->has('orderBy')) {
