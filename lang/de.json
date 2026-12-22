@@ -36,6 +36,8 @@
     ":job_name started": ":job_name gestartet",
     ":lower% – :upper%": ":lower% – :upper%",
     ":minutes min": ":minutes Min.",
+    ":model :ids could not be moved because the kept record already has its own, nothing was merged.": ":model :ids konnte nicht übernommen werden, weil der verbleibende Datensatz schon einen eigenen Eintrag hat. Es wurde nichts zusammengeführt.",
+    ":model :ids could not be moved, nothing was merged.": ":model :ids konnte nicht übernommen werden, es wurde nichts zusammengeführt.",
     ":model created": ":model erstellt",
     ":model export": ":model Export",
     ":model Export Ready": ":model Export bereit",

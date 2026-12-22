@@ -2,26 +2,31 @@
 
 use FluxErp\Actions\Record\MergeRecords;
 use FluxErp\Models\Address;
+use FluxErp\Models\Category;
 use FluxErp\Models\Contact;
+use FluxErp\Models\ContactBankConnection;
 use FluxErp\Models\Project;
 use FluxErp\Models\Tenant;
 use FluxErp\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Validation\ValidationException;
 
-class MergeTestVisit extends Model
+class MergeTestProject extends Model
 {
     public $timestamps = false;
 
     // A default of the model must never overwrite what is stored on a moved record.
-    protected $attributes = ['note' => 'default'];
+    protected $attributes = ['description' => 'default'];
 
     protected $guarded = [];
 
-    protected $table = 'merge_test_visits';
+    protected $table = 'projects';
 
     public function contact(): BelongsTo
     {
@@ -79,26 +84,67 @@ test('records that point to the merged record follow it without a relation on it
         ->and(Contact::query()->whereKey($this->merge->getKey())->exists())->toBeFalse();
 });
 
-test('the model of a package follows as soon as it is in the morph map', function (): void {
-    Schema::create('merge_test_visits', function (Blueprint $table): void {
-        $table->id();
-        $table->unsignedBigInteger('contact_id');
-        $table->string('note')->nullable();
+test('a reference that cannot be moved names the record and leaves everything as it was', function (): void {
+    Exceptions::fake();
+
+    $project = Project::factory()->create([
+        'contact_id' => $this->merge->getKey(),
+        'tenant_id' => $this->dbTenant->getKey(),
+    ]);
+    $connection = ContactBankConnection::factory()->create(['contact_id' => $this->merge->getKey()]);
+    $address = $this->merge->refresh()->mainAddress;
+    $exception = null;
+
+    DB::beforeExecuting(function (string $query, array $bindings): void {
+        if (str_starts_with($query, 'update `projects`')) {
+            throw new UniqueConstraintViolationException('mysql', $query, $bindings, new PDOException('Duplicate entry'));
+        }
     });
-    $map = Relation::morphMap();
-    Relation::morphMap(['merge_test_visit' => MergeTestVisit::class]);
 
     try {
-        $visit = MergeTestVisit::query()->create(['contact_id' => $this->merge->getKey(), 'note' => 'kept']);
+        DB::transaction(fn () => ($this->mergeContacts)());
+    } catch (ValidationException $exception) {
+    }
 
+    expect(data_get($exception?->errors(), 'contact_id.0'))
+        ->toBe('Project ' . $project->getKey() . ' could not be moved because the kept record already has its own, nothing was merged.')
+        ->and($project->refresh()->contact_id)->toBe($this->merge->getKey())
+        ->and($connection->refresh()->contact_id)->toBe($this->merge->getKey())
+        ->and($address->refresh()->contact_id)->toBe($this->merge->getKey())
+        ->and($address->is_main_address)->toBeTrue()
+        ->and(Contact::query()->whereKey($this->merge->getKey())->exists())->toBeTrue();
+});
+
+test('bank connections and categories follow the merged contact', function (): void {
+    $connection = ContactBankConnection::factory()->create(['contact_id' => $this->merge->getKey()]);
+    [$shared, $own] = Category::factory()->count(2)->create(['model_type' => morph_alias(Contact::class)])->all();
+    $this->main->categories()->attach($shared);
+    $this->merge->categories()->attach([$shared->getKey(), $own->getKey()]);
+
+    ($this->mergeContacts)();
+
+    expect($connection->refresh()->contact_id)->toBe($this->main->getKey())
+        ->and($this->main->categories()->pluck('categories.id')->sort()->values()->all())
+        ->toBe([$shared->getKey(), $own->getKey()]);
+});
+
+test('the model of a package follows as soon as it is in the morph map', function (): void {
+    $project = Project::factory()->create([
+        'contact_id' => $this->merge->getKey(),
+        'tenant_id' => $this->dbTenant->getKey(),
+        'description' => 'kept',
+    ]);
+    $map = Relation::morphMap();
+    Relation::morphMap([...Arr::except($map, 'project'), 'merge_test_project' => MergeTestProject::class], false);
+
+    try {
         ($this->mergeContacts)();
-
-        expect($visit->refresh()->contact_id)->toBe($this->main->getKey())
-            ->and($visit->note)->toBe('kept');
     } finally {
         Relation::morphMap($map, false);
-        Schema::dropIfExists('merge_test_visits');
     }
+
+    expect($project->refresh()->contact_id)->toBe($this->main->getKey())
+        ->and($project->description)->toBe('kept');
 });
 
 test('a merged main address leaves the contact with a flagged main address', function (): void {

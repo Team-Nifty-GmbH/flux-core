@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -222,11 +223,11 @@ class MergeRecords extends FluxAction
                     throw $e;
                 }
 
-                report($e);
-
-                throw ValidationException::withMessages([
-                    $relationItem->name => ['Related records could not be moved, nothing was merged.'],
-                ]);
+                throw $this->moveFailed(
+                    $e,
+                    $relationItem->name,
+                    $relation instanceof BelongsToMany ? null : $this->relatedRecords($relation)
+                );
             }
         }
 
@@ -370,27 +371,21 @@ class MergeRecords extends FluxAction
                         ->hasColumn($referencing->getTable(), $foreignKey)
                 )
                 ->each(function (string $foreignKey) use ($referencing, $mainRecord): void {
+                    $records = $referencing->newQueryWithoutScopes()
+                        ->when(
+                            $referencing::isSoftDeletable(),
+                            fn (EloquentBuilder $query) => $query->whereNull($referencing->getDeletedAtColumn())
+                        )
+                        ->whereIn($foreignKey, $this->getData('merge_records.*.id'));
+
                     try {
-                        $this->moveRowsByQuery(
-                            $referencing->newQueryWithoutScopes()
-                                ->when(
-                                    $referencing::isSoftDeletable(),
-                                    fn (EloquentBuilder $query) => $query->whereNull($referencing->getDeletedAtColumn())
-                                )
-                                ->whereIn($foreignKey, $this->getData('merge_records.*.id')),
-                            $foreignKey,
-                            $mainRecord
-                        );
+                        $this->moveRowsByQuery($records->clone(), $foreignKey, $mainRecord);
                     } catch (QueryException $e) {
                         if ($this->causedByConcurrencyError($e)) {
                             throw $e;
                         }
 
-                        report($e);
-
-                        throw ValidationException::withMessages([
-                            $foreignKey => ['Related records could not be moved, nothing was merged.'],
-                        ]);
+                        throw $this->moveFailed($e, $foreignKey, $records);
                     }
                 });
         }
@@ -432,6 +427,38 @@ class MergeRecords extends FluxAction
                 },
                 $keyName
             );
+    }
+
+    /**
+     * Names the records that stand in the way, so a person knows what to clear up before trying again.
+     */
+    protected function moveFailed(QueryException $e, string $key, ?EloquentBuilder $records): ValidationException
+    {
+        report($e);
+
+        $keys = $records?->clone()
+            ->orderBy($records->getModel()->getQualifiedKeyName())
+            ->limit(10)
+            ->pluck($records->getModel()->getQualifiedKeyName());
+
+        if (blank($keys)) {
+            return ValidationException::withMessages([
+                $key => [__('Related records could not be moved, nothing was merged.')],
+            ]);
+        }
+
+        $replace = [
+            'model' => __(Str::headline(class_basename($records->getModel()))),
+            'ids' => $keys->implode(', '),
+        ];
+
+        return ValidationException::withMessages([
+            $key => [
+                $e instanceof UniqueConstraintViolationException
+                    ? __(':model :ids could not be moved because the kept record already has its own, nothing was merged.', $replace)
+                    : __(':model :ids could not be moved, nothing was merged.', $replace),
+            ],
+        ]);
     }
 
     protected function moveModelByModel(Relation $relation, Model $mainRecord): void
