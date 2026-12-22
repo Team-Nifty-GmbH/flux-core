@@ -97,7 +97,7 @@ test('active templates of the model type become print views', function (): void 
 test('printing a template fills its placeholders from the model', function (): void {
     $template = documentTemplate([
         'html_body' => '<p>Arbeitsvertrag für <span data-type="blade-variable" data-value="$employee->firstname">'
-            . 'Firstname</span> <span data-type="blade-variable" data-value="$model->lastname">Lastname</span></p>',
+            . 'Firstname</span> <span data-type="blade-variable" data-value="$employee->lastname">Lastname</span></p>',
     ]);
 
     expect(printTemplate($this->employee, $template))

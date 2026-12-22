@@ -96,6 +96,21 @@ test('can create payment run with multiplier', function (): void {
         ->assertRedirect();
 });
 
+test('an amount in exponent notation creates no payment run', function (): void {
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    Livewire::test(PaymentRunPreview::class)
+        ->set('orders.' . $this->orders[0]->id . '.amount', '1e3')
+        ->call('createPaymentRun')
+        ->assertOk()
+        ->assertNoRedirect();
+
+    expect(PaymentRun::query()->count())->toBe(0);
+});
+
 test('can set valid amounts', function (): void {
     session([
         'payment_run_preview_orders' => [$this->orders[0]->id],
@@ -378,4 +393,38 @@ test('direct debit creates separate payment runs per sepa mandate type', functio
         ->assertRedirect();
 
     expect(PaymentRun::count())->toEqual(2);
+});
+
+test('the discounted amount is proposed on the last day of the discount period', function (): void {
+    $this->travelTo(now()->setTime(12, 0));
+    $this->orders[0]->update([
+        'payment_discount_percent' => 0.02,
+        'payment_discount_target_date' => today(),
+    ]);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    expect(Livewire::test(PaymentRunPreview::class)->get('orders.' . $this->orders[0]->id . '.amount'))
+        ->toEqual(98.49);
+});
+
+test('the discounted amount follows a changed balance', function (): void {
+    $this->orders[0]->update([
+        'payment_discount_percent' => 0.02,
+        'payment_discount_target_date' => today()->addDays(5),
+    ]);
+    $this->orders[0]->update(['balance' => -50]);
+
+    expect($this->orders[0]->refresh()->balance_due_discount)->toEqual(-49);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    expect(Livewire::test(PaymentRunPreview::class)->get('orders.' . $this->orders[0]->id . '.amount'))
+        ->toEqual(49);
 });

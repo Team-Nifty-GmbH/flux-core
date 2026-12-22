@@ -17,6 +17,11 @@ return [
 
     'display_timezone' => env('FLUX_DISPLAY_TIMEZONE'),
 
+    'octane' => [
+        // FrankenPHP worker threads per instance. Unset keeps Octane's default (two per CPU).
+        'workers' => env('OCTANE_WORKERS'),
+    ],
+
     'meilisearch' => [
         'timeout' => (int) env('MEILISEARCH_TIMEOUT', 3),
     ],
@@ -28,7 +33,7 @@ return [
     'media' => [
         'conversion' => env('MEDIA_CONVERSIONS_DISK', 'public'),
         'disk' => env('MEDIA_DISK', 'local'),
-        'max_image_pixels' => (int) env('FLUX_MEDIA_MAX_IMAGE_PIXELS', 50_000_000),
+        'max_image_pixels' => (int) env('FLUX_MEDIA_MAX_IMAGE_PIXELS', 40_000_000),
     ],
 
     'file_uploads' => [
@@ -61,6 +66,8 @@ return [
 
         // Events the Mercure hub keeps, so a client that slept can replay what it missed.
         'mercure_history_size' => (int) env('MERCURE_HISTORY_SIZE', 10000),
+
+        'mercure_timeout' => (float) env('MERCURE_TIMEOUT', 2),
     ],
 
     'fcm' => [

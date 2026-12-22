@@ -26,6 +26,8 @@ class TimeFrameEnum extends FluxEnum
 
     final public const string LastMonth = 'Last Month';
 
+    final public const string Last90Days = 'Last 90 Days';
+
     final public const string LastQuarter = 'Last Quarter';
 
     final public const string LastYear = 'Last Year';
@@ -68,6 +70,10 @@ class TimeFrameEnum extends FluxEnum
             TimeFrameEnum::LastMonth => [
                 $now->subMonthsNoOverflow(2)->startOfMonth(),
                 $now->subMonthsNoOverflow(2)->endOfMonth(),
+            ],
+            TimeFrameEnum::Last90Days => [
+                $now->subDays(179)->startOfDay(),
+                $now->subDays(90),
             ],
             TimeFrameEnum::LastQuarter => [
                 $now->subQuarters(2)->startOfQuarter(),
@@ -118,6 +124,10 @@ class TimeFrameEnum extends FluxEnum
                 $now->subMonth()->startOfMonth(),
                 $now->subMonth()->endOfMonth(),
             ],
+            TimeFrameEnum::Last90Days => [
+                $now->subDays(89)->startOfDay(),
+                $now,
+            ],
             TimeFrameEnum::LastQuarter => [
                 $now->subQuarter()->startOfQuarter(),
                 $now->subQuarter()->endOfQuarter(),
@@ -139,7 +149,7 @@ class TimeFrameEnum extends FluxEnum
             TimeFrameEnum::LastMonth,
             TimeFrameEnum::LastWeek,
             TimeFrameEnum::ThisWeek => 'day',
-            TimeFrameEnum::ThisQuarter, TimeFrameEnum::LastQuarter => 'week',
+            TimeFrameEnum::ThisQuarter, TimeFrameEnum::LastQuarter, TimeFrameEnum::Last90Days => 'week',
             TimeFrameEnum::ThisYear, TimeFrameEnum::LastYear => 'month',
             default => null,
         };

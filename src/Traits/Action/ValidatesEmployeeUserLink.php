@@ -9,15 +9,17 @@ use Illuminate\Validation\ValidationException;
 
 trait ValidatesEmployeeUserLink
 {
-    protected function validateUserLink(int $tenantId, string $errorBag): void
+    protected function validateUserLink(int $tenantId, string $errorBag, ?int $userId = null): void
     {
-        if (! $this->getData('user_id')) {
+        $userId ??= $this->getData('user_id');
+
+        if (! $userId) {
             return;
         }
 
         $belongsToTenant = resolve_static(User::class, 'query')
             ->withoutGlobalScope(UserTenantScope::class)
-            ->whereKey($this->getData('user_id'))
+            ->whereKey($userId)
             ->where(fn (Builder $query) => $query
                 ->whereDoesntHave('tenants', fn (Builder $query) => $query
                     ->withoutGlobalScope(UserTenantScope::class)

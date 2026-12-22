@@ -22,12 +22,14 @@ class Dashboard extends BaseDashboard
 
     public array $params = [
         'timeFrame' => TimeFrameEnum::ThisYear,
-        'dateRange' => [],
+        'dateRange' => null,
         'comparisonType' => ComparisonTypeEnum::Auto,
-        'comparisonRange' => [],
+        'comparisonRange' => null,
         'start' => null,
         'end' => null,
     ];
+
+    protected bool $hasRoleDashboards = false;
 
     public static function getDefaultWidgets(): array
     {

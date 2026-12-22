@@ -7,6 +7,9 @@ use FluxErp\Actions\FluxAction;
 use FluxErp\Enums\AbsenceRequestDayPartEnum;
 use FluxErp\Enums\AbsenceRequestStateEnum;
 use FluxErp\Models\AbsenceRequest;
+use FluxErp\Models\Employee;
+use FluxErp\Models\Scopes\UserTenantScope;
+use FluxErp\Models\User;
 use FluxErp\Notifications\AbsenceRequest\AbsenceRequestCreatedNotification;
 use FluxErp\Notifications\AbsenceRequest\AbsenceRequestSubstituteAssignedNotification;
 use FluxErp\Rulesets\AbsenceRequest\CreateAbsenceRequestRuleset;
@@ -42,14 +45,34 @@ class CreateAbsenceRequest extends FluxAction
         $absenceRequest->refresh();
 
         $authId = auth()->id();
-        $manager = $absenceRequest->employee?->employeeDepartment?->manager?->user;
-        if ($manager && $manager->getKey() !== $authId) {
-            $manager->notify(AbsenceRequestCreatedNotification::make($absenceRequest));
-        }
+        collect([
+            $absenceRequest->employee
+                ?->supervisor()
+                ->withoutGlobalScope(UserTenantScope::class)
+                ->with('user')
+                ->first(),
+            $absenceRequest->employee
+                ?->employeeDepartment
+                ?->manager()
+                ->withoutGlobalScope(UserTenantScope::class)
+                ->with('user')
+                ->first(),
+        ])
+            ->first(fn (?Employee $approver): bool => $approver?->is_active
+                && $approver->user?->is_active
+                && ! in_array(
+                    $approver->user->getKey(),
+                    [$authId, $absenceRequest->employee->user_id]
+                )
+            )
+            ?->user
+            ->notify(AbsenceRequestCreatedNotification::make($absenceRequest));
 
-        $substituteUsers = $absenceRequest->substitutes
+        $substituteUsers = $absenceRequest->substitutes()
+            ->with('user')
+            ->get()
             ->pluck('user')
-            ->filter(fn ($user) => $user && $user->getKey() !== $authId);
+            ->filter(fn (?User $user): bool => $user?->is_active && $user->getKey() !== $authId);
 
         if ($substituteUsers->isNotEmpty()) {
             Notification::send(

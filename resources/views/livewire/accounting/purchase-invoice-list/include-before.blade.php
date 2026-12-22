@@ -690,11 +690,14 @@
                                                 'url' => route('search', \FluxErp\Models\LedgerAccount::class),
                                                 'method' => 'POST',
                                                 'params' => [
-                                                    'where' => [
+                                                    'whereIn' => [
                                                         [
                                                             'ledger_account_type_enum',
-                                                            '=',
-                                                            \FluxErp\Enums\LedgerAccountTypeEnum::Expense
+                                                            [
+                                                                \FluxErp\Enums\LedgerAccountTypeEnum::Expense,
+                                                                \FluxErp\Enums\LedgerAccountTypeEnum::Revenue,
+                                                                \FluxErp\Enums\LedgerAccountTypeEnum::Asset,
+                                                            ],
                                                         ],
                                                     ],
                                                 ],

@@ -8,22 +8,29 @@ use FluxErp\Enums\RepeatableTypeEnum;
 use FluxErp\Invokable\ProcessSubscriptionOrder;
 use FluxErp\Livewire\Order\Order as OrderView;
 use FluxErp\Models\Address;
+use FluxErp\Models\BankConnection;
 use FluxErp\Models\Contact;
 use FluxErp\Models\ContactBankConnection;
 use FluxErp\Models\Currency;
 use FluxErp\Models\Discount;
 use FluxErp\Models\EmailTemplate;
+use FluxErp\Models\LedgerAccount;
 use FluxErp\Models\Order;
 use FluxErp\Models\OrderPosition;
 use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\Schedule;
+use FluxErp\Models\SerialNumberRange;
+use FluxErp\Models\Tenant;
 use FluxErp\Models\Transaction;
 use FluxErp\Models\VatRate;
 use FluxErp\States\Order\DeliveryState\Delivered;
 use FluxErp\States\Order\Open;
 use FluxErp\States\Order\PaymentState\Paid;
+use FluxErp\States\Order\PaymentState\PartialPaid;
+use FluxErp\View\Printing\Order\Invoice;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
@@ -269,6 +276,25 @@ test('the invoice preview carries what the lightbox needs', function (): void {
         ]);
 });
 
+test('an order loaded twice gets only one invoice number', function (): void {
+    $first = Order::query()->whereKey($this->order->getKey())->first();
+    $second = Order::query()->whereKey($this->order->getKey())->first();
+
+    (new Invoice($first))->beforePrinting();
+    $currentNumber = SerialNumberRange::query()
+        ->where('type', 'invoice_number')
+        ->value('current_number');
+
+    DB::transaction(fn () => (new Invoice($second))->beforePrinting());
+
+    expect($second->invoice_number)->toBe($first->invoice_number)
+        ->and($second->invoice_date)->not->toBeNull()
+        ->and($second->is_locked)->toBeTrue()
+        ->and($this->order->refresh()->invoice_number)->toBe($first->invoice_number)
+        ->and(SerialNumberRange::query()->where('type', 'invoice_number')->value('current_number'))
+        ->toBe($currentNumber);
+});
+
 test('create documents with delivery lock fails', function (): void {
     $this->order->update(['is_locked' => false, 'invoice_number' => null]);
     $this->contact->update(['has_delivery_lock' => true, 'credit_line' => 1]);
@@ -414,6 +440,39 @@ test('replicating into a purchase order type clears the delivery address on cont
         ->assertOk()
         ->assertSet('replicateOrder.address_invoice_id', $supplier->invoice_address_id)
         ->assertSet('replicateOrder.address_delivery_id', null);
+});
+
+test('a purchase order takes the purchase payment type of the supplier on contact change', function (): void {
+    $salesPaymentType = PaymentType::factory()
+        ->hasAttached(factory: $this->dbTenant, relationship: 'tenants')
+        ->create(['is_sales' => true]);
+    $purchasePaymentType = PaymentType::factory()
+        ->hasAttached(factory: $this->dbTenant, relationship: 'tenants')
+        ->create(['is_purchase' => true]);
+    $supplier = Contact::factory()->create([
+        'payment_type_id' => $salesPaymentType->getKey(),
+        'purchase_payment_type_id' => $purchasePaymentType->getKey(),
+    ]);
+    $supplierAddress = Address::factory()->create([
+        'contact_id' => $supplier->getKey(),
+    ]);
+    $supplier->update([
+        'invoice_address_id' => $supplierAddress->getKey(),
+        'main_address_id' => $supplierAddress->getKey(),
+    ]);
+
+    $this->order->update([
+        'order_type_id' => OrderType::factory()->create([
+            'order_type_enum' => OrderTypeEnum::Purchase,
+            'is_active' => true,
+        ])->getKey(),
+    ]);
+
+    Livewire::test(OrderView::class, ['id' => $this->order->getKey()])
+        ->set('order.contact_id', $supplier->getKey())
+        ->call('fetchContactData')
+        ->assertOk()
+        ->assertSet('order.payment_type_id', $purchasePaymentType->getKey());
 });
 
 test('get additional model actions', function (): void {
@@ -751,6 +810,39 @@ test('recalculating the totals shows totals another session already stored', fun
         ->call('recalculateOrderTotals')
         ->assertSet('order.total_net_price', $this->order->refresh()->total_net_price)
         ->assertSet('order.total_gross_price', $this->order->total_gross_price);
+});
+
+test('recalculating the totals of an invoiced order updates its payment state', function (): void {
+    $this->order->update(['invoice_number' => 'INV-1001']);
+    $this->order->refresh()->calculatePrices()->save();
+
+    $transaction = Transaction::factory()->create([
+        'currency_id' => $this->order->currency_id,
+        'amount' => $this->order->total_gross_price,
+    ]);
+    $this->order->transactions()->attach($transaction->getKey(), [
+        'amount' => $this->order->total_gross_price,
+        'is_accepted' => true,
+    ]);
+
+    expect($this->order->refresh()->payment_state)->toBeInstanceOf(Paid::class);
+
+    $component = Livewire::test(OrderView::class, ['id' => $this->order->id]);
+
+    $this->order->orderPositions()->first()->update([
+        'amount' => 2,
+        'total_net_price' => 200,
+        'total_base_net_price' => 200,
+        'total_gross_price' => 238,
+        'total_base_gross_price' => 238,
+    ]);
+
+    $component
+        ->call('recalculateOrderTotals')
+        ->assertOk()
+        ->assertSet('order.payment_state', PartialPaid::getMorphClass());
+
+    expect($this->order->refresh()->payment_state)->toBeInstanceOf(PartialPaid::class);
 });
 
 test('render view data', function (): void {
@@ -2120,4 +2212,142 @@ test('documents modal hides the email column without the send mail permission', 
 
     Livewire::test(OrderView::class, ['id' => $this->order->id])
         ->assertSeeHtml('selectedPrintLayouts.email');
+});
+
+test('changing the invoice address of a purchase order takes the purchase payment type of the supplier', function (): void {
+    $salesPaymentType = PaymentType::factory()
+        ->hasAttached(factory: $this->dbTenant, relationship: 'tenants')
+        ->create(['is_sales' => true]);
+    $purchasePaymentType = PaymentType::factory()
+        ->hasAttached(factory: $this->dbTenant, relationship: 'tenants')
+        ->create(['is_purchase' => true]);
+    $supplier = Contact::factory()->create([
+        'payment_type_id' => $salesPaymentType->getKey(),
+        'purchase_payment_type_id' => $purchasePaymentType->getKey(),
+    ]);
+    $supplierAddress = Address::factory()->create([
+        'contact_id' => $supplier->getKey(),
+    ]);
+
+    $this->order->update([
+        'order_type_id' => OrderType::factory()->create([
+            'order_type_enum' => OrderTypeEnum::Purchase,
+            'is_active' => true,
+        ])->getKey(),
+    ]);
+
+    Livewire::test(OrderView::class, ['id' => $this->order->getKey()])
+        ->set('order.address_invoice_id', $supplierAddress->getKey())
+        ->assertOk()
+        ->assertSet('order.payment_type_id', $purchasePaymentType->getKey());
+});
+
+test('replicate order types are limited to the tenant of the order', function (): void {
+    $otherTenant = Tenant::factory()->create();
+
+    OrderType::factory()
+        ->count(10)
+        ->hasAttached(factory: $otherTenant, relationship: 'tenants')
+        ->create(['is_active' => true, 'is_hidden' => false]);
+
+    $refund = OrderType::factory()
+        ->hasAttached(factory: $this->dbTenant, relationship: 'tenants')
+        ->create([
+            'order_type_enum' => OrderTypeEnum::Refund,
+            'is_active' => true,
+            'is_hidden' => false,
+        ]);
+
+    $hidden = OrderType::factory()
+        ->hasAttached(factory: $this->dbTenant, relationship: 'tenants')
+        ->create(['is_active' => true, 'is_hidden' => true]);
+
+    Livewire::test(OrderView::class, ['id' => $this->order->id])
+        ->assertViewHas(
+            'orderTypes',
+            function (array $orderTypes) use ($refund, $hidden, $otherTenant): bool {
+                $ids = array_column($orderTypes, 'id');
+
+                return in_array($refund->getKey(), $ids)
+                    && ! in_array($hidden->getKey(), $ids)
+                    && OrderType::query()
+                        ->whereKey($ids)
+                        ->whereRelation('tenants', 'tenant_id', $otherTenant->getKey())
+                        ->doesntExist();
+            }
+        );
+});
+
+test('even out balance books against a virtual bank connection without ledger account', function (): void {
+    $cashRegister = BankConnection::factory()->create([
+        'ledger_account_id' => LedgerAccount::factory()
+            ->create(['tenant_id' => $this->dbTenant->getKey()])
+            ->getKey(),
+        'is_active' => true,
+        'is_virtual' => true,
+    ]);
+    $clearing = BankConnection::factory()->create([
+        'ledger_account_id' => null,
+        'is_active' => true,
+        'is_virtual' => true,
+    ]);
+
+    $this->order->update(['invoice_number' => Str::uuid()->toString(), 'balance' => 119]);
+
+    $creditNote = Order::factory()->create([
+        'parent_id' => $this->order->getKey(),
+        'tenant_id' => $this->dbTenant->getKey(),
+        'language_id' => $this->defaultLanguage->getKey(),
+        'order_type_id' => $this->orderType->getKey(),
+        'payment_type_id' => $this->order->payment_type_id,
+        'price_list_id' => $this->order->price_list_id,
+        'currency_id' => $this->order->currency_id,
+        'contact_id' => $this->contact->getKey(),
+        'address_invoice_id' => $this->address->getKey(),
+        'address_delivery_id' => $this->address->getKey(),
+        'total_gross_price' => -119,
+        'balance' => -119,
+    ]);
+
+    Livewire::test(OrderView::class, ['id' => $creditNote->getKey()])
+        ->call('evenOutBalance')
+        ->assertOk();
+
+    expect(Transaction::query()->where('bank_connection_id', $clearing->getKey())->count())->toBe(2)
+        ->and(Transaction::query()->where('bank_connection_id', $cashRegister->getKey())->exists())->toBeFalse();
+});
+
+test('even out balance offsets a credit note only once', function (): void {
+    BankConnection::factory()->create([
+        'ledger_account_id' => null,
+        'is_active' => true,
+        'is_virtual' => true,
+    ]);
+
+    $this->order->update(['invoice_number' => Str::uuid()->toString(), 'balance' => 119]);
+
+    $creditNote = Order::factory()->create([
+        'parent_id' => $this->order->getKey(),
+        'tenant_id' => $this->dbTenant->getKey(),
+        'language_id' => $this->defaultLanguage->getKey(),
+        'order_type_id' => $this->orderType->getKey(),
+        'payment_type_id' => $this->order->payment_type_id,
+        'price_list_id' => $this->order->price_list_id,
+        'currency_id' => $this->order->currency_id,
+        'contact_id' => $this->contact->getKey(),
+        'address_invoice_id' => $this->address->getKey(),
+        'address_delivery_id' => $this->address->getKey(),
+        'total_gross_price' => -50,
+        'balance' => -50,
+    ]);
+
+    Livewire::test(OrderView::class, ['id' => $creditNote->getKey()])
+        ->call('evenOutBalance')
+        ->assertOk()
+        ->call('evenOutBalance')
+        ->assertOk();
+
+    expect(Transaction::query()->count())->toBe(2)
+        ->and($this->order->refresh()->balance)->toEqual(bcsub($this->order->total_gross_price, 50, 2))
+        ->and($creditNote->refresh()->balance)->toEqual(0);
 });

@@ -136,9 +136,11 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                 $order->price_list_id = ! $contact->price_list_id || $order->isDirty('price_list_id')
                     ? $order->price_list_id
                     : $contact->price_list_id;
-                $order->payment_type_id = ! $contact->payment_type_id || $order->isDirty('payment_type_id')
+                $order->payment_type_id = $order->isDirty('payment_type_id')
                     ? $order->payment_type_id
-                    : $contact->payment_type_id;
+                    : ($contact->getPaymentTypeId(
+                        (bool) $order->orderType()->value('order_type_enum')?->isPurchase()
+                    ) ?? $order->payment_type_id);
                 $order->tenant_id = ! $contact->tenant_id || $order->isDirty('tenant_id')
                     ? $order->tenant_id
                     : $contact->tenant_id;
@@ -225,12 +227,12 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                 }
             }
 
-            if ($order->isDirty('payment_discount_percent')) {
-                $order->calculateBalanceDueDiscount();
-            }
-
             if ($order->isDirty('contract_total_amount')) {
                 $order->calculateBalance();
+            }
+
+            if ($order->isDirty(['payment_discount_percent', 'balance'])) {
+                $order->calculateBalanceDueDiscount();
             }
 
             if ($order->isDirty('iban')
@@ -868,7 +870,7 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
 
         $variableCosts = 0;
         $variableCosts = bcadd($variableCosts, $this->commissions()->sum('commission'));
-        $variableCosts = bcadd($variableCosts, $this->workTimes()->sum('total_cost'));
+        $variableCosts = bcadd($variableCosts, $this->workTimes()->where('is_locked', true)->sum('total_cost'));
         $variableCosts = bcadd($variableCosts, $this->projects()->sum('total_cost'));
         $this->total_cost = $variableCosts;
 
@@ -926,8 +928,9 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
             ->calculateDiscounts()
             ->calculateTotalVats()
             ->calculateTotalGrossPrice()
+            ->calculateTotalsFromGrossPositions()
             ->calculateMargin()
-            ->when(! is_null($this->invoice_number), fn (Order $order) => $order->calculateBalance());
+            ->when(! is_null($this->invoice_number), fn (Order $order) => $order->calculatePaymentState());
     }
 
     /**
@@ -1104,6 +1107,105 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
             $this->total_net_price,
             9
         );
+
+        return $this;
+    }
+
+    public function calculateTotalsFromGrossPositions(): static
+    {
+        if ($this->discounts()->exists()) {
+            return $this;
+        }
+
+        $positions = $this->orderPositions()
+            ->where('is_alternative', false)
+            ->where('is_free_text', false)
+            ->get([
+                'id',
+                'vat_rate_id',
+                'total_base_gross_price',
+                'total_gross_price',
+                'vat_rate_percentage',
+                'is_net',
+            ]);
+
+        if (
+            $positions->isEmpty()
+            || $positions->contains(fn (OrderPosition $orderPosition): bool => $orderPosition->is_net
+                || is_null($orderPosition->vat_rate_id)
+                || is_null($orderPosition->vat_rate_percentage)
+            )
+        ) {
+            return $this;
+        }
+
+        $split = function (Collection $ratePositions, float|int|string $rate, string $column): array {
+            $gross = bcround(
+                $ratePositions->reduce(
+                    fn (string $carry, OrderPosition $item): string => bcadd(
+                        $carry,
+                        $item->{$column} ?? 0,
+                        9
+                    ),
+                    '0'
+                ),
+                2
+            );
+            $vat = bcround(
+                bcsub(
+                    $gross,
+                    bcdiv($gross, bcadd(1, $rate, 9), 9),
+                    9
+                ),
+                2
+            );
+
+            return [$gross, $vat];
+        };
+
+        $byVatRate = $positions->groupBy('vat_rate_id')
+            ->map(function (Collection $ratePositions) use ($split): array {
+                $rate = $ratePositions->first()->vat_rate_percentage;
+
+                [$gross, $vat] = $split($ratePositions, $rate, 'total_gross_price');
+                [$baseGross, $baseVat] = $split($ratePositions, $rate, 'total_base_gross_price');
+
+                return [
+                    'vat_rate_percentage' => $rate,
+                    'vat_rate_id' => $ratePositions->first()->vat_rate_id,
+                    'gross' => $gross,
+                    'total_vat_price' => $vat,
+                    'total_net_price' => bcsub($gross, $vat, 2),
+                    'base_net' => bcsub($baseGross, $baseVat, 2),
+                ];
+            });
+
+        $sum = fn (string $key): string => $byVatRate->reduce(
+            fn (string $carry, array $rate): string => bcadd($carry, $rate[$key], 2),
+            '0'
+        );
+
+        $this->total_gross_price = $sum('gross');
+        $this->total_net_price = $sum('total_net_price');
+        $this->total_base_net_price = $sum('base_net');
+        $this->total_base_discounted_gross_price = $this->total_gross_price;
+        $this->total_base_discounted_net_price = $this->total_net_price;
+        $this->total_position_discount_percentage = diff_percentage(
+            $this->total_base_net_price,
+            $this->total_net_price
+        );
+        $this->total_position_discount_flat = bcsub($this->total_base_net_price, $this->total_net_price, 9);
+        $this->total_vats = $byVatRate
+            ->map(fn (array $rate): array => [
+                'vat_rate_percentage' => $rate['vat_rate_percentage'],
+                'vat_rate_id' => $rate['vat_rate_id'],
+                'total_vat_price' => $rate['total_vat_price'],
+                'total_net_price' => $rate['total_net_price'],
+                'total_discount' => '0.00',
+            ])
+            ->sortBy('vat_rate_percentage')
+            ->values()
+            ->toArray();
 
         return $this;
     }
@@ -1700,7 +1802,22 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
             );
     }
 
+    protected function scopeWherePaymentReminderDueWithoutMailableAddress(Builder $query): Builder
+    {
+        return $query
+            ->wherePaymentReminderOpen()
+            ->whereNot(fn (Builder $query) => $query->whereHasMailablePaymentReminderAddress())
+            ->whereDate('payment_reminder_next_date', '<=', now()->toDateString());
+    }
+
     protected function scopeWherePaymentReminderEligible(Builder $query): Builder
+    {
+        return $query
+            ->wherePaymentReminderOpen()
+            ->whereHasMailablePaymentReminderAddress();
+    }
+
+    protected function scopeWherePaymentReminderOpen(Builder $query): Builder
     {
         $remindableOrderTypes = collect(OrderTypeEnum::cases())
             ->filter(fn (OrderTypeEnum $case) => ! $case->isPurchase()
@@ -1728,8 +1845,7 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                         ->where('payment_run_type_enum', PaymentRunTypeEnum::DirectDebit)
                         ->where('state', NotSuccessful::$name)
                 )
-            )
-            ->whereHasMailablePaymentReminderAddress();
+            );
     }
 
     protected function scopeWherePaymentReminderDue(Builder $query): Builder
