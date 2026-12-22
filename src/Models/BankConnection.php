@@ -29,6 +29,7 @@ class BankConnection extends FluxModel
     {
         return [
             'is_active' => 'boolean',
+            'is_shown_on_documents' => 'boolean',
             'is_virtual' => 'boolean',
         ];
     }

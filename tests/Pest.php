@@ -62,6 +62,7 @@ pest()
 
         $this->dbTenant = Tenant::default() ?? Tenant::factory()->create([
             'is_default' => true,
+            'is_active' => true,
         ]);
 
         $this->defaultLanguage = Language::default() ?? tap(

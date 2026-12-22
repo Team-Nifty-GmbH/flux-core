@@ -44,6 +44,7 @@ use FluxErp\Providers\SettingsServiceProvider;
 use FluxErp\Providers\TestServiceProvider;
 use FluxErp\Providers\ViewServiceProvider;
 use FluxErp\Providers\WidgetServiceProvider;
+use FluxErp\Support\Auth\RoleTemplateManager;
 use FluxErp\Support\Bus\Dispatcher as FluxDispatcher;
 use FluxErp\Support\Container\ProductTypeManager;
 use FluxErp\Support\Flare\CensoringSender;
@@ -158,6 +159,7 @@ class FluxServiceProvider extends ServiceProvider
         $this->app->singleton(AssetManager::class);
         $this->app->singleton(MailDriverManager::class);
         $this->app->singleton(ProductTypeManager::class);
+        $this->app->singleton(RoleTemplateManager::class);
 
         // Register core providers in correct order
         $this->app->register(MorphMapServiceProvider::class);
@@ -443,6 +445,12 @@ class FluxServiceProvider extends ServiceProvider
                 'scout.queue' => config('flux.scout.queue'),
                 'scout.after_commit' => true,
             ]);
+        }
+
+        // Octane passes octane.caddy.env to FrankenPHP after its own variables, so this wins over
+        // --workers and holds when Forge's Octane integration owns the daemon command.
+        if ($workers = (int) config('flux.octane.workers')) {
+            config(['octane.caddy.env.CADDY_SERVER_WORKER_DIRECTIVE' => 'num ' . $workers]);
         }
 
         if ($this->app->runningInConsole()) {

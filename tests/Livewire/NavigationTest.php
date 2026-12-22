@@ -6,7 +6,9 @@ use FluxErp\Livewire\Navigation;
 use FluxErp\Models\Notification;
 use FluxErp\Models\OrderType;
 use FluxErp\Models\Permission;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 
@@ -103,4 +105,15 @@ test('renders the sub menu notification badge for dotted route names', function 
     Livewire::actingAs($this->user)
         ->test(Navigation::class)
         ->assertSeeHtml('ml-auto flex h-4 min-w-4 flex-none items-center justify-center rounded-full bg-red-500');
+});
+
+test('packages can add entries to the user menu', function (): void {
+    View::composer(
+        'flux::components.nav.nav',
+        fn (): string => Blade::render("@push('nav-user-menu-items')<span>package-user-menu-entry</span>@endpush")
+    );
+
+    Livewire::actingAs($this->user)
+        ->test(Navigation::class)
+        ->assertSeeHtml('<span>package-user-menu-entry</span>');
 });

@@ -13,7 +13,9 @@ use FluxErp\Models\PaymentType;
 use FluxErp\Models\Pivots\OrderTransaction;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\Transaction;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 beforeEach(function (): void {
     $contact = Contact::factory()->create();
@@ -144,6 +146,46 @@ test('migration recalculates stored exchange rates from both amounts', function 
     expect(bccomp($inverted->refresh()->exchange_rate, '1.1494252873', 10))->toBe(0)
         ->and(bccomp($withoutOrderAmount->refresh()->exchange_rate, '0.87', 10))->toBe(0)
         ->and(bccomp($zeroAmount->refresh()->exchange_rate, '0.87', 10))->toBe(0);
+});
+
+test('migration truncates recalculated exchange rates on sqlite', function (): void {
+    config(['database.connections.sqlite_migration' => [
+        'driver' => 'sqlite',
+        'database' => ':memory:',
+        'prefix' => '',
+    ]]);
+    $defaultConnection = DB::getDefaultConnection();
+    DB::setDefaultConnection('sqlite_migration');
+
+    try {
+        Schema::create('order_transaction', function (Blueprint $table): void {
+            $table->id('pivot_id');
+            $table->decimal('amount', 40, 10);
+            $table->decimal('exchange_rate', 40, 10)->nullable();
+            $table->decimal('order_currency_amount', 40, 10)->nullable();
+        });
+        DB::table('order_transaction')->insert([
+            ['pivot_id' => 1, 'amount' => -4.35, 'order_currency_amount' => -5.00, 'exchange_rate' => 0.87],
+            ['pivot_id' => 2, 'amount' => 3, 'order_currency_amount' => -2, 'exchange_rate' => 0.87],
+            ['pivot_id' => 3, 'amount' => 10, 'order_currency_amount' => null, 'exchange_rate' => 0.87],
+            ['pivot_id' => 4, 'amount' => 0, 'order_currency_amount' => 5, 'exchange_rate' => 0.87],
+        ]);
+
+        (require __DIR__
+            . '/../../../../database/migrations/2026_11_25_000001_recalculate_exchange_rate_on_order_transaction_table.php')
+            ->up();
+
+        $rates = DB::table('order_transaction')
+            ->pluck('exchange_rate', 'pivot_id')
+            ->map(fn (mixed $rate) => (string) $rate);
+    } finally {
+        DB::setDefaultConnection($defaultConnection);
+    }
+
+    expect(bccomp($rates[1], '1.1494252873', 10))->toBe(0)
+        ->and(bccomp($rates[2], '-0.6666666666', 10))->toBe(0)
+        ->and(bccomp($rates[3], '0.87', 10))->toBe(0)
+        ->and(bccomp($rates[4], '0.87', 10))->toBe(0);
 });
 
 test('create order transaction requires transaction_id order_id amount', function (): void {

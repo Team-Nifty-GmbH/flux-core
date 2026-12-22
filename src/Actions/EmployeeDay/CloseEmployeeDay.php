@@ -83,7 +83,7 @@ class CloseEmployeeDay extends FluxAction
         $workTimeModel = $employee->getWorkTimeModel($date);
         $targetHours = 0;
         if ($isWorkDay = $employee->isWorkDay($date)) {
-            $targetHours = $workTimeModel->getDailyWorkHours($date);
+            $targetHours = $employee->getDailyWorkHours($date);
 
             // Reduce target hours for half-day holidays
             if ($holiday?->is_half_day) {
