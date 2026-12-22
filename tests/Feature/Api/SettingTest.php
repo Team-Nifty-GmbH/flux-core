@@ -13,6 +13,7 @@ beforeEach(function (): void {
         'license_key' => null,
         'formal_salutation' => false,
         'notification_popups' => true,
+        'show_work_time_corrections' => false,
     ]);
 
     $this->permissions = [

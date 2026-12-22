@@ -39,6 +39,9 @@ class CoreSettingsForm extends SettingsForm
     #[RenderAs(type: RenderAs::TOGGLE, label: 'Show notifications as pop-up')]
     public bool $notification_popups = true;
 
+    #[RenderAs(RenderAs::TOGGLE, label: 'Show employees the corrections of their work times')]
+    public bool $show_work_time_corrections = false;
+
     public static function commentModelOptions(): array
     {
         return collect(Relation::morphMap())
