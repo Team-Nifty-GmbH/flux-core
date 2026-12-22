@@ -58,6 +58,33 @@ test('vacation entitlement over several assignments is rounded once', function (
         ->and($end->toDateString())->toBe($this->year . '-12-31');
 });
 
+test('vacation entitlement keeps half days and rounds fractions up to the next half day', function (string $annualVacationDays, float $expected): void {
+    app(EmployeeWorkTimeModel::class)->create([
+        'employee_id' => $this->employee->getKey(),
+        'work_time_model_id' => $this->workTimeModel->getKey(),
+        'valid_from' => Carbon::create($this->year),
+        'annual_vacation_days' => $annualVacationDays,
+    ]);
+
+    expect(
+        $this->employee->getTotalVacationDays(Carbon::create($this->year), Carbon::create($this->year, 12, 31), false)
+    )->toEqual($expected);
+})->with([
+    'half day' => ['12.5', 12.5],
+    'below a half day' => ['12.2', 12.5],
+    'above a half day' => ['12.7', 13],
+    'whole days' => ['30', 30],
+]);
+
+test('a pro rata fraction of a day is rounded up to a half day', function (): void {
+    // 1 July until the end of the year is 184 of 365 days: 15.12 days of 30
+    assignWorkTimeModel($this->employee, $this->workTimeModel, Carbon::create($this->year, 7));
+
+    expect(
+        $this->employee->getTotalVacationDays(Carbon::create($this->year), Carbon::create($this->year, 12, 31), false)
+    )->toEqual(15.5);
+});
+
 test('an inactive holiday is a work day', function (): void {
     assignWorkTimeModel($this->employee, $this->workTimeModel, Carbon::create($this->year));
     $day = Carbon::now()->next(Carbon::MONDAY);

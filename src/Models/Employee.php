@@ -258,7 +258,8 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
             );
         }
 
-        $totalDays = bcround($totalDays);
+        // Rounded up to the next half day: configured half days stay and no fraction of a day is lost
+        $totalDays = bcdiv(bcceil(bcmul(bcround($totalDays, 2), 2)), 2, 1);
 
         if ($includeAdjustments) {
             $maxEffectiveDate ??= $end;
