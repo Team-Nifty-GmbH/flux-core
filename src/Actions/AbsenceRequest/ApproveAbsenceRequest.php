@@ -79,5 +79,20 @@ class ApproveAbsenceRequest extends FluxAction
             ])
                 ->errorBag('approveAbsenceRequest');
         }
+
+        // Pending requests are not part of the balance, so it is checked again on approval
+        if ($absenceRequest->state !== AbsenceRequestStateEnum::Approved
+            && ! $absenceRequest->is_emergency
+            && $absenceRequest->absenceType()->value('affects_vacation')
+            && bccomp(
+                $absenceRequest->employee->getVacationDaysBalance($absenceRequest->start_date),
+                $absenceRequest->calculateWorkDaysAffected()
+            ) === -1
+        ) {
+            throw ValidationException::withMessages([
+                'vacation_days' => ['Not enough vacation days available.'],
+            ])
+                ->errorBag('approveAbsenceRequest');
+        }
     }
 }
