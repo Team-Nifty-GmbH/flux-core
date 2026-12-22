@@ -46,15 +46,16 @@ class CreateWorkTimeModel extends FluxAction
         $errors = [];
         foreach ($this->getData('break_rules') ?? [] as $index => $breakRule) {
             // A break of 100 percent or more would leave no work time
-            if (data_get($breakRule, 'is_percentage') && bccomp(data_get($breakRule, 'value'), 100) !== -1) {
-                $errors['break_rules.' . $index . '.value'] = [
-                    __('validation.lt.numeric', ['attribute' => __('Break in percent'), 'value' => 100]),
-                ];
+            if (data_get($breakRule, 'is_percentage')
+                && bccomp(data_get($breakRule, 'value'), 100) !== -1
+            ) {
+                $errors['break_rules.' . $index . '.value'] = ['A break in percent must be less than 100.'];
             }
         }
 
         if ($errors) {
-            throw ValidationException::withMessages($errors)->errorBag('createWorkTimeModel');
+            throw ValidationException::withMessages($errors)
+                ->errorBag('createWorkTimeModel');
         }
     }
 }

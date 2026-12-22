@@ -69,6 +69,7 @@
     "<=": "kleiner oder gleich",
     ">": "größer",
     ">=": "größer oder gleich",
+    "A break in percent must be less than 100.": "Eine Pause in Prozent muss kleiner als 100 sein.",
     "A list of all connected mail accounts.": "Eine Liste aller verbundenen E-Mail-Konten.",
     "A list of all the countries": "Liste aller Länder",
     "A list of all the currencies": "Liste aller Währungen",
