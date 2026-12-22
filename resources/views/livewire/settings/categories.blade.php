@@ -61,9 +61,6 @@
                                 'url' => route('search', \FluxErp\Models\Category::class),
                                 'method' => 'POST',
                                 'params' => [
-                                    // The search returns ten rows by default, every
-                                    // further category could not be picked as parent.
-                                    'limit' => 100,
                                     'where' => [
                                         [
                                             'model_type',

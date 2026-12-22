@@ -1,6 +1,7 @@
 <?php
 
 use FluxErp\Models\Address;
+use FluxErp\Models\Category;
 use FluxErp\Models\Contact;
 use FluxErp\Models\ContactBankConnection;
 use FluxErp\Models\Product;
@@ -237,4 +238,40 @@ test('search controller returns a contact bank connection without balance', func
     $response->assertOk();
     $response->assertJsonCount(1);
     $response->assertJsonFragment(['id' => $bankConnection->getKey(), 'description' => null]);
+});
+
+test('category search returns more than ten rows without a limit', function (): void {
+    $categories = Category::factory()->count(12)->create([
+        'model_type' => morph_alias(Product::class),
+    ]);
+
+    $response = $this->post(route('search', Category::class), [
+        'where' => [['model_type', '=', morph_alias(Product::class)]],
+    ]);
+
+    $response->assertOk();
+
+    expect(array_column($response->json(), 'id'))
+        ->toBe($categories->modelKeys());
+});
+
+test('category search respects a requested limit', function (): void {
+    Category::factory()->count(12)->create([
+        'model_type' => morph_alias(Product::class),
+    ]);
+
+    $this->post(route('search', Category::class), [
+        'limit' => 5,
+        'where' => [['model_type', '=', morph_alias(Product::class)]],
+    ])
+        ->assertOk()
+        ->assertJsonCount(5);
+});
+
+test('search of other models still returns ten rows without a limit', function (): void {
+    Product::factory()->count(12)->create();
+
+    $this->post(route('search', Product::class))
+        ->assertOk()
+        ->assertJsonCount(10);
 });
