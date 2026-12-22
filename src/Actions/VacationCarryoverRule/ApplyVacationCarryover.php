@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Cache;
  * Books the vacation carryover of the employees with an active carryover rule into the given year
  * (default: the current one) on 1 January, and the expiry of the carried over days not taken by the
  * expiry date of the rule. Runs repeatedly without booking twice: a carryover adjustment between the
- * start of the year and the expiry (also one booked by hand or deleted) counts as the carryover.
+ * start of the year and the expiry (also one booked by hand) counts as the carryover.
  */
 class ApplyVacationCarryover extends FluxAction
 {
@@ -118,18 +118,17 @@ class ApplyVacationCarryover extends FluxAction
     }
 
     /**
-     * Null when no carryover was ever booked in the period. A deleted booking counts as booked,
-     * so a booking HR removed does not come back, but only live bookings add to the amount.
+     * Null when no carryover is booked in the period. A deleted booking does not count, so the
+     * carryover is booked again; a carryover that should not apply is set to zero instead.
      */
     protected function bookedCarryover(Employee $employee, Carbon $from, Carbon $until): ?string
     {
         $query = $employee->employeeBalanceAdjustments()
-            ->withTrashed()
             ->where('type', EmployeeBalanceAdjustmentTypeEnum::VacationCarryover)
             ->whereDate('effective_date', '>=', $from)
             ->whereDate('effective_date', '<=', $until);
 
-        return $query->exists() ? (string) $query->withoutTrashed()->sum('amount') : null;
+        return $query->exists() ? (string) $query->sum('amount') : null;
     }
 
     protected function carryoverAmount(Employee $employee, Carbon $yearStart): string

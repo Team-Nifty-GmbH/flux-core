@@ -163,17 +163,38 @@ test('a carryover booked by hand during the year is not booked again and expires
         ->and($adjustments->last()->effective_date->toDateString())->toBe($this->year . '-04-01');
 });
 
-test('a deleted automatic carryover is not booked again', function (): void {
+test('a deleted carryover booking does not block the carryover', function (): void {
+    bookVacationDays($this->employee, 22, Carbon::create($this->year - 1, 6));
+    app(EmployeeBalanceAdjustment::class)->create([
+        'employee_id' => $this->employee->getKey(),
+        'type' => EmployeeBalanceAdjustmentTypeEnum::VacationCarryover,
+        'reason' => EmployeeBalanceAdjustmentReasonEnum::Carryover,
+        'amount' => 2,
+        'effective_date' => Carbon::create($this->year, 1, 15),
+    ])->delete();
+
+    $this->travelTo(Carbon::create($this->year, 1, 20));
+    ApplyVacationCarryover::make([])->validate()->execute();
+
+    $adjustments = carryoverAdjustments($this->employee);
+
+    expect($adjustments)->toHaveCount(1)
+        ->and($adjustments->first()->amount)->toEqual(5)
+        ->and($adjustments->first()->effective_date->toDateString())->toBe($this->year . '-01-01');
+});
+
+test('a carryover set to zero is not booked again', function (): void {
     bookVacationDays($this->employee, 22, Carbon::create($this->year - 1, 6));
     $this->travelTo(Carbon::create($this->year, 1, 2));
     ApplyVacationCarryover::make([])->validate()->execute();
 
-    carryoverAdjustments($this->employee)->first()->delete();
+    carryoverAdjustments($this->employee)->first()->update(['amount' => 0]);
 
     $this->travelTo(Carbon::create($this->year, 4, 2));
     ApplyVacationCarryover::make([])->validate()->execute();
 
-    expect(carryoverAdjustments($this->employee))->toBeEmpty();
+    expect(carryoverAdjustments($this->employee))->toHaveCount(1)
+        ->and(carryoverAdjustments($this->employee)->first()->amount)->toEqual(0);
 });
 
 test('the expiry is booked on the day after the expiry date in the display timezone', function (): void {
