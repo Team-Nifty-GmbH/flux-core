@@ -21,6 +21,7 @@ use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\Schedule;
+use FluxErp\Models\SerialNumberRange;
 use FluxErp\Models\Tenant;
 use FluxErp\Models\Transaction;
 use FluxErp\Models\VatRate;
@@ -28,6 +29,8 @@ use FluxErp\States\Order\DeliveryState\Delivered;
 use FluxErp\States\Order\Open;
 use FluxErp\States\Order\PaymentState\Paid;
 use FluxErp\States\Order\PaymentState\PartialPaid;
+use FluxErp\View\Printing\Order\Invoice;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
@@ -271,6 +274,25 @@ test('the invoice preview carries what the lightbox needs', function (): void {
             'mime_type' => $invoice->mime_type,
             'name' => $invoice->name,
         ]);
+});
+
+test('an order loaded twice gets only one invoice number', function (): void {
+    $first = Order::query()->whereKey($this->order->getKey())->first();
+    $second = Order::query()->whereKey($this->order->getKey())->first();
+
+    (new Invoice($first))->beforePrinting();
+    $currentNumber = SerialNumberRange::query()
+        ->where('type', 'invoice_number')
+        ->value('current_number');
+
+    DB::transaction(fn () => (new Invoice($second))->beforePrinting());
+
+    expect($second->invoice_number)->toBe($first->invoice_number)
+        ->and($second->invoice_date)->not->toBeNull()
+        ->and($second->is_locked)->toBeTrue()
+        ->and($this->order->refresh()->invoice_number)->toBe($first->invoice_number)
+        ->and(SerialNumberRange::query()->where('type', 'invoice_number')->value('current_number'))
+        ->toBe($currentNumber);
 });
 
 test('create documents with delivery lock fails', function (): void {
