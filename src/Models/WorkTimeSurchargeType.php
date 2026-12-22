@@ -29,23 +29,6 @@ class WorkTimeSurchargeType extends FluxModel
     }
 
     // Public methods
-    /**
-     * Night surcharges stack on top of the day based ones (sunday, holiday, fixed date),
-     * inside each of the two groups only the highest rate applies.
-     */
-    public function group(): string
-    {
-        return $this->surcharge_type_enum?->value === SurchargeTypeEnum::Night ? 'time' : 'day';
-    }
-
-    public function timeBoundaries(): array
-    {
-        return array_values(array_filter([
-            $this->time_from ? substr($this->time_from, 0, 5) : null,
-            $this->time_to ? substr($this->time_to, 0, 5) : null,
-        ]));
-    }
-
     public function appliesAt(CarbonInterface $moment, bool $isHoliday): bool
     {
         $appliesToDay = match ($this->surcharge_type_enum?->value) {
@@ -73,5 +56,22 @@ class WorkTimeSurchargeType extends FluxModel
         return $from < $to
             ? $time >= $from && $time < $to
             : $time >= $from || $time < $to;
+    }
+
+    /**
+     * Night surcharges stack on top of the day based ones (sunday, holiday, fixed date),
+     * inside each of the two groups only the highest rate applies.
+     */
+    public function group(): string
+    {
+        return $this->surcharge_type_enum?->value === SurchargeTypeEnum::Night ? 'time' : 'day';
+    }
+
+    public function timeBoundaries(): array
+    {
+        return array_values(array_filter([
+            $this->time_from ? substr($this->time_from, 0, 5) : null,
+            $this->time_to ? substr($this->time_to, 0, 5) : null,
+        ]));
     }
 }

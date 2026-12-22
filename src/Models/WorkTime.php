@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -365,24 +366,6 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
         return $this;
     }
 
-    /**
-     * The employee day a work time counts for: the date of its start in the display timezone,
-     * for a pause the date of its daily work time.
-     */
-    public function employeeDayDate(mixed $startedAt): string
-    {
-        if ($this->is_pause && $this->parent_id) {
-            $startedAt = ($this->relationLoaded('parent')
-                ? $this->parent?->started_at
-                : $this->parent()->value('started_at')
-            ) ?? $startedAt;
-        }
-
-        return Carbon::parse($startedAt)
-            ->setTimezone(config('flux.display_timezone') ?? config('app.timezone'))
-            ->toDateString();
-    }
-
     public function calculateSurcharges(): void
     {
         $this->workTimeSurcharges()->delete();
@@ -452,7 +435,7 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
 
                 $types->filter(fn (WorkTimeSurchargeType $type) => $type->appliesAt($start, $holidays[$date]))
                     ->groupBy(fn (WorkTimeSurchargeType $type) => $type->group())
-                    ->each(function ($group) use ($start, $cuts, $i, &$seconds): void {
+                    ->each(function (Collection $group) use ($start, $cuts, $i, &$seconds): void {
                         $type = $group->sortByDesc('percentage')->first();
                         $seconds[$type->getKey()] = ($seconds[$type->getKey()] ?? 0)
                             + $start->diffInSeconds($cuts[$i + 1]);
@@ -461,14 +444,17 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
         }
 
         // paused_time_ms has no position in the span, so it reduces every surcharge proportionally.
-        $grossSeconds = array_sum(array_map(fn (array $segment): int => $segment[0]->diffInSeconds($segment[1]), $segments));
-        $workedShare = $grossSeconds > 0
-            ? max(0, $grossSeconds - ($this->paused_time_ms ?? 0) / 1000) / $grossSeconds
-            : 0;
+        $grossSeconds = array_sum(
+            array_map(fn (array $segment): int => $segment[0]->diffInSeconds($segment[1]), $segments)
+        );
+        $netSeconds = max(0, bcsub($grossSeconds, bcdiv($this->paused_time_ms ?? 0, 1000, 3), 3));
 
         foreach ($seconds as $typeId => $typeSeconds) {
             $type = $types->find($typeId);
-            $minutes = (int) round($typeSeconds * $workedShare / 60);
+            $minutes = (int) bcround(
+                bcdiv(bcmul($typeSeconds, $netSeconds, 3), bcmul($grossSeconds, 60), 9),
+                0
+            );
 
             if ($minutes === 0) {
                 continue;
@@ -483,6 +469,24 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
                 'is_tax_free' => $type->is_tax_free,
             ]);
         }
+    }
+
+    /**
+     * The employee day a work time counts for: the date of its start in the display timezone,
+     * for a pause the date of its daily work time.
+     */
+    public function employeeDayDate(mixed $startedAt): string
+    {
+        if ($this->is_pause && $this->parent_id) {
+            $startedAt = ($this->relationLoaded('parent')
+                ? $this->parent?->started_at
+                : $this->parent()->value('started_at')
+            ) ?? $startedAt;
+        }
+
+        return Carbon::parse($startedAt)
+            ->setTimezone(config('flux.display_timezone') ?? config('app.timezone'))
+            ->toDateString();
     }
 
     public function toCalendarEvent(?array $info = null): array
@@ -585,6 +589,29 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
         $model->save();
     }
 
+    protected function recalculateSurcharges(): void
+    {
+        if (! $this->is_daily_work_time && ! $this->wasChanged('is_daily_work_time')) {
+            return;
+        }
+
+        // A pause changes the surcharges of the work time it interrupts.
+        if ($this->is_pause) {
+            $this->parent?->calculateSurcharges();
+
+            return;
+        }
+
+        $this->calculateSurcharges();
+    }
+
+    protected function scopeWorkTime(Builder $builder): void
+    {
+        $builder->where('is_daily_work_time', true)
+            ->where('is_locked', true)
+            ->where('is_pause', false);
+    }
+
     /**
      * @return array<int, array{0: Carbon, 1: Carbon}>
      */
@@ -613,28 +640,5 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
         }
 
         return $segments;
-    }
-
-    protected function recalculateSurcharges(): void
-    {
-        if (! $this->is_daily_work_time && ! $this->wasChanged('is_daily_work_time')) {
-            return;
-        }
-
-        // A pause changes the surcharges of the work time it interrupts.
-        if ($this->is_pause) {
-            $this->parent?->calculateSurcharges();
-
-            return;
-        }
-
-        $this->calculateSurcharges();
-    }
-
-    protected function scopeWorkTime(Builder $builder): void
-    {
-        $builder->where('is_daily_work_time', true)
-            ->where('is_locked', true)
-            ->where('is_pause', false);
     }
 }
