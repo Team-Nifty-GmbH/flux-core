@@ -113,13 +113,13 @@ test('search never returns encrypted attributes', function (): void {
 
     $response = $this->post(route('search', Employee::class), [
         'selected' => [$this->employee->getKey()],
-        'fields' => ['base_salary', 'iban'],
+        'fields' => ['firstname', 'iban'],
     ]);
 
     $response->assertOk();
 
     expect($response->json('0'))
-        ->toHaveKey('base_salary')
+        ->toHaveKey('firstname')
         ->not->toHaveKey('iban');
 });
 
