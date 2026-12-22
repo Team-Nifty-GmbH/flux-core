@@ -831,7 +831,7 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                     function (string|float|int $previous, Discount $discount) use ($multiplier): string|float|int {
                         $new = $discount->is_percentage
                             ? discount($previous, $discount->discount)
-                            : bcsub($previous, $discount->discount, 9);
+                            : bcsub($previous, $this->signedFlatDiscount($discount, $multiplier), 9);
 
                         $new = bccomp($multiplier, 1) === 0 ? max(0, $new) : min(0, $new);
 
@@ -1277,7 +1277,7 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                 );
 
                 if (bccomp($multiplier, -1) === 0) {
-                    $remainingTotal = min(0, bcsub($total, $discount->discount, 9));
+                    $remainingTotal = min(0, bcsub($total, $this->signedFlatDiscount($discount, $multiplier), 9));
                 } else {
                     $remainingTotal = max(0, bcsub($total, $discount->discount, 9));
                 }
@@ -1905,5 +1905,13 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                 'addresses',
             ]
         );
+    }
+
+    // Orders with a negative multiplier store their amounts negative, a flat discount has to reduce the absolute amount
+    protected function signedFlatDiscount(Discount $discount, int $multiplier): string
+    {
+        return bccomp($multiplier, -1) === 0
+            ? bcmul(bcabs((string) $discount->discount), -1, 9)
+            : (string) $discount->discount;
     }
 }
