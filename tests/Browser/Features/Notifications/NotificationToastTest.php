@@ -431,3 +431,43 @@ test('a burst of broadcast notifications shows every toast', function (): void {
 
     $page->assertNoJavascriptErrors();
 });
+
+test('the notification list toast container does not extend the page', function (): void {
+    $page = visit(route('dashboard'))->assertNoSmoke();
+
+    $page->script(<<<'JS'
+        () => new Promise((resolve) => {
+            const wait = () => document.querySelectorAll('[x-data^="tallstackui_toastBase"]').length === 2
+                ? resolve()
+                : setTimeout(wait, 200);
+            wait();
+        })
+    JS);
+
+    $page->wait(1);
+
+    $inPageFlow = <<<'JS'
+        () => [...document.querySelectorAll('[x-data^="tallstackui_toastBase"]')]
+            .filter((toast) => getComputedStyle(toast).position !== 'fixed'
+                && ! toast.closest('#notifications-toast-list')
+                && toast.getBoundingClientRect().height > 0)
+            .length
+    JS;
+
+    expect($page->script($inPageFlow))->toBe(0);
+
+    $page->script(<<<'JS'
+        () => {
+            document.addEventListener('livewire:navigated', () => window.navigatedForTest = true, { once: true });
+            Livewire.navigate('/contacts/contacts');
+        }
+    JS);
+
+    waitForCondition($page, '() => window.navigatedForTest === true', 10000);
+
+    $page->wait(1);
+
+    expect($page->script($inPageFlow))->toBe(0);
+
+    $page->assertNoJavascriptErrors();
+});

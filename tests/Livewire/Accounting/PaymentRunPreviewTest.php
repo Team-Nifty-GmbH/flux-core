@@ -557,3 +557,37 @@ test('the preview flags only payments strictly above 50,000 for AWV', function (
         ->set('orders.' . $this->orders[1]->id . '.amount', '50000.00')
         ->assertSet('orders.' . $this->orders[1]->id . '.awv_hint', false);
 });
+
+test('the discounted amount is proposed on the last day of the discount period', function (): void {
+    $this->travelTo(now()->setTime(12, 0));
+    $this->orders[0]->update([
+        'payment_discount_percent' => 0.02,
+        'payment_discount_target_date' => today(),
+    ]);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    expect(Livewire::test(PaymentRunPreview::class)->get('orders.' . $this->orders[0]->id . '.amount'))
+        ->toEqual(98.49);
+});
+
+test('the discounted amount follows a changed balance', function (): void {
+    $this->orders[0]->update([
+        'payment_discount_percent' => 0.02,
+        'payment_discount_target_date' => today()->addDays(5),
+    ]);
+    $this->orders[0]->update(['balance' => -50]);
+
+    expect($this->orders[0]->refresh()->balance_due_discount)->toEqual(-49);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    expect(Livewire::test(PaymentRunPreview::class)->get('orders.' . $this->orders[0]->id . '.amount'))
+        ->toEqual(49);
+});

@@ -7,6 +7,7 @@ use FluxErp\Support\Notification\ToastNotification\ToastNotification;
 use FluxErp\Traits\Makeable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Notifications\Channels\DatabaseChannel;
 
 class NewActionPermissionsNotification extends Notification implements ShouldQueue
 {
@@ -33,5 +34,10 @@ class NewActionPermissionsNotification extends Notification implements ShouldQue
                     ->label(__('Permissions'))
                     ->url(route('settings.permissions'))
             );
+    }
+
+    public function via(object $notifiable): array
+    {
+        return [DatabaseChannel::class];
     }
 }

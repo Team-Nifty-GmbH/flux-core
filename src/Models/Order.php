@@ -229,12 +229,12 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                 }
             }
 
-            if ($order->isDirty('payment_discount_percent')) {
-                $order->calculateBalanceDueDiscount();
-            }
-
             if ($order->isDirty('contract_total_amount')) {
                 $order->calculateBalance();
+            }
+
+            if ($order->isDirty(['payment_discount_percent', 'balance'])) {
+                $order->calculateBalanceDueDiscount();
             }
 
             if ($order->isDirty('contact_bank_connection_id')) {
@@ -1844,7 +1844,22 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
             );
     }
 
+    protected function scopeWherePaymentReminderDueWithoutMailableAddress(Builder $query): Builder
+    {
+        return $query
+            ->wherePaymentReminderOpen()
+            ->whereNot(fn (Builder $query) => $query->whereHasMailablePaymentReminderAddress())
+            ->whereDate('payment_reminder_next_date', '<=', now()->toDateString());
+    }
+
     protected function scopeWherePaymentReminderEligible(Builder $query): Builder
+    {
+        return $query
+            ->wherePaymentReminderOpen()
+            ->whereHasMailablePaymentReminderAddress();
+    }
+
+    protected function scopeWherePaymentReminderOpen(Builder $query): Builder
     {
         $remindableOrderTypes = collect(OrderTypeEnum::cases())
             ->filter(fn (OrderTypeEnum $case) => ! $case->isPurchase()
@@ -1872,8 +1887,7 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                         ->where('payment_run_type_enum', PaymentRunTypeEnum::DirectDebit)
                         ->where('state', NotSuccessful::$name)
                 )
-            )
-            ->whereHasMailablePaymentReminderAddress();
+            );
     }
 
     protected function scopeWherePaymentReminderDue(Builder $query): Builder
