@@ -33,8 +33,7 @@ class ReplaceMediaRuleset extends FluxRuleset
             'name' => 'sometimes|required|string|max:255',
             'file_name' => 'sometimes|required|string|max:255',
             'disk' => [
-                'sometimes',
-                'required',
+                'nullable',
                 'string',
                 'max:255',
                 Rule::in(array_keys(config('filesystems.disks'))),
