@@ -49,7 +49,7 @@ class ExportPayrollRun extends FluxAction
             report($e);
 
             throw ValidationException::withMessages([
-                'payroll_target' => [__('The payroll run could not be exported.')],
+                'payroll_target' => ['The payroll run could not be exported.'],
             ])
                 ->errorBag('exportPayrollRun');
         }
@@ -94,7 +94,7 @@ class ExportPayrollRun extends FluxAction
             ->exists()
         ) {
             throw ValidationException::withMessages([
-                'id' => [__('Close the payroll run before exporting it.')],
+                'id' => ['Close the payroll run before exporting it.'],
             ])
                 ->errorBag('exportPayrollRun');
         }

@@ -29,7 +29,7 @@ class DeletePayrollRun extends FluxAction
 
         if ($payrollRun->state === PayrollRunStateEnum::Closed) {
             throw ValidationException::withMessages([
-                'id' => [__('The payroll run is closed.')],
+                'id' => ['The payroll run is closed.'],
             ])
                 ->errorBag('deletePayrollRun');
         }
@@ -47,7 +47,7 @@ class DeletePayrollRun extends FluxAction
             ->exists()
         ) {
             throw ValidationException::withMessages([
-                'id' => [__('The payroll run is closed.')],
+                'id' => ['The payroll run is closed.'],
             ])
                 ->errorBag('deletePayrollRun');
         }

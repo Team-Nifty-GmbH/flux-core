@@ -35,7 +35,7 @@ class CreatePayrollRun extends FluxAction
             $payrollRun->save();
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages([
-                'period' => [__('A payroll run for this period already exists.')],
+                'period' => ['A payroll run for this period already exists.'],
             ])
                 ->errorBag('createPayrollRun');
         }
@@ -59,7 +59,7 @@ class CreatePayrollRun extends FluxAction
             ->exists()
         ) {
             throw ValidationException::withMessages([
-                'period' => [__('A payroll run for this period already exists.')],
+                'period' => ['A payroll run for this period already exists.'],
             ])
                 ->errorBag('createPayrollRun');
         }

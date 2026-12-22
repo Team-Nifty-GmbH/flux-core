@@ -33,7 +33,7 @@ class ClosePayrollRun extends FluxAction
 
         if ($payrollRun->state === PayrollRunStateEnum::Closed) {
             throw ValidationException::withMessages([
-                'id' => [__('The payroll run is closed.')],
+                'id' => ['The payroll run is closed.'],
             ])
                 ->errorBag('closePayrollRun');
         }
@@ -48,7 +48,7 @@ class ClosePayrollRun extends FluxAction
             ->exists()
         ) {
             throw ValidationException::withMessages([
-                'id' => [__('Mark an active wage type for the base salary and the hourly wage before closing.')],
+                'id' => ['Mark an active wage type for the base salary and the hourly wage before closing.'],
             ])
                 ->errorBag('closePayrollRun');
         }
@@ -138,7 +138,7 @@ class ClosePayrollRun extends FluxAction
             ->exists()
         ) {
             throw ValidationException::withMessages([
-                'id' => [__('The payroll run is closed.')],
+                'id' => ['The payroll run is closed.'],
             ])
                 ->errorBag('closePayrollRun');
         }

@@ -37,7 +37,7 @@ class DeleteWageType extends FluxAction
             ->exists()
         ) {
             throw ValidationException::withMessages([
-                'id' => [__('The wage type is still used by salary components.')],
+                'id' => ['The wage type is still used by salary components.'],
             ])
                 ->errorBag('deleteWageType');
         }
