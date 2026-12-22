@@ -668,7 +668,11 @@ class Order extends Component
         // calculatePrices() also recalculates the payment state and balance of invoiced orders
         $order = resolve_static(OrderModel::class, 'query')
             ->whereKey($this->order->id)
-            ->first(array_merge($columns, ['payment_state', 'contract_total_amount']));
+            ->first(array_merge($columns, ['payment_state', 'contract_total_amount', 'is_locked']));
+
+        if ($order->is_locked) {
+            return;
+        }
 
         $order->calculatePrices()->save();
 

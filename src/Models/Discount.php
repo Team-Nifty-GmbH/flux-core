@@ -46,6 +46,17 @@ class Discount extends FluxModel implements Sortable
     }
 
     // Public methods
+    public function belongsToLockedOrder(): bool
+    {
+        $model = $this->model;
+
+        if ($model instanceof OrderPosition) {
+            $model = $model->order;
+        }
+
+        return $model instanceof Order && $model->is_locked;
+    }
+
     public function buildSortQuery(): Builder
     {
         return static::query()
