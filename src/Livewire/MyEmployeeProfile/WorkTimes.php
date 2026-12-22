@@ -101,7 +101,12 @@ class WorkTimes extends WorkTimeList
             $old = data_get($change, 'old');
             $new = data_get($change, 'new');
             // The day is only worth reading when it changed.
-            $format = ! $isPause && $old && $new && ! $this->toDisplay($old)->isSameDay($this->toDisplay($new))
+            $format = (
+                ! $isPause
+                && $old
+                && $new
+                && ! $this->toDisplay($old)->isSameDay($this->toDisplay($new))
+            )
                 ? 'L LT'
                 : 'LT';
 

@@ -32,7 +32,7 @@ class MyEmployeeProfile extends Employee
 
     public function getTabs(): array
     {
-        return array_values(array_filter([
+        return [
             TabButton::make('employee.dashboard')
                 ->text(__('Dashboard'))
                 ->isLivewireComponent()
@@ -51,11 +51,13 @@ class MyEmployeeProfile extends Employee
                 ->text(__('Employee Days'))
                 ->isLivewireComponent()
                 ->wireModel('employee.id'),
-            app(CoreSettings::class)->show_work_time_corrections
-                ? TabButton::make('my-employee-profile.work-times')
-                    ->text(__('Work Times'))
-                    ->isLivewireComponent()
-                : null,
+            ...app(CoreSettings::class)->show_work_time_corrections
+                ? [
+                    TabButton::make('my-employee-profile.work-times')
+                        ->text(__('Work Times'))
+                        ->isLivewireComponent(),
+                ]
+                : [],
             TabButton::make('employee.attachments')
                 ->text(__('Attachments'))
                 ->isLivewireComponent()
@@ -64,6 +66,6 @@ class MyEmployeeProfile extends Employee
                 ->text(__('Comments'))
                 ->isLivewireComponent()
                 ->wireModel('employee.id'),
-        ]));
+        ];
     }
 }
