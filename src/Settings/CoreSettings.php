@@ -17,6 +17,8 @@ class CoreSettings extends FluxSettings
 
     public ?string $license_key;
 
+    public bool $notification_popups;
+
     public static function group(): string
     {
         return 'flux';
