@@ -49,6 +49,7 @@ class CloseEmployeeDay extends FluxAction
         $wasPresent = false;
         $actualHours = 0;
         $pauseTimes = 0;
+        $breakTimes = 0;
 
         $sickLeave = $absenceRequestQuery->clone()
             ->whereRelation('absenceType', 'affects_sick_leave', true)
@@ -73,13 +74,15 @@ class CloseEmployeeDay extends FluxAction
             );
 
         if ($sickLeave !== DayPartEnum::FullDay) {
-            $workTimes = $workTimeQuery->clone()
-                ->where('is_pause', false)
-                ->sum('total_time_ms');
+            $dayWorkTimeQuery = $workTimeQuery->clone()
+                ->where('is_pause', false);
+            $workTimes = $dayWorkTimeQuery->sum('total_time_ms');
             $pauseTimes = $workTimeQuery->clone()
                 ->where('is_pause', true)
                 ->sum('total_time_ms');
             $actualHours = bcdiv(bcadd($workTimes, $pauseTimes), 3600000);
+            // Pause entries carry a negative time, paused time of a work time is positive
+            $breakTimes = bcsub($dayWorkTimeQuery->sum('paused_time_ms'), $pauseTimes);
             $wasPresent = bccomp($workTimes, 0) === 1;
         }
 
@@ -194,7 +197,7 @@ class CloseEmployeeDay extends FluxAction
                 'holiday_id' => $holiday?->id,
                 'target_hours' => bcround($targetHours, 2),
                 'actual_hours' => bcround($actualHours, 2),
-                'break_minutes' => bcround(bcdiv($pauseTimes, 60000)),
+                'break_minutes' => bcround(bcdiv($breakTimes, 60000)),
             ],
             $data,
             [
