@@ -45,14 +45,13 @@ class PayrollRun extends Component
         return view(
             'flux::livewire.human-resources.payroll-run',
             [
-                'payrollTargets' => array_map(
-                    fn (string $class, string $name): array => [
+                'payrollTargets' => collect(app(PayrollTargetManager::class)->all())
+                    ->map(fn (string $class, string $name): array => [
                         'value' => $name,
-                        'label' => $class::label(),
-                    ],
-                    app(PayrollTargetManager::class)->all(),
-                    array_keys(app(PayrollTargetManager::class)->all())
-                ),
+                        'label' => resolve_static($class, 'label'),
+                    ])
+                    ->values()
+                    ->toArray(),
                 'tenantName' => resolve_static(Tenant::class, 'query')
                     ->whereKey($this->payrollRunForm->tenant_id)
                     ->value('name'),
