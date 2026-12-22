@@ -327,6 +327,7 @@ class Order extends Component
         $bankConnectionId = resolve_static(BankConnection::class, 'query')
             ->where('is_active', true)
             ->where('is_virtual', true)
+            ->where('is_cash_book', false)
             ->orderByRaw('ledger_account_id IS NOT NULL')
             ->value('id');
 
@@ -668,7 +669,11 @@ class Order extends Component
         // calculatePrices() also recalculates the payment state and balance of invoiced orders
         $order = resolve_static(OrderModel::class, 'query')
             ->whereKey($this->order->id)
-            ->first(array_merge($columns, ['payment_state', 'contract_total_amount']));
+            ->first(array_merge($columns, ['payment_state', 'contract_total_amount', 'is_locked']));
+
+        if ($order->is_locked) {
+            return;
+        }
 
         $order->calculatePrices()->save();
 
