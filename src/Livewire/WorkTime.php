@@ -76,6 +76,8 @@ class WorkTime extends Component
     #[Renderless]
     public function continue(WorkTimeModel $workTime): bool
     {
+        abort_unless($workTime->user_id === auth()->id(), 403);
+
         $this->workTime->fill($workTime);
         $this->workTime->ended_at = null;
 
@@ -94,6 +96,8 @@ class WorkTime extends Component
     #[Renderless]
     public function edit(WorkTimeModel $workTime): void
     {
+        abort_unless($workTime->user_id === auth()->id(), 403);
+
         $this->workTime->reset();
         $this->workTime->fill($workTime);
 
@@ -105,6 +109,8 @@ class WorkTime extends Component
     #[Renderless]
     public function pause(WorkTimeModel $workTime): bool
     {
+        abort_unless($workTime->user_id === auth()->id(), 403);
+
         $this->workTime->fill($workTime);
         $this->workTime->ended_at = now()->toDateTimeString();
 
@@ -208,6 +214,8 @@ class WorkTime extends Component
     #[Renderless]
     public function stop(WorkTimeModel $workTime): bool
     {
+        abort_unless($workTime->user_id === auth()->id(), 403);
+
         $this->workTime->fill($workTime);
         $this->workTime->ended_at = now()->toDateTimeString();
         $this->workTime->is_locked = true;
