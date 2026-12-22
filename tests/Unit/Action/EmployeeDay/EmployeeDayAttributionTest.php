@@ -128,6 +128,55 @@ test('a pause after midnight belongs to the day of its daily work time', functio
         ->and(employeeDayOf($this->employee, $nextDay->toDateString()))->toBeNull();
 });
 
+test('the break minutes of a night shift hold its pause after midnight and its paused time', function (): void {
+    config(['flux.display_timezone' => 'Europe/Berlin']);
+
+    $day = Carbon::now('Europe/Berlin')->next(Carbon::MONDAY)->startOfDay();
+    $nextDay = $day->copy()->addDay();
+
+    lockedDailyWorkTime(
+        $this->employee,
+        $day->copy()->setTime(0, 30),
+        $day->copy()->setTime(8, 30),
+        ['paused_time_ms' => 900000]
+    );
+    $lateShift = lockedDailyWorkTime(
+        $this->employee,
+        $day->copy()->setTime(22, 0),
+        $nextDay->copy()->setTime(2, 0)
+    );
+    lockedDailyWorkTime(
+        $this->employee,
+        $nextDay->copy()->setTime(1, 0),
+        $nextDay->copy()->setTime(1, 30),
+        ['is_pause' => true, 'parent_id' => $lateShift->getKey()]
+    );
+
+    expect(employeeDayOf($this->employee, $day->toDateString())?->break_minutes)->toEqual(45)
+        ->and(employeeDayOf($this->employee, $nextDay->toDateString()))->toBeNull();
+});
+
+test('a pause after midnight counts as stamped break for the automatic break', function (): void {
+    config(['flux.display_timezone' => 'Europe/Berlin']);
+    $this->workTimeModel->update(['break_rules' => [['after_hours' => 6, 'value' => 30, 'is_percentage' => false]]]);
+
+    $day = Carbon::now('Europe/Berlin')->next(Carbon::MONDAY)->startOfDay();
+    $nextDay = $day->copy()->addDay();
+
+    $parent = lockedDailyWorkTime($this->employee, $day->copy()->setTime(20, 0), $nextDay->copy()->setTime(4, 0));
+    lockedDailyWorkTime(
+        $this->employee,
+        $nextDay->copy()->setTime(1, 0),
+        $nextDay->copy()->setTime(1, 20),
+        ['is_pause' => true, 'parent_id' => $parent->getKey()]
+    );
+
+    $employeeDay = employeeDayOf($this->employee, $day->toDateString());
+
+    expect($employeeDay?->automatic_break_minutes)->toEqual(10)
+        ->and($employeeDay->actual_hours)->toEqual(7.5);
+});
+
 test('the close command closes yesterday in the display timezone', function (): void {
     config(['flux.display_timezone' => 'Europe/Berlin']);
 
