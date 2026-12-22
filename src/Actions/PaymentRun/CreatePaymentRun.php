@@ -28,7 +28,7 @@ class CreatePaymentRun extends FluxAction
         $orders = Arr::pull($this->data, 'orders');
 
         $orderModels = resolve_static(Order::class, 'query')
-            ->whereIntegerInRaw('id', array_column($orders, 'order_id'))
+            ->whereKey(array_column($orders, 'order_id'))
             ->lockForUpdate()
             ->get();
 
@@ -38,7 +38,8 @@ class CreatePaymentRun extends FluxAction
         )) {
             throw ValidationException::withMessages([
                 'orders' => ['An order can no longer be added to a payment run.'],
-            ])->errorBag('createPaymentRun');
+            ])
+                ->errorBag('createPaymentRun');
         }
 
         $payment = app(PaymentRun::class, ['attributes' => $this->data]);
@@ -59,7 +60,7 @@ class CreatePaymentRun extends FluxAction
 
         $items = $this->getData('orders');
         $orders = resolve_static(Order::class, 'query')
-            ->whereIntegerInRaw('id', array_column($items, 'order_id'))
+            ->whereKey(array_column($items, 'order_id'))
             ->get(['id', 'invoice_number', 'balance', 'payment_state'])
             ->keyBy('id');
 
@@ -89,7 +90,8 @@ class CreatePaymentRun extends FluxAction
         }
 
         if ($errors) {
-            throw ValidationException::withMessages($errors)->errorBag('createPaymentRun');
+            throw ValidationException::withMessages($errors)
+                ->errorBag('createPaymentRun');
         }
     }
 }
