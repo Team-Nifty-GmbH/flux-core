@@ -38,7 +38,7 @@ class DeleteBankConnection extends FluxAction
             ->exists()
         ) {
             throw ValidationException::withMessages([
-                'id' => [__('A cash book with bookings cannot be deleted.')],
+                'id' => ['A cash book with bookings cannot be deleted.'],
             ])
                 ->errorBag('deleteBankConnection');
         }

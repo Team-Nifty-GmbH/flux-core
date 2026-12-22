@@ -57,7 +57,7 @@ class DeleteTransaction extends DispatchableFluxAction implements SupportsBulkEx
             ->exists()
         ) {
             throw ValidationException::withMessages([
-                'id' => [__('A booking of a cash book cannot be deleted. Correct it with a counter booking.')],
+                'id' => ['A booking of a cash book cannot be deleted. Correct it with a counter booking.'],
             ])
                 ->errorBag('deleteTransaction');
         }

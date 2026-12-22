@@ -33,6 +33,23 @@ class UpdateTransaction extends FluxAction
         return $transaction->withoutRelations()->fresh();
     }
 
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->getData('counterpart_iban'))) {
+            $this->data['counterpart_iban'] = Str::of($this->getData('counterpart_iban'))
+                ->upper()
+                ->remove(' ')
+                ->toString();
+        }
+
+        if (is_string($this->getData('counterpart_bic'))) {
+            $this->data['counterpart_bic'] = Str::of($this->getData('counterpart_bic'))
+                ->upper()
+                ->remove(' ')
+                ->toString();
+        }
+    }
+
     protected function validateData(): void
     {
         parent::validateData();
@@ -50,10 +67,10 @@ class UpdateTransaction extends FluxAction
         $amount = $transaction->getRawOriginal('amount');
         $transaction->fill($this->data);
         $changed = array_keys(array_filter([
-            'amount' => bccomp($amount, $this->getData('amount') ?? $amount) !== 0,
-            'booking_date' => $transaction->isDirty('booking_date'),
-            'value_date' => $transaction->isDirty('value_date'),
             'currency_id' => $transaction->isDirty('currency_id'),
+            'value_date' => $transaction->isDirty('value_date'),
+            'booking_date' => $transaction->isDirty('booking_date'),
+            'amount' => bccomp($amount, $this->getData('amount') ?? $amount) !== 0,
             'purpose' => $transaction->isDirty('purpose'),
             // An ignored booking would leave the accounting.
             'is_ignored' => $transaction->isDirty('is_ignored') && $transaction->is_ignored,
@@ -62,26 +79,9 @@ class UpdateTransaction extends FluxAction
         if ($changed) {
             throw ValidationException::withMessages(array_fill_keys(
                 $changed,
-                [__('A booking of a cash book cannot be changed. Correct it with a counter booking.')]
+                ['A booking of a cash book cannot be changed. Correct it with a counter booking.']
             ))
                 ->errorBag('updateTransaction');
-        }
-    }
-
-    protected function prepareForValidation(): void
-    {
-        if (is_string($this->getData('counterpart_iban'))) {
-            $this->data['counterpart_iban'] = Str::of($this->getData('counterpart_iban'))
-                ->upper()
-                ->remove(' ')
-                ->toString();
-        }
-
-        if (is_string($this->getData('counterpart_bic'))) {
-            $this->data['counterpart_bic'] = Str::of($this->getData('counterpart_bic'))
-                ->upper()
-                ->remove(' ')
-                ->toString();
         }
     }
 }

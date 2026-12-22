@@ -45,7 +45,7 @@ class UpdateBankConnection extends FluxAction
                 ->exists()
         ) {
             throw ValidationException::withMessages([
-                'is_cash_book' => [__('A cash book with bookings stays a cash book.')],
+                'is_cash_book' => ['A cash book with bookings stays a cash book.'],
             ])
                 ->errorBag('updateBankConnection');
         }
