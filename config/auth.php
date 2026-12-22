@@ -83,5 +83,11 @@ return [
             'table' => 'password_reset_tokens',
             'expire' => 60,
         ],
+        'user-invitations' => [
+            'provider' => 'users',
+            'table' => 'user_invitation_tokens',
+            'expire' => 60 * 24 * 7,
+            'throttle' => 60,
+        ],
     ],
 ];

@@ -227,10 +227,10 @@ class ReplaceMedia extends FluxAction
         $this->data['name'] = $this->getData('name') ?? $this->getData('file_name');
         $this->data['collection_name'] ??= 'default';
 
-        // check if the media collection is read-only
-        if (data_get($mediaItem?->getCollection(), 'readOnly') === true && ! $this->force) {
+        // check if the media collection or its folder is read-only
+        if ($mediaItem?->isReadOnly() && ! $this->force) {
             throw ValidationException::withMessages([
-                'collection_name' => ['The media collection is read-only and cannot be modified.'],
+                'collection_name' => ['The media is read-only and cannot be modified.'],
             ])
                 ->errorBag('replaceMedia');
         }

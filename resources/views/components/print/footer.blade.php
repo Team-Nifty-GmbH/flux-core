@@ -54,7 +54,14 @@
                     </address>
                 @show
                 @section('footer.bank-connections')
-                    @foreach ($tenant->bankConnections as $bankConnection)
+                    @foreach (
+                        $tenant->bankConnections()
+                            ->where('is_shown_on_documents', true)
+                            ->orderBy('sort_number')
+                            ->orderBy('bank_connections.id')
+                            ->get()
+                        as $bankConnection
+                    )
                         <div
                             style="
                                 float: right;
@@ -68,9 +75,6 @@
                             <div>{{ $bankConnection->iban ?? '' }}</div>
                             <div>{{ $bankConnection->bic ?? '' }}</div>
                         </div>
-                        @if ($tenant->logo_small)
-                            @break
-                        @endif
                     @endforeach
 
                 @show

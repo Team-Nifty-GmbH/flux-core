@@ -3,13 +3,16 @@
 namespace FluxErp\Models;
 
 use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use FluxErp\Enums\OvertimeCompensationEnum;
 use FluxErp\Models\Pivots\EmployeeWorkTimeModel;
 use FluxErp\Traits\Model\HasUserModification;
 use FluxErp\Traits\Model\HasUuid;
 use FluxErp\Traits\Model\SoftDeletes;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use InvalidArgumentException;
 
 class WorkTimeModel extends FluxModel
 {
@@ -37,7 +40,7 @@ class WorkTimeModel extends FluxModel
     }
 
     // Public methods
-    public function getDailyWorkHours(?Carbon $date = null): string
+    public function getDailyWorkHours(?Carbon $date = null, ?CarbonInterface $cycleStartsAt = null): string
     {
         if (! $this->has_fixed_hours) {
             return 0;
@@ -46,14 +49,16 @@ class WorkTimeModel extends FluxModel
         $weekday = $date?->dayOfWeekIso;
 
         $scheduledHours = $date
-            ? $this->schedules()
-                ->where('weekday', $date->dayOfWeek)
-                ->value('work_hours')
+            ? $this->getSchedule($date, $cycleStartsAt)?->work_hours
             : null;
 
         // If schedule exists, return it (even if 0)
         if ($scheduledHours !== null) {
             return $scheduledHours;
+        }
+
+        if ($date && $this->schedules()->exists()) {
+            return 0;
         }
 
         // No schedule - only calculate fallback for days within work_days_per_week
@@ -65,5 +70,40 @@ class WorkTimeModel extends FluxModel
         }
 
         return 0;
+    }
+
+    public function getSchedule(CarbonInterface $date, ?CarbonInterface $cycleStartsAt = null): ?WorkTimeModelSchedule
+    {
+        return $this->schedules()
+            ->when(
+                $this->cycle_weeks > 1,
+                fn (Builder $query) => $query->where('week_number', $this->getCycleWeek($date, $cycleStartsAt))
+            )
+            ->where('weekday', $date->dayOfWeek)
+            ->first();
+    }
+
+    // Protected methods
+    protected function getCycleWeek(CarbonInterface $date, ?CarbonInterface $cycleStartsAt = null): int
+    {
+        $cycleWeeks = max(1, (int) $this->cycle_weeks);
+
+        if ($cycleWeeks === 1 || ! $cycleStartsAt) {
+            return 1;
+        }
+
+        if ($date->toImmutable()->startOfDay()->lt($cycleStartsAt->toImmutable()->startOfDay())) {
+            throw new InvalidArgumentException('The date must not be before the start of the cycle.');
+        }
+
+        $weeks = intdiv(
+            (int) round(
+                $cycleStartsAt->toImmutable()->startOfWeek(CarbonInterface::MONDAY)
+                    ->diffInDays($date->toImmutable()->startOfWeek(CarbonInterface::MONDAY))
+            ),
+            7
+        );
+
+        return $weeks % $cycleWeeks + 1;
     }
 }

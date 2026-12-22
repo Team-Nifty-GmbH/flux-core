@@ -752,3 +752,37 @@ test('the recipient of a position comes from its orders, not from the component 
         ->and($position->account_holder)->toBe('Muster GmbH')
         ->and($position->contact_id)->toBe($invoice->contact_id);
 });
+
+test('the discounted amount is proposed on the last day of the discount period', function (): void {
+    $this->travelTo(now()->setTime(12, 0));
+    $this->orders[0]->update([
+        'payment_discount_percent' => 0.02,
+        'payment_discount_target_date' => today(),
+    ]);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    expect(Livewire::test(PaymentRunPreview::class)->get('groups.0.orders.0.amount'))
+        ->toEqual(-98.49);
+});
+
+test('the discounted amount follows a changed balance', function (): void {
+    $this->orders[0]->update([
+        'payment_discount_percent' => 0.02,
+        'payment_discount_target_date' => today()->addDays(5),
+    ]);
+    $this->orders[0]->update(['balance' => -50]);
+
+    expect($this->orders[0]->refresh()->balance_due_discount)->toEqual(-49);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    expect(Livewire::test(PaymentRunPreview::class)->get('groups.0.orders.0.amount'))
+        ->toEqual(-49);
+});

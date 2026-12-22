@@ -109,7 +109,10 @@ class FinalInvoice extends Invoice
         $this->model->total_vats = array_values(
             array_filter(
                 $totalVats,
+                // Rounded down payments can cover the net amount and still leave a cent of vat,
+                // without its row the vat totals no longer add up to the gross total.
                 fn (array $vat): bool => bccomp(data_get($vat, 'total_net_price') ?? 0, 0) !== 0
+                    || bccomp(data_get($vat, 'total_vat_price') ?? 0, 0) !== 0
             )
         );
     }

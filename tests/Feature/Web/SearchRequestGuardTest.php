@@ -147,6 +147,15 @@ test('a hidden column cannot be searched, filtered or sorted', function (array $
     'option-value' => [['selected' => 'x', 'option-value' => 'password']],
 ]);
 
+test('an encrypted column cannot be searched, filtered or sorted', function (array $query): void {
+    $this->get(route('search', User::class) . '?' . http_build_query($query))
+        ->assertForbidden();
+})->with([
+    'searchFields' => [['search' => 'DE', 'searchFields' => ['name', 'iban']]],
+    'where' => [['where' => [['iban', 'like', 'DE%']]]],
+    'orderBy' => [['orderBy' => 'iban']],
+]);
+
 test('a hidden column of a related model cannot be searched', function (): void {
     $this->get(route('search', Order::class) . '?' . http_build_query([
         'search' => '$',
