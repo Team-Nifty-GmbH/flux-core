@@ -17,6 +17,7 @@ use Webklex\PHPIMAP\Client;
 use Webklex\PHPIMAP\Connection\Protocols\ImapProtocol;
 use Webklex\PHPIMAP\Connection\Protocols\Response;
 use Webklex\PHPIMAP\Exceptions\ConnectionFailedException;
+use Webklex\PHPIMAP\Exceptions\ImapServerErrorException;
 use Webklex\PHPIMAP\Exceptions\RuntimeException;
 
 function listeningMailAccount(): array
@@ -37,7 +38,7 @@ function fakeIdleConnection(Closure ...$lines): ImapProtocol
     $capabilities->shouldReceive('validatedData')->andReturn(['IMAP4rev1', 'IDLE']);
 
     $connection = Mockery::mock(ImapProtocol::class);
-    $connection->shouldReceive('getCapabilities')->andReturn($capabilities);
+    $connection->shouldReceive('getCapabilities')->andReturn($capabilities)->byDefault();
     $connection->shouldReceive('meta')->andReturn(['eof' => false])->byDefault();
     $connection->shouldReceive('idle')->byDefault();
     $connection->shouldReceive('done')->byDefault();
@@ -128,6 +129,97 @@ test('a new message in the inbox syncs only the inbox of that account', function
 
     $this->artisan('flux:mail-listen', ['--account' => $mailAccount->getKey()])->assertSuccessful();
 
+    Queue::assertPushed(
+        SyncMailAccountJob::class,
+        fn (SyncMailAccountJob $job): bool => $job->mailFolderId === $inbox->getKey()
+    );
+});
+
+test('a new message in the junk folder syncs the junk folder over the same connection', function (): void {
+    Queue::fake();
+    [$mailAccount, $inbox] = listeningMailAccount();
+    $junk = MailFolder::factory()->create([
+        'mail_account_id' => $mailAccount->getKey(),
+        'slug' => 'Junk',
+        'is_active' => true,
+        'is_junk' => true,
+    ]);
+
+    $connection = fakeIdleConnection(function (): string {
+        restartListener();
+
+        return "* STATUS Junk (MESSAGES 3 UIDNEXT 4 UIDVALIDITY 1 UNSEEN 1)\r\n";
+    });
+    $capabilities = Mockery::mock(Response::class);
+    $capabilities->shouldReceive('validatedData')->andReturn(['IMAP4rev1', 'IDLE', 'NOTIFY']);
+    $connection->shouldReceive('getCapabilities')->andReturn($capabilities);
+    $connection->shouldReceive('escapeString')->with('Junk')->andReturn('"Junk"');
+    $connection->shouldReceive('requestAndResponse')
+        ->once()
+        ->with('NOTIFY SET (selected (MessageNew MessageExpunge)) (mailboxes "Junk" (MessageNew MessageExpunge))');
+    ImapClient::shouldReceive('make')->once()->andReturn(fakeImapClient($connection));
+
+    $this->artisan('flux:mail-listen', ['--account' => $mailAccount->getKey()])->assertSuccessful();
+
+    Queue::assertPushed(SyncMailAccountJob::class, 1);
+    Queue::assertPushed(
+        SyncMailAccountJob::class,
+        fn (SyncMailAccountJob $job): bool => $job->mailFolderId === $junk->getKey()
+    );
+});
+
+test('the listener watches only the inbox when the server does not support notify', function (): void {
+    Queue::fake();
+    [$mailAccount] = listeningMailAccount();
+    MailFolder::factory()->create([
+        'mail_account_id' => $mailAccount->getKey(),
+        'slug' => 'Junk',
+        'is_active' => true,
+        'is_junk' => true,
+    ]);
+
+    $connection = fakeIdleConnection(function (): string {
+        restartListener();
+
+        return "* STATUS Junk (MESSAGES 3)\r\n";
+    });
+    $connection->shouldNotReceive('requestAndResponse');
+    ImapClient::shouldReceive('make')->andReturn(fakeImapClient($connection));
+
+    $this->artisan('flux:mail-listen', ['--account' => $mailAccount->getKey()])->assertSuccessful();
+
+    Queue::assertNothingPushed();
+});
+
+test('the listener keeps watching the inbox when the server refuses to notify about the junk folder', function (): void {
+    Queue::fake();
+    [$mailAccount, $inbox] = listeningMailAccount();
+    MailFolder::factory()->create([
+        'mail_account_id' => $mailAccount->getKey(),
+        'slug' => 'Junk',
+        'is_active' => true,
+        'is_junk' => true,
+    ]);
+
+    $connection = fakeIdleConnection(
+        fn (): string => "* STATUS Junk (MESSAGES 3)\r\n",
+        function (): string {
+            restartListener();
+
+            return "* 12 EXISTS\r\n";
+        },
+    );
+    $capabilities = Mockery::mock(Response::class);
+    $capabilities->shouldReceive('validatedData')->andReturn(['IMAP4rev1', 'IDLE', 'NOTIFY']);
+    $connection->shouldReceive('getCapabilities')->andReturn($capabilities);
+    $connection->shouldReceive('escapeString')->andReturn('"Junk"');
+    $connection->shouldReceive('requestAndResponse')
+        ->andThrow(new ImapServerErrorException('NO Mailbox does not exist: Junk'));
+    ImapClient::shouldReceive('make')->once()->andReturn(fakeImapClient($connection));
+
+    $this->artisan('flux:mail-listen', ['--account' => $mailAccount->getKey()])->assertSuccessful();
+
+    Queue::assertPushed(SyncMailAccountJob::class, 1);
     Queue::assertPushed(
         SyncMailAccountJob::class,
         fn (SyncMailAccountJob $job): bool => $job->mailFolderId === $inbox->getKey()

@@ -52,14 +52,8 @@ class Composer extends BaseComposer
             })
             ->all();
 
-        $installed = json_decode($this->getProcess($command)->mustRun()->getOutput(), true);
-        $installed['installed'] = Arr::keyBy($installed['installed'], 'name');
-
-        $uninstalled = array_filter(
-            $composer['require'],
-            fn ($package) => ! str_starts_with($package, 'ext-') && $package !== 'php',
-            ARRAY_FILTER_USE_KEY
-        );
+        $output = json_decode($this->getProcess($command)->mustRun()->getOutput(), true);
+        $installed = ['installed' => Arr::keyBy(data_get($output, 'installed') ?? [], 'name')];
 
         $metadata = $this->installedMetadata();
 
@@ -67,7 +61,6 @@ class Composer extends BaseComposer
             $packageInfo = data_get($metadata, $package['name'], []);
 
             $package = array_merge($package, $packageInfo);
-            unset($uninstalled[$key]);
             $package['is_active'] = ! in_array($key, $composer['extra']['laravel']['dont-discover'] ?? []);
             $package['can_uninstall'] = ! array_key_exists($key, $composerFlux['require'] ?? [])
                 && $package['name'] !== 'team-nifty-gmbh/flux-erp';

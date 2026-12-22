@@ -21,6 +21,7 @@ class UpdateRoleRuleset extends FluxRuleset
                 app(ModelExists::class, ['model' => Role::class]),
             ],
             'name' => 'sometimes|required|string|max:255',
+            'has_sanctum_mirror' => 'boolean|declined_if:guard_name,sanctum',
             'permissions' => 'array',
             'permissions.*' => [
                 'required',

@@ -16,11 +16,13 @@ use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
 use Webklex\PHPIMAP\Connection\Protocols\Response;
 use Webklex\PHPIMAP\Exceptions\ConnectionFailedException;
+use Webklex\PHPIMAP\Exceptions\ImapBadRequestException;
+use Webklex\PHPIMAP\Exceptions\ImapServerErrorException;
 use Webklex\PHPIMAP\Exceptions\RuntimeException;
 
 class MailListenCommand extends Command
 {
-    protected $description = 'Listen for new mails via IMAP IDLE and sync the inbox as soon as one arrives.';
+    protected $description = 'Listen for new mails via IMAP IDLE and sync the inbox, and the junk folder where the server supports NOTIFY, as soon as one arrives.';
 
     protected $signature = 'flux:mail-listen {--account= : Listen on this mail account only}';
 
@@ -58,8 +60,13 @@ class MailListenCommand extends Command
             return static::FAILURE;
         }
 
+        $junk = $mailAccount->mailFolders()
+            ->whereKeyNot($inbox->getKey())
+            ->where('is_active', true)
+            ->where('is_junk', true)
+            ->first();
         $failingSince = null;
-        $syncPending = false;
+        $pendingFolderIds = [];
 
         while (! $this->shouldRestart($restartSignal)) {
             try {
@@ -71,8 +78,25 @@ class MailListenCommand extends Command
 
                 $connection = $client->getConnection();
 
-                if (! in_array('IDLE', $connection->getCapabilities()->validatedData())) {
+                $capabilities = $connection->getCapabilities()->validatedData();
+
+                if (! in_array('IDLE', $capabilities)) {
                     return static::INVALID;
+                }
+
+                // ponytail: without NOTIFY the junk folder stays with the regular sync, a second IDLE
+                // connection per account would double the server's inotify instances
+                $watchesJunk = $junk && in_array('NOTIFY', $capabilities);
+
+                if ($watchesJunk) {
+                    try {
+                        $connection->requestAndResponse(
+                            'NOTIFY SET (selected (MessageNew MessageExpunge)) (mailboxes '
+                            . $connection->escapeString($junk->slug) . ' (MessageNew MessageExpunge))'
+                        );
+                    } catch (ImapBadRequestException|ImapServerErrorException) {
+                        $watchesJunk = false;
+                    }
                 }
 
                 $client->openFolder($inbox->slug, true);
@@ -95,14 +119,24 @@ class MailListenCommand extends Command
                             $line = '';
                         }
 
-                        if ($syncPending || stripos($line, 'EXISTS') !== false) {
-                            $syncPending = ! $this->dispatchJob(
+                        if (stripos($line, 'EXISTS') !== false) {
+                            $pendingFolderIds[$inbox->getKey()] = true;
+                        }
+
+                        if ($watchesJunk && stripos($line, '* STATUS') === 0) {
+                            $pendingFolderIds[$junk->getKey()] = true;
+                        }
+
+                        foreach (array_keys($pendingFolderIds) as $mailFolderId) {
+                            if ($this->dispatchJob(
                                 app(SyncMailAccountJob::class, [
                                     'email' => $mailAccount,
                                     'onlyFolders' => false,
-                                    'mailFolderId' => $inbox->getKey(),
+                                    'mailFolderId' => $mailFolderId,
                                 ])
-                            );
+                            )) {
+                                unset($pendingFolderIds[$mailFolderId]);
+                            }
                         }
                     }
 
@@ -110,7 +144,11 @@ class MailListenCommand extends Command
                 }
             } catch (ConnectionFailedException|RuntimeException|ErrorException $exception) {
                 $failingSince ??= now();
-                $syncPending = true;
+                $pendingFolderIds[$inbox->getKey()] = true;
+
+                if ($junk) {
+                    $pendingFolderIds[$junk->getKey()] = true;
+                }
 
                 if ($failingSince->diffInMinutes(now()) >= 30) {
                     report($exception);

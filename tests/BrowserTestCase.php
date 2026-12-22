@@ -171,6 +171,6 @@ abstract class BrowserTestCase extends TestCase
 
     protected function tsSelectOption(string $option): string
     {
-        return 'li[role="option"]:has-text("' . $option . '")';
+        return 'li[role="option"][title="' . $option . '"]';
     }
 }
