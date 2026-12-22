@@ -9,6 +9,7 @@ use FluxErp\Traits\Model\HasUserModification;
 use FluxErp\Traits\Model\HasUuid;
 use FluxErp\Traits\Model\InteractsWithMedia;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Spatie\MediaLibrary\HasMedia;
@@ -100,6 +101,20 @@ class MediaFolder extends FluxModel implements HasMedia
                     ->toString(),
             ])
         );
+    }
+
+    public function moveMediaToPrivateDisk(): void
+    {
+        $mediaIds = resolve_static(Media::class, 'query')
+            ->withoutGlobalScopes()
+            ->where('model_type', $this->getMorphClass())
+            ->whereIntegerInRaw('model_id', array_merge([$this->getKey()], $this->descendantKeys()))
+            ->pluck('id')
+            ->all();
+
+        if ($mediaIds) {
+            Artisan::call('flux:move-media-to-private-disk', ['--media' => $mediaIds]);
+        }
     }
 
     public function storesMediaPrivately(): bool

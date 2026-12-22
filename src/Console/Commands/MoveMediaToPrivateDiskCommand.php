@@ -19,7 +19,9 @@ class MoveMediaToPrivateDiskCommand extends Command
 {
     protected $description = 'Move media that belongs on a private disk, including its conversions, away from the public disk.';
 
-    protected $signature = 'flux:move-media-to-private-disk {--dry-run : Only count the media and files that would move}';
+    protected $signature = 'flux:move-media-to-private-disk
+        {--dry-run : Only count the media and files that would move}
+        {--media=* : Only check these media ids}';
 
     protected int $fileCount = 0;
 
@@ -40,6 +42,7 @@ class MoveMediaToPrivateDiskCommand extends Command
 
         resolve_static(Media::class, 'query')
             ->withoutGlobalScopes()
+            ->when($this->option('media'), fn ($query, array $ids) => $query->whereKey($ids))
             ->chunkById(500, function (Collection $media) use ($dryRun, &$failedCount): void {
                 foreach ($media as $item) {
                     try {
