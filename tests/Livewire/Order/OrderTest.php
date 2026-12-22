@@ -21,6 +21,7 @@ use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\Schedule;
+use FluxErp\Models\SerialNumberRange;
 use FluxErp\Models\Tenant;
 use FluxErp\Models\Transaction;
 use FluxErp\Models\VatRate;
@@ -28,6 +29,8 @@ use FluxErp\States\Order\DeliveryState\Delivered;
 use FluxErp\States\Order\Open;
 use FluxErp\States\Order\PaymentState\Paid;
 use FluxErp\States\Order\PaymentState\PartialPaid;
+use FluxErp\View\Printing\Order\Invoice;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
@@ -271,6 +274,25 @@ test('the invoice preview carries what the lightbox needs', function (): void {
             'mime_type' => $invoice->mime_type,
             'name' => $invoice->name,
         ]);
+});
+
+test('an order loaded twice gets only one invoice number', function (): void {
+    $first = Order::query()->whereKey($this->order->getKey())->first();
+    $second = Order::query()->whereKey($this->order->getKey())->first();
+
+    (new Invoice($first))->beforePrinting();
+    $currentNumber = SerialNumberRange::query()
+        ->where('type', 'invoice_number')
+        ->value('current_number');
+
+    DB::transaction(fn () => (new Invoice($second))->beforePrinting());
+
+    expect($second->invoice_number)->toBe($first->invoice_number)
+        ->and($second->invoice_date)->not->toBeNull()
+        ->and($second->is_locked)->toBeTrue()
+        ->and($this->order->refresh()->invoice_number)->toBe($first->invoice_number)
+        ->and(SerialNumberRange::query()->where('type', 'invoice_number')->value('current_number'))
+        ->toBe($currentNumber);
 });
 
 test('create documents with delivery lock fails', function (): void {
@@ -2284,6 +2306,7 @@ test('even out balance books against a virtual bank connection without ledger ac
         'address_invoice_id' => $this->address->getKey(),
         'address_delivery_id' => $this->address->getKey(),
         'total_gross_price' => -119,
+        'balance' => -119,
     ]);
 
     Livewire::test(OrderView::class, ['id' => $creditNote->getKey()])
@@ -2321,6 +2344,7 @@ test('even out balance books never against a cash book', function (): void {
         'address_invoice_id' => $this->address->getKey(),
         'address_delivery_id' => $this->address->getKey(),
         'total_gross_price' => -119,
+        'balance' => -119,
     ]);
 
     Livewire::test(OrderView::class, ['id' => $creditNote->getKey()])
@@ -2329,4 +2353,39 @@ test('even out balance books never against a cash book', function (): void {
 
     expect(Transaction::query()->where('bank_connection_id', $clearing->getKey())->count())->toBe(2)
         ->and(Transaction::query()->where('bank_connection_id', $cashBook->getKey())->exists())->toBeFalse();
+});
+
+test('even out balance offsets a credit note only once', function (): void {
+    BankConnection::factory()->create([
+        'ledger_account_id' => null,
+        'is_active' => true,
+        'is_virtual' => true,
+    ]);
+
+    $this->order->update(['invoice_number' => Str::uuid()->toString(), 'balance' => 119]);
+
+    $creditNote = Order::factory()->create([
+        'parent_id' => $this->order->getKey(),
+        'tenant_id' => $this->dbTenant->getKey(),
+        'language_id' => $this->defaultLanguage->getKey(),
+        'order_type_id' => $this->orderType->getKey(),
+        'payment_type_id' => $this->order->payment_type_id,
+        'price_list_id' => $this->order->price_list_id,
+        'currency_id' => $this->order->currency_id,
+        'contact_id' => $this->contact->getKey(),
+        'address_invoice_id' => $this->address->getKey(),
+        'address_delivery_id' => $this->address->getKey(),
+        'total_gross_price' => -50,
+        'balance' => -50,
+    ]);
+
+    Livewire::test(OrderView::class, ['id' => $creditNote->getKey()])
+        ->call('evenOutBalance')
+        ->assertOk()
+        ->call('evenOutBalance')
+        ->assertOk();
+
+    expect(Transaction::query()->count())->toBe(2)
+        ->and($this->order->refresh()->balance)->toEqual(bcsub($this->order->total_gross_price, 50, 2))
+        ->and($creditNote->refresh()->balance)->toEqual(0);
 });

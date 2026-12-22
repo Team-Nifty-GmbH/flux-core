@@ -309,13 +309,21 @@ class Order extends Component
     #[Renderless]
     public function evenOutBalance(): void
     {
+        $creditNote = resolve_static(OrderModel::class, 'query')
+            ->whereKey($this->order->id)
+            ->first(['id', 'parent_id', 'currency_id', 'order_number', 'balance']);
         $parentOrder = resolve_static(OrderModel::class, 'query')
-            ->whereKey($this->order->parent_id)
-            ->first();
+            ->whereKey($creditNote->parent_id)
+            ->first(['id', 'order_number', 'balance']);
         $amount = min(
-            bcabs($this->order->total_gross_price),
-            $parentOrder->balance
+            bcabs($creditNote->balance ?? 0),
+            $parentOrder?->balance ?? 0
         );
+
+        if (bccomp($amount, 0) !== 1) {
+            return;
+        }
+
         $bankConnectionId = resolve_static(BankConnection::class, 'query')
             ->where('is_active', true)
             ->where('is_virtual', true)
@@ -337,11 +345,11 @@ class Order extends Component
         try {
             $transaction = CreateTransaction::make([
                 'bank_connection_id' => $bankConnectionId,
-                'currency_id' => $this->order->currency_id,
+                'currency_id' => $creditNote->currency_id,
                 'value_date' => now()->toDateString(),
                 'booking_date' => now()->toDateString(),
                 'amount' => $amount,
-                'purpose' => __('Even out balance from :order', ['order' => $this->order->order_number]),
+                'purpose' => __('Even out balance from :order', ['order' => $creditNote->order_number]),
             ])
                 ->checkPermission()
                 ->validate()
@@ -350,7 +358,7 @@ class Order extends Component
 
             $transactionRefund = CreateTransaction::make([
                 'bank_connection_id' => $bankConnectionId,
-                'currency_id' => $this->order->currency_id,
+                'currency_id' => $creditNote->currency_id,
                 'value_date' => now()->toDateString(),
                 'booking_date' => now()->toDateString(),
                 'amount' => bcmul($amount, -1),
@@ -362,7 +370,7 @@ class Order extends Component
             $createdTransactions[] = $transactionRefund;
 
             $createdOrderTransactions[] = CreateOrderTransaction::make([
-                'order_id' => $this->order->parent_id,
+                'order_id' => $parentOrder->getKey(),
                 'transaction_id' => $transaction->getKey(),
                 'amount' => $transaction->amount,
                 'is_accepted' => true,
@@ -372,7 +380,7 @@ class Order extends Component
                 ->execute();
 
             $createdOrderTransactions[] = CreateOrderTransaction::make([
-                'order_id' => $this->order->id,
+                'order_id' => $creditNote->getKey(),
                 'transaction_id' => $transactionRefund->getKey(),
                 'amount' => $transactionRefund->amount,
                 'is_accepted' => true,
