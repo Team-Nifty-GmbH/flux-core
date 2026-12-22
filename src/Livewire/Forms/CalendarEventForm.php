@@ -31,11 +31,11 @@ class CalendarEventForm extends FluxForm
 
     public ?string $title = null;
 
+    public ?string $status = 'busy';
+
     public ?string $description = null;
 
     public ?string $location = null;
-
-    public ?string $status = 'busy';
 
     public ?int $reminder_minutes = null;
 

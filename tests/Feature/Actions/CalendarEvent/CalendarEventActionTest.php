@@ -74,7 +74,7 @@ test('create calendar event stores location status and reminder', function (): v
     $event->refresh();
 
     expect($event->location)->toBe('Main Street 1, Springfield')
-        ->and($event->status)->toBe(CalendarEventStatusEnum::Tentative)
+        ->and($event->status->value)->toBe(CalendarEventStatusEnum::Tentative)
         ->and($event->reminder_minutes)->toBe(15);
 
     $object = $event->toCalendarEventObject();
@@ -92,11 +92,11 @@ test('a calendar event without status is busy', function (): void {
         'end' => '2026-04-10 10:00:00',
     ])->validate()->execute();
 
-    expect($event->refresh()->status)->toBe(CalendarEventStatusEnum::Busy)
+    expect($event->refresh()->status->value)->toBe(CalendarEventStatusEnum::Busy)
         ->and(data_get($event->toCalendarEventObject(), 'status'))->toBe('busy');
 });
 
-test('create calendar event rejects an unknown status and a negative reminder', function (): void {
+test('create calendar event rejects an unknown status and a reminder out of range', function (): void {
     CreateCalendarEvent::assertValidationErrors([
         'calendar_id' => $this->calendar->getKey(),
         'title' => 'Invalid',
@@ -105,6 +105,14 @@ test('create calendar event rejects an unknown status and a negative reminder', 
         'status' => 'sleeping',
         'reminder_minutes' => -5,
     ], ['status', 'reminder_minutes']);
+
+    CreateCalendarEvent::assertValidationErrors([
+        'calendar_id' => $this->calendar->getKey(),
+        'title' => 'Invalid',
+        'start' => '2026-04-10 09:00:00',
+        'end' => '2026-04-10 10:00:00',
+        'reminder_minutes' => 4294967296,
+    ], 'reminder_minutes');
 
     expect(CalendarEvent::query()->where('title', 'Invalid')->exists())->toBeFalse();
 });
@@ -127,6 +135,6 @@ test('update calendar event changes location status and reminder', function (): 
     $event->refresh();
 
     expect($event->location)->toBe('https://zoom.us/j/123')
-        ->and($event->status)->toBe(CalendarEventStatusEnum::Free)
+        ->and($event->status->value)->toBe(CalendarEventStatusEnum::Free)
         ->and($event->reminder_minutes)->toBe(30);
 });

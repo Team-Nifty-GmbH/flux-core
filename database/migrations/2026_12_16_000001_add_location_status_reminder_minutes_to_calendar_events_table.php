@@ -9,16 +9,16 @@ return new class() extends Migration
     public function up(): void
     {
         Schema::table('calendar_events', function (Blueprint $table): void {
+            $table->string('status')->default('busy')->after('title');
             $table->string('location')->nullable()->after('description');
-            $table->string('status')->default('busy')->after('location');
-            $table->unsignedInteger('reminder_minutes')->nullable()->after('status');
+            $table->unsignedInteger('reminder_minutes')->nullable()->after('location');
         });
     }
 
     public function down(): void
     {
         Schema::table('calendar_events', function (Blueprint $table): void {
-            $table->dropColumn(['location', 'status', 'reminder_minutes']);
+            $table->dropColumn(['status', 'location', 'reminder_minutes']);
         });
     }
 };

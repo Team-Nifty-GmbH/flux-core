@@ -3,16 +3,17 @@
 namespace FluxErp\Enums;
 
 use FluxErp\Enums\Traits\EnumTrait;
+use FluxErp\Support\Enums\FluxEnum;
 
-enum CalendarEventStatusEnum: string
+class CalendarEventStatusEnum extends FluxEnum
 {
     use EnumTrait;
 
-    case Busy = 'busy';
+    final public const string Busy = 'busy';
 
-    case Tentative = 'tentative';
+    final public const string Tentative = 'tentative';
 
-    case Free = 'free';
+    final public const string Free = 'free';
 
-    case OutOfOffice = 'out_of_office';
+    final public const string OutOfOffice = 'out_of_office';
 }
