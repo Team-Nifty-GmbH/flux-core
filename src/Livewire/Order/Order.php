@@ -327,6 +327,7 @@ class Order extends Component
         $bankConnectionId = resolve_static(BankConnection::class, 'query')
             ->where('is_active', true)
             ->where('is_virtual', true)
+            ->where('is_cash_book', false)
             ->orderByRaw('ledger_account_id IS NOT NULL')
             ->value('id');
 
