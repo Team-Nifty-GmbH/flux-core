@@ -53,8 +53,8 @@ class ClosePayrollRun extends FluxAction
                 ->errorBag('closePayrollRun');
         }
 
-        $start = $payrollRun->period->copy()->startOfMonth();
-        $end = $payrollRun->period->copy()->endOfMonth();
+        $start = $payrollRun->period->startOfMonth();
+        $end = $payrollRun->period->endOfMonth();
 
         resolve_static(AbsenceRequest::class, 'query')
             ->whereIn('employee_id', $payrollRun->employeeQuery()->select('id'))

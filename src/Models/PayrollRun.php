@@ -46,13 +46,6 @@ class PayrollRun extends FluxModel implements HasMedia
         return $this->belongsTo(Tenant::class);
     }
 
-    public function registerMediaCollections(): void
-    {
-        $this->addMediaCollection('exports')
-            ->useDisk('local')
-            ->readOnly();
-    }
-
     public function employeeQuery(): Builder
     {
         return resolve_static(Employee::class, 'query')
@@ -62,7 +55,6 @@ class PayrollRun extends FluxModel implements HasMedia
                     'employment_date',
                     '<=',
                     $this->period
-                        ->copy()
                         ->endOfMonth()
                         ->toDateString()
                 )
@@ -72,10 +64,16 @@ class PayrollRun extends FluxModel implements HasMedia
                     'termination_date',
                     '>=',
                     $this->period
-                        ->copy()
                         ->startOfMonth()
                         ->toDateString()
                 )
             );
+    }
+
+    public function registerMediaCollections(): void
+    {
+        $this->addMediaCollection('exports')
+            ->useDisk('local')
+            ->readOnly();
     }
 }

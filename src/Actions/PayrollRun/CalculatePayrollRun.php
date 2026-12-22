@@ -40,8 +40,8 @@ class CalculatePayrollRun extends FluxAction
                 ->errorBag('calculatePayrollRun');
         }
 
-        $start = $payrollRun->period->copy()->startOfMonth();
-        $end = $payrollRun->period->copy()->endOfMonth();
+        $start = $payrollRun->period->startOfMonth();
+        $end = $payrollRun->period->endOfMonth();
 
         $payrollRun->lines()->delete();
 
