@@ -57,6 +57,11 @@
             :label="__('Is Virtual')"
         />
         <x-toggle
+            wire:model="bankConnection.is_cash_book"
+            :label="__('Cash book')"
+            :hint="__('Bookings can no longer be changed or deleted, only corrected by a counter booking.')"
+        />
+        <x-toggle
             wire:model="bankConnection.is_shown_on_documents"
             :label="__('Show on documents')"
         />
