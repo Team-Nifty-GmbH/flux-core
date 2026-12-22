@@ -212,7 +212,7 @@ class PaymentRunPreview extends Component
         $amount = $order->balance;
 
         if ($order->payment_discount_target_date
-            && $order->payment_discount_target_date->greaterThanOrEqualTo(now()->endOfDay())
+            && $order->payment_discount_target_date->greaterThanOrEqualTo(today())
             && $order->balance_due_discount
         ) {
             $amount = $order->balance_due_discount;

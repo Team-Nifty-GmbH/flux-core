@@ -30,10 +30,9 @@ $configuredGuards = fn (array $guards): array => array_values(
     array_intersect($guards, array_keys(config('auth.guards', [])))
 );
 
-$morphMap = Relation::morphMap();
-
-Broadcast::deferChannels(function (Collection $registered) use ($morphMap, $configuredGuards): void {
-    foreach ($morphMap as $class) {
+Broadcast::deferChannels(function (Collection $registered) use ($configuredGuards): void {
+    // Read the morph map here, not when this file loads: packages add their models in boot(), after it.
+    foreach (Relation::morphMap() as $class) {
         $class = resolve_static($class, 'class');
         if (! in_array(BroadcastsEvents::class, class_uses_recursive($class))) {
             continue;

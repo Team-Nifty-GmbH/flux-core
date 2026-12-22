@@ -2,6 +2,9 @@
 
 namespace FluxErp\Http\Controllers;
 
+use FluxErp\Contracts\ExcludedFromSearch;
+use FluxErp\Models\Activity;
+use FluxErp\Models\Category;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -23,13 +26,19 @@ use TeamNiftyGmbH\DataTable\Contracts\InteractsWithDataTables;
 
 class SearchController extends Controller
 {
+    protected ?array $searchColumns = null;
+
     public function __invoke(Request $request, ?string $model = null)
     {
+        $this->searchColumns = $request->attributes->get('searchColumns');
+
         // check if $model is a morph alias
         $model = morphed_model($model) ?? $model;
         $model = qualify_model(str_replace('/', '\\', $model));
 
         abort_unless(class_exists($model) && is_a($model, Model::class, true), 404);
+
+        abort_if(is_a($model, ExcludedFromSearch::class, true), 403);
 
         $this->guardRequest(app($model), $request);
 
@@ -109,7 +118,10 @@ class SearchController extends Controller
         if ($request->has('limit')) {
             $query->limit($request->input('limit'));
         } else {
-            $query->limit(10);
+            // Categories are picked by browsing the open list, ten rows hide the rest.
+            $query->limit(
+                is_a(resolve_static($model, 'class'), resolve_static(Category::class, 'class'), true) ? 100 : 10
+            );
         }
 
         if ($request->has('orderBy')) {
@@ -310,7 +322,7 @@ class SearchController extends Controller
 
         $hidden = array_map(
             strtolower(...),
-            array_merge($model->getHidden(), encrypted_attributes($model))
+            array_merge($this->hiddenColumns($model), encrypted_attributes($model))
         );
 
         foreach ($this->columnsOf($columns) as $column) {
@@ -318,6 +330,10 @@ class SearchController extends Controller
                 $column = Str::afterLast(Str::before(Str::before(strtolower($column), ' as '), '->'), '.');
 
                 abort_if(in_array(trim($column), $hidden, true), 403);
+                abort_if(
+                    ! is_null($this->searchColumns) && ! in_array(trim($column), $this->searchColumns, true),
+                    403
+                );
             }
         }
     }
@@ -392,6 +408,14 @@ class SearchController extends Controller
         $this->guardColumns($model, $request->input('where'));
     }
 
+    // activity rows carry the logged attributes of their subject, hidden ones included
+    protected function hiddenColumns(Model $model): array
+    {
+        return $model instanceof Activity
+            ? array_merge($model->getHidden(), ['attribute_changes', 'properties'])
+            : $model->getHidden();
+    }
+
     protected function isRelation(Model $model, string $name): bool
     {
         if ($model->relationResolver($model::class, $name)) {
@@ -443,6 +467,14 @@ class SearchController extends Controller
 
         foreach (explode('.', $path) as $name) {
             abort_unless($model && $this->isRelation($model, $name), 422);
+            abort_if(
+                in_array(
+                    strtolower($name),
+                    array_map(strtolower(...), $model->getHidden()),
+                    true
+                ),
+                403
+            );
 
             $relation = $model->{$name}();
             $model = $relation instanceof MorphTo ? null : $relation->getRelated();
@@ -478,7 +510,11 @@ class SearchController extends Controller
 
     protected function visibleOnly(Model $item, array $keys): array
     {
-        $keys = array_diff(array_filter($keys, 'is_string'), $item->getHidden());
+        $hidden = array_map(strtolower(...), array_merge($item->getHidden(), encrypted_attributes($item)));
+        $keys = array_filter(
+            $keys,
+            fn (mixed $key): bool => is_string($key) && ! in_array(strtolower($key), $hidden, true)
+        );
 
         $keys = array_filter($keys, function (string $key) use ($item): bool {
             if ($item->hasAttribute($key) || $this->isRelation($item, $key)) {
