@@ -32,14 +32,27 @@ class SyncMailAccountJob implements Repeatable, ShouldBeMonitored, ShouldBeUniqu
 
     public const int CONNECTION_FAILURE_GRACE_MINUTES = 30;
 
+    // Plain properties with defaults: a job queued by an older version of this
+    // class carries none of the parameters added since, and unserializing it
+    // must leave them at their default instead of uninitialized.
+    public bool $onlyFolders = false;
+
+    public ?int $mailFolderId = null;
+
+    public ?int $resumeAtFolderId = null;
+
     private readonly MailAccount $mailAccount;
 
     public function __construct(
         MailAccount|string $email,
-        public readonly bool $onlyFolders = false,
-        public readonly ?int $mailFolderId = null,
-        public readonly ?int $resumeAtFolderId = null
+        bool $onlyFolders = false,
+        ?int $mailFolderId = null,
+        ?int $resumeAtFolderId = null
     ) {
+        $this->onlyFolders = $onlyFolders;
+        $this->mailFolderId = $mailFolderId;
+        $this->resumeAtFolderId = $resumeAtFolderId;
+
         if (is_string($email)) {
             $this->mailAccount = resolve_static(MailAccount::class, 'query')
                 ->where('email', $email)

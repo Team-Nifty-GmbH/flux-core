@@ -35,7 +35,11 @@ class MailDriverManager extends Manager
         $builtIn = [];
 
         foreach ((new ReflectionClass(static::class))->getMethods(ReflectionMethod::IS_PROTECTED) as $method) {
-            if (! Str::startsWith($method->getName(), 'create') || ! Str::endsWith($method->getName(), 'Driver')) {
+            // Manager::createDriver() matches the pattern too but is not a driver.
+            if ($method->getName() === 'createDriver'
+                || ! Str::startsWith($method->getName(), 'create')
+                || ! Str::endsWith($method->getName(), 'Driver')
+            ) {
                 continue;
             }
 

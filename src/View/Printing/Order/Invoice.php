@@ -5,6 +5,7 @@ namespace FluxErp\View\Printing\Order;
 use FluxErp\States\Order\Draft;
 use Illuminate\Contracts\View\Factory;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\DB;
 
 class Invoice extends OrderView
 {
@@ -38,15 +39,30 @@ class Invoice extends OrderView
             return;
         }
 
-        $this->model->getSerialNumber('invoice_number');
-        $this->model->invoice_date = now();
-        $this->model->is_locked = true;
+        DB::transaction(function (): void {
+            // Another request may have numbered this order since it was loaded. Take the row from the
+            // locking read, a plain read inside the surrounding transaction would return the old snapshot.
+            $locked = $this->model->newQuery()
+                ->whereKey($this->model->getKey())
+                ->lockForUpdate()
+                ->first();
 
-        if ($this->model->state instanceof Draft) {
-            $this->model->state->transitionTo('open');
-        }
+            if ($locked?->invoice_number) {
+                $this->model->setRawAttributes($locked->getAttributes(), true);
 
-        $this->model->save();
+                return;
+            }
+
+            $this->model->getSerialNumber('invoice_number');
+            $this->model->invoice_date = now();
+            $this->model->is_locked = true;
+
+            if ($this->model->state instanceof Draft) {
+                $this->model->state->transitionTo('open');
+            }
+
+            $this->model->save();
+        });
     }
 
     public function getSubject(): string

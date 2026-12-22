@@ -226,23 +226,39 @@ test('a second job run does not assign the same installment twice', function ():
     expect($transaction->loanInstallmentTransactions()->count())->toBe(1);
 });
 
-test('a chargeback goes back to the installment it reverses', function (): void {
+test('a positive booking from the creditor is never suggested', function (): void {
+    // On the loan account a credit is the mirror booking of the payout or a
+    // repayment, not a repayment of our own.
     $payment = repayment();
     $payment->loanInstallments()->attach($this->installment->getKey(), [
         'amount' => -6060,
         'is_accepted' => true,
     ]);
 
-    $chargeback = repayment([
+    $credit = repayment([
         'amount' => 6060,
         'balance' => 6060,
-        'purpose' => 'Ruecklastschrift LOAN-2026-001',
+        'purpose' => 'LOAN-2026-001',
         'booking_date' => now()->toDateString(),
     ]);
 
-    (new MatchTransactionsWithOrderJob([$chargeback->getKey()]))->handle();
+    (new MatchTransactionsWithOrderJob([$credit->getKey()]))->handle();
 
-    expect($chargeback->loanInstallments()->pluck('sequence')->all())->toBe([1]);
+    expect($credit->loanInstallments()->count())->toBe(0);
+});
+
+test('an installment already partly repaid is not suggested for more than is left open', function (): void {
+    $payment = repayment(['amount' => -3000, 'balance' => -3000]);
+    $payment->loanInstallments()->attach($this->installment->getKey(), [
+        'amount' => -3000,
+        'is_accepted' => true,
+    ]);
+
+    $transaction = repayment(['purpose' => 'Rate LOAN-2026-001']);
+
+    (new MatchTransactionsWithOrderJob([$transaction->getKey()]))->handle();
+
+    expect($transaction->loanInstallments()->pluck('sequence')->all())->toBe([2]);
 });
 
 test('an unrelated booking from the creditor iban is not matched', function (): void {
