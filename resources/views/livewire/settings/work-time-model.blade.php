@@ -124,6 +124,56 @@
             </div>
         </x-card>
 
+        {{-- Automatic Breaks --}}
+        <x-card :header="__('Automatic Breaks')">
+            <p class="mb-4 text-sm text-gray-600 dark:text-gray-400">
+                {{ __('If the stamped break of a day is shorter than a rule requires, the missing minutes are deducted from the actual hours. A rule applies once the work time exceeds its threshold. Each rule is the total break of the day, rules are not added up.') }}
+            </p>
+            <div class="space-y-4">
+                @foreach ($workTimeModelForm->break_rules ?? [] as $index => $breakRule)
+                    <div
+                        wire:key="break-rule-{{ $index }}"
+                        class="grid grid-cols-1 items-end gap-4 sm:grid-cols-4"
+                    >
+                        <x-number
+                            wire:model="workTimeModelForm.break_rules.{{ $index }}.after_hours"
+                            :label="__('After Hours')"
+                            min="0"
+                            max="24"
+                            step="0.5"
+                            required
+                        />
+                        <x-number
+                            wire:model="workTimeModelForm.break_rules.{{ $index }}.value"
+                            :label="data_get($breakRule, 'is_percentage') ? __('Break in percent') : __('Break in minutes')"
+                            min="0"
+                            step="1"
+                            required
+                        />
+                        <x-toggle
+                            wire:model.live="workTimeModelForm.break_rules.{{ $index }}.is_percentage"
+                            :label="__('Percentage of work time')"
+                        />
+                        <div>
+                            <x-button
+                                :text="__('Remove')"
+                                color="red"
+                                icon="trash"
+                                flat
+                                wire:click="removeBreakRule({{ $index }})"
+                            />
+                        </div>
+                    </div>
+                @endforeach
+                <x-button
+                    :text="__('Add break rule')"
+                    color="secondary"
+                    icon="plus"
+                    wire:click="addBreakRule()"
+                />
+            </div>
+        </x-card>
+
         {{-- Work Schedule Configuration --}}
         <div
             x-show="

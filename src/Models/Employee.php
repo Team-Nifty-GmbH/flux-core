@@ -519,12 +519,12 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
         $days = $workTimes->clone()
             ->where('is_daily_work_time', true)
             ->where('is_locked', true)
-            ->get(['id', 'employee_id', 'user_id', 'started_at'])
+            ->get(['id', 'employee_id', 'user_id', 'started_at', 'is_pause', 'parent_id'])
             ->flatMap(fn (WorkTime $workTime) => [
-                [$workTime->employee_id, $workTime->started_at->toDateString()],
+                [$workTime->employee_id, $date = $workTime->employeeDayDate($workTime->started_at)],
                 [
                     $this->user_id && $workTime->user_id == $this->user_id ? $this->getKey() : null,
-                    $workTime->started_at->toDateString(),
+                    $date,
                 ],
             ])
             ->filter(fn (array $day) => $day[0])

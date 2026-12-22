@@ -34,6 +34,18 @@ class CreateWorkTimeModelRuleset extends FluxRuleset
             'has_fixed_hours' => 'boolean',
             'has_flexible_work_days' => 'boolean',
             'is_active' => 'boolean',
+
+            'break_rules' => 'nullable|array',
+            'break_rules.*.after_hours' => [
+                'required',
+                'distinct',
+                app(Numeric::class, ['min' => 0, 'max' => 24]),
+            ],
+            'break_rules.*.value' => [
+                'required',
+                app(Numeric::class, ['min' => 0, 'max' => 1440]),
+            ],
+            'break_rules.*.is_percentage' => 'boolean',
         ];
     }
 }
