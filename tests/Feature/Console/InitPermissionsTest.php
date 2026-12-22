@@ -5,6 +5,7 @@ use FluxErp\Models\Permission;
 use FluxErp\Models\Role;
 use FluxErp\Notifications\NewActionPermissionsNotification;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Notifications\Channels\DatabaseChannel;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -70,6 +71,13 @@ test('lists newly created action permissions and notifies super admins once', fu
             $notification->toArray($this->user)['description'],
             'action.order.create'
         ) === 1
+    );
+    Notification::assertSentTo(
+        $this->user,
+        NewActionPermissionsNotification::class,
+        fn (NewActionPermissionsNotification $notification, array $channels): bool => $channels === [
+            DatabaseChannel::class,
+        ]
     );
 });
 

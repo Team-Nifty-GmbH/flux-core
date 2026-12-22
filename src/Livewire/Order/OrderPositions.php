@@ -700,10 +700,11 @@ class OrderPositions extends OrderPositionList
         $product ??= $this->orderPosition->product_id
             ? resolve_static(Product::class, 'query')
                 ->whereKey($this->orderPosition->product_id)
-                ->first(['id', 'purchase_unit_id', 'purchase_steps'])
+                ->first(['id', 'purchase_unit_id', 'purchase_steps', 'is_lot_tracked'])
             : null;
 
         $this->orderPosition->packaging = $this->order->isPurchase ? $product?->packaging() : null;
+        $this->orderPosition->is_lot_tracked = (bool) $product?->is_lot_tracked;
     }
 
     protected function updatePositionNameAndDescription(OrderPosition $position): void

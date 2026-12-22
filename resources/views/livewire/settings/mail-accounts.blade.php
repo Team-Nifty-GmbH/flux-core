@@ -150,6 +150,11 @@
                     x-show="@js($this->imapProtocols).includes($wire.mailAccount.protocol)"
                     class="flex flex-col gap-1.5"
                 >
+                    <x-input
+                        wire:model="mailAccount.username"
+                        :label="__('Username')"
+                        :hint="__('Only needed when the login differs from the email address')"
+                    />
                     <x-password
                         wire:model="mailAccount.password"
                         :label="__('Password')"
@@ -197,7 +202,7 @@
                 <x-select.styled
                     :label="__('Service')"
                     wire:model="mailAccount.smtp_mailer"
-                    :options="\Illuminate\Support\Arr::except(array_keys(config('mail.mailers')), ['log', 'array', 'failover'])"
+                    :options="resolve_static(\FluxErp\Livewire\Forms\Settings\MailSettingsForm::class, 'mailerOptions')"
                 />
                 <x-input
                     wire:model="mailAccount.smtp_email"
