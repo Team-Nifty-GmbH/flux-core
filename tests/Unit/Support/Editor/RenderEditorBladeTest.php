@@ -154,3 +154,17 @@ test('render_editor_blade removes scripts and php tags', function (bool $isTempl
     'stored text' => false,
     'template' => true,
 ]);
+
+test('render_editor_blade resolves a variable id written as plain text placeholder in a template', function (): void {
+    EditorManager::mergeVariables([
+        'Name' => '$order->name',
+    ], FluxErp\Models\Order::class);
+
+    $morphAlias = morph_alias(FluxErp\Models\Order::class);
+    $order = new stdClass();
+    $order->name = 'Plain-Text-789';
+
+    $result = (string) render_editor_blade('Nr: {{ ' . $morphAlias . '.name }}', ['order' => $order], true);
+
+    expect($result)->toBe('Nr: Plain-Text-789');
+});

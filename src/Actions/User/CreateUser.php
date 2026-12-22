@@ -7,6 +7,7 @@ use FluxErp\Models\Language;
 use FluxErp\Models\User;
 use FluxErp\Rulesets\User\CreateUserRuleset;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class CreateUser extends FluxAction
@@ -30,6 +31,7 @@ class CreateUser extends FluxAction
         $mailAccounts = Arr::pull($this->data, 'mail_accounts');
         $defaultMailAccountId = Arr::pull($this->data, 'default_mail_account_id');
         $printers = Arr::pull($this->data, 'printers');
+        $sendInvitation = Arr::pull($this->data, 'send_invitation');
 
         $user = app(User::class, ['attributes' => $this->data]);
         $user->save();
@@ -50,6 +52,12 @@ class CreateUser extends FluxAction
             $user->printers()->attach($printers);
         }
 
+        if ($sendInvitation) {
+            SendUserInvitation::make(['id' => $user->getKey()])
+                ->validate()
+                ->execute();
+        }
+
         return $user->refresh();
     }
 
@@ -57,6 +65,11 @@ class CreateUser extends FluxAction
     {
         $this->data['is_active'] ??= true;
         $this->data['language_id'] ??= resolve_static(Language::class, 'default')?->getKey();
+
+        // An invited user sets the password through the invitation link.
+        if ($this->getData('send_invitation')) {
+            $this->data['password'] ??= Str::password(32);
+        }
     }
 
     protected function validateData(): void

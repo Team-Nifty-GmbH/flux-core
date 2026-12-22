@@ -42,7 +42,12 @@
 {!! nl2br(e($footerText)) !!}
 
 @endif
+{{-- A package may hand in $mailFooter (plain text, e.g. via a view composer) --}}
+@if (filled($mailFooter ?? null))
+{!! implode('<br>', array_map('e', preg_split('/\R/', trim($mailFooter)))) !!}
+@else
 © {{ date('Y') }} {{ $mailTenant?->name ?? config('app.name') }}. {{ __('All rights reserved.') }}
+@endif
 </x-mail::footer>
 </x-slot:footer>
 </x-mail::layout>

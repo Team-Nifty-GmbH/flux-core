@@ -1,6 +1,7 @@
 <?php
 
 use FluxErp\Enums\OrderTypeEnum;
+use FluxErp\Events\Order\PaymentReminderNotMailableEvent;
 use FluxErp\Jobs\Accounting\AutoSendPaymentRemindersJob;
 use FluxErp\Models\Address;
 use FluxErp\Models\Contact;
@@ -13,9 +14,13 @@ use FluxErp\Models\PaymentReminder;
 use FluxErp\Models\PaymentReminderText;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
+use FluxErp\Models\User;
+use FluxErp\Notifications\Order\PaymentReminderNotMailableNotification;
 use FluxErp\Settings\AccountingSettings;
 use FluxErp\States\Order\PaymentState\Paid;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 
 beforeEach(function (): void {
@@ -593,4 +598,99 @@ test('processes only specified order ids when provided', function (): void {
 
     expect(PaymentReminder::query()->where('order_id', $order1->id)->exists())->toBeTrue();
     expect(PaymentReminder::query()->where('order_id', $order2->id)->exists())->toBeFalse();
+});
+
+test('notifies the agent and responsible user when a due invoice has no email address', function (): void {
+    Notification::fake();
+
+    $agent = User::factory()->create(['is_active' => true]);
+    $responsibleUser = User::factory()->create(['is_active' => true]);
+    $this->address->update(['email_primary' => null]);
+
+    $order = Order::factory()
+        ->for(Currency::factory(), 'currency')
+        ->for(Language::factory(), 'language')
+        ->for(PriceList::factory(), 'priceList')
+        ->for(PaymentType::factory()->state(['is_direct_debit' => false]), 'paymentType')
+        ->for($this->orderType, 'orderType')
+        ->state([
+            'tenant_id' => $this->dbTenant->getKey(),
+            'contact_id' => $this->contact->id,
+            'address_invoice_id' => $this->address->id,
+            'agent_id' => $agent->getKey(),
+            'responsible_user_id' => $responsibleUser->getKey(),
+            'invoice_number' => Str::uuid(),
+            'is_locked' => true,
+            'balance' => 100.00,
+            'payment_reminder_current_level' => 0,
+            'payment_reminder_next_date' => now()->subDay()->toDateString(),
+        ])
+        ->create();
+
+    $order->update(['balance' => 100.00]);
+
+    (new AutoSendPaymentRemindersJob())->handle();
+
+    expect(PaymentReminder::query()->where('order_id', $order->id)->exists())->toBeFalse();
+
+    foreach ([$agent, $responsibleUser] as $user) {
+        Notification::assertSentTo(
+            $user,
+            PaymentReminderNotMailableNotification::class,
+            fn (PaymentReminderNotMailableNotification $notification): bool => $notification->event->order->is($order)
+        );
+    }
+});
+
+test('dispatches no not mailable event for invoices that can be mailed or are not due', function (): void {
+    Event::fake([PaymentReminderNotMailableEvent::class]);
+
+    Order::factory()
+        ->for(Currency::factory(), 'currency')
+        ->for(Language::factory(), 'language')
+        ->for(PriceList::factory(), 'priceList')
+        ->for(PaymentType::factory()->state(['is_direct_debit' => false]), 'paymentType')
+        ->for($this->orderType, 'orderType')
+        ->state([
+            'tenant_id' => $this->dbTenant->getKey(),
+            'contact_id' => $this->contact->id,
+            'address_invoice_id' => $this->address->id,
+            'invoice_number' => Str::uuid(),
+            'is_locked' => true,
+            'balance' => 100.00,
+            'payment_reminder_current_level' => 0,
+            'payment_reminder_next_date' => now()->subDay()->toDateString(),
+            'payment_reminder_days_1' => 14,
+        ])
+        ->create()
+        ->update(['balance' => 100.00]);
+
+    $contactWithoutEmail = Contact::factory()->create();
+    $addressWithoutEmail = Address::factory()
+        ->for($contactWithoutEmail, 'contact')
+        ->create(['email_primary' => null]);
+    $contactWithoutEmail->update(['main_address_id' => $addressWithoutEmail->id]);
+
+    Order::factory()
+        ->for(Currency::factory(), 'currency')
+        ->for(Language::factory(), 'language')
+        ->for(PriceList::factory(), 'priceList')
+        ->for(PaymentType::factory()->state(['is_direct_debit' => false]), 'paymentType')
+        ->for($this->orderType, 'orderType')
+        ->state([
+            'tenant_id' => $this->dbTenant->getKey(),
+            'contact_id' => $contactWithoutEmail->id,
+            'address_invoice_id' => $addressWithoutEmail->id,
+            'invoice_number' => Str::uuid(),
+            'is_locked' => true,
+            'balance' => 100.00,
+            'payment_reminder_current_level' => 0,
+            'payment_reminder_next_date' => now()->addDay()->toDateString(),
+        ])
+        ->create()
+        ->update(['balance' => 100.00]);
+
+    (new AutoSendPaymentRemindersJob())->handle();
+
+    Event::assertNotDispatched(PaymentReminderNotMailableEvent::class);
 });

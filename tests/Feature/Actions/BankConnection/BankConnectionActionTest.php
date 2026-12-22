@@ -4,6 +4,7 @@ use FluxErp\Actions\BankConnection\CreateBankConnection;
 use FluxErp\Actions\BankConnection\DeleteBankConnection;
 use FluxErp\Actions\BankConnection\UpdateBankConnection;
 use FluxErp\Models\BankConnection;
+use FluxErp\Models\Tenant;
 
 test('create bank connection', function (): void {
     $conn = CreateBankConnection::make(['name' => 'Business Account'])
@@ -33,4 +34,46 @@ test('delete bank connection', function (): void {
 
     expect(DeleteBankConnection::make(['id' => $conn->getKey()])
         ->validate()->execute())->toBeTrue();
+});
+
+test('update bank connection sets whether and where it is shown on documents', function (): void {
+    $conn = BankConnection::factory()->create();
+
+    $updated = UpdateBankConnection::make([
+        'id' => $conn->getKey(),
+        'is_shown_on_documents' => true,
+        'sort_number' => 3,
+    ])->validate()->execute();
+
+    expect($updated->is_shown_on_documents)->toBeTrue()
+        ->and($updated->sort_number)->toBe(3);
+});
+
+test('the migration keeps only the first active real bank account of each tenant on documents', function (): void {
+    $migration = require __DIR__ . '/../../../../database/migrations/2026_12_16_000001_add_is_shown_on_documents_to_bank_connections_table.php';
+    $migration->down();
+
+    $otherTenant = Tenant::factory()->create();
+
+    $cashBook = BankConnection::factory()->create(['iban' => null, 'is_virtual' => true]);
+    $closed = BankConnection::factory()->create(['is_active' => false]);
+    $first = BankConnection::factory()->create();
+    $second = BankConnection::factory()->create();
+    $otherFirst = BankConnection::factory()->create();
+    $unassigned = BankConnection::factory()->create();
+
+    $cashBook->tenants()->attach($this->dbTenant->getKey());
+    $closed->tenants()->attach($this->dbTenant->getKey());
+    $first->tenants()->attach($this->dbTenant->getKey());
+    $second->tenants()->attach($this->dbTenant->getKey());
+    $otherFirst->tenants()->attach($otherTenant->getKey());
+
+    $migration->up();
+
+    expect($cashBook->refresh()->is_shown_on_documents)->toBeFalse()
+        ->and($closed->refresh()->is_shown_on_documents)->toBeFalse()
+        ->and($first->refresh()->is_shown_on_documents)->toBeTrue()
+        ->and($second->refresh()->is_shown_on_documents)->toBeFalse()
+        ->and($otherFirst->refresh()->is_shown_on_documents)->toBeTrue()
+        ->and($unassigned->refresh()->is_shown_on_documents)->toBeFalse();
 });

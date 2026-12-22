@@ -72,3 +72,20 @@ test('installedMetadata answers with nothing when composer wrote no metadata', f
 
     (new Filesystem())->deleteDirectory($path);
 });
+
+test('installed answers with an empty list when composer show returns nothing usable', function (string $output): void {
+    $composer = new class($output) extends Composer
+    {
+        public function __construct(private readonly string $output)
+        {
+            parent::__construct(new Filesystem(), base_path());
+        }
+
+        protected function getProcess(array $command, array $env = []): Symfony\Component\Process\Process
+        {
+            return new Symfony\Component\Process\Process(['php', '-r', 'echo $argv[1];', '--', $this->output]);
+        }
+    };
+
+    expect($composer->installed())->toBe(['installed' => []]);
+})->with(['', '[]', '{}', 'null', '"error"', 'not json']);

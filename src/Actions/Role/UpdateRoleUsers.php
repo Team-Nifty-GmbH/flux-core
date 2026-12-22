@@ -42,6 +42,8 @@ class UpdateRoleUsers extends FluxAction
             $role->users()->detach($this->data['users']);
         }
 
+        $role->syncSanctumMirror();
+
         return $role->users->toArray();
     }
 }

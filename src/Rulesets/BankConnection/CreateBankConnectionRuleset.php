@@ -39,7 +39,9 @@ class CreateBankConnectionRuleset extends FluxRuleset
             'name' => 'required|string|max:255',
             'iban' => ['nullable', 'string', app(Iban::class), 'unique:bank_connections,iban'],
             'credit_limit' => 'nullable|numeric|min:0',
+            'sort_number' => 'nullable|integer|min:0',
             'is_active' => 'boolean',
+            'is_shown_on_documents' => 'boolean',
             'is_virtual' => 'boolean',
         ];
     }

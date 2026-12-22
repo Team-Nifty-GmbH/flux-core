@@ -21,11 +21,6 @@ if (! function_exists('exception_to_notifications')) {
         $formProperties = is_null($form)
             ? []
             : array_keys(Livewire\Drawer\Utils::getPublicProperties($form));
-        $lockedFormProperties = array_filter(
-            $formProperties,
-            fn (string $property): bool => (bool) (new ReflectionProperty($form, $property))
-                ->getAttributes(Livewire\Attributes\Locked::class)
-        );
 
         static $resetComponents = new WeakMap();
 
@@ -48,7 +43,7 @@ if (! function_exists('exception_to_notifications')) {
                     $errorKey = $belongsToForm ? $form->getPropertyName() . '.' . $field : $field;
 
                     foreach (Illuminate\Support\Arr::flatten($messages) as $message) {
-                        if (! $belongsToForm || in_array($property, $lockedFormProperties)) {
+                        if (! $belongsToForm) {
                             $title = array_map(
                                 fn ($segment) => is_numeric($segment)
                                     ? $segment + 1

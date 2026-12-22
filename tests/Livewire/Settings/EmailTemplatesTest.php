@@ -31,6 +31,23 @@ test('can create email template', function (): void {
     ]);
 });
 
+test('can save a subject whose stored markup exceeds 255 characters', function (): void {
+    $variable = '<span data-type="blade-variable" class="blade-variable" data-label="Invoice Number"'
+        . ' data-value="payment_reminder.invoice_number">Invoice Number</span>';
+    $subject = '<p>Payment reminder for invoice ' . $variable . ' ' . $variable . ' ' . $variable . '</p>';
+
+    expect(strlen($subject))->toBeGreaterThan(255);
+
+    Livewire::test(EmailTemplates::class)
+        ->set('emailTemplateForm.name', $name = Str::uuid()->toString())
+        ->set('emailTemplateForm.subject', $subject)
+        ->call('save')
+        ->assertOk()
+        ->assertHasNoErrors();
+
+    expect(EmailTemplate::query()->where('name', $name)->first()->subject->toString())->toEqual($subject);
+});
+
 test('can update email template', function (): void {
     Livewire::test(EmailTemplates::class)
         ->assertOk()

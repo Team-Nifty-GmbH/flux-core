@@ -1,4 +1,4 @@
-<x-mail::message>
+<x-mail::message :mail-footer="$mailFooter ?? null">
 {!! data_get($mailMessageForm, 'html_body') !!}
 
 @isset($subcopy)
