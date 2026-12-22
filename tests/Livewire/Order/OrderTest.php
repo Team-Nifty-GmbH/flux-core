@@ -2306,6 +2306,7 @@ test('even out balance books against a virtual bank connection without ledger ac
         'address_invoice_id' => $this->address->getKey(),
         'address_delivery_id' => $this->address->getKey(),
         'total_gross_price' => -119,
+        'balance' => -119,
     ]);
 
     Livewire::test(OrderView::class, ['id' => $creditNote->getKey()])
@@ -2314,4 +2315,39 @@ test('even out balance books against a virtual bank connection without ledger ac
 
     expect(Transaction::query()->where('bank_connection_id', $clearing->getKey())->count())->toBe(2)
         ->and(Transaction::query()->where('bank_connection_id', $cashRegister->getKey())->exists())->toBeFalse();
+});
+
+test('even out balance offsets a credit note only once', function (): void {
+    BankConnection::factory()->create([
+        'ledger_account_id' => null,
+        'is_active' => true,
+        'is_virtual' => true,
+    ]);
+
+    $this->order->update(['invoice_number' => Str::uuid()->toString(), 'balance' => 119]);
+
+    $creditNote = Order::factory()->create([
+        'parent_id' => $this->order->getKey(),
+        'tenant_id' => $this->dbTenant->getKey(),
+        'language_id' => $this->defaultLanguage->getKey(),
+        'order_type_id' => $this->orderType->getKey(),
+        'payment_type_id' => $this->order->payment_type_id,
+        'price_list_id' => $this->order->price_list_id,
+        'currency_id' => $this->order->currency_id,
+        'contact_id' => $this->contact->getKey(),
+        'address_invoice_id' => $this->address->getKey(),
+        'address_delivery_id' => $this->address->getKey(),
+        'total_gross_price' => -50,
+        'balance' => -50,
+    ]);
+
+    Livewire::test(OrderView::class, ['id' => $creditNote->getKey()])
+        ->call('evenOutBalance')
+        ->assertOk()
+        ->call('evenOutBalance')
+        ->assertOk();
+
+    expect(Transaction::query()->count())->toBe(2)
+        ->and($this->order->refresh()->balance)->toEqual(bcsub($this->order->total_gross_price, 50, 2))
+        ->and($creditNote->refresh()->balance)->toEqual(0);
 });
