@@ -1451,7 +1451,7 @@
     "Iban": "IBAN",
     "Icon size": "Icon Größe",
     "Id": "ID",
-    "If the stamped break of a day is shorter than a rule requires, the missing minutes are deducted from the actual hours. A rule applies once the work time exceeds its threshold.": "Ist die gestempelte Pause eines Tages kürzer, als eine Regel verlangt, werden die fehlenden Minuten von der Ist Zeit abgezogen. Eine Regel greift, sobald die Arbeitszeit ihre Schwelle überschreitet.",
+    "If the stamped break of a day is shorter than a rule requires, the missing minutes are deducted from the actual hours. A rule applies once the work time exceeds its threshold. Each rule is the total break of the day, rules are not added up.": "Ist die gestempelte Pause eines Tages kürzer, als eine Regel verlangt, werden die fehlenden Minuten von der Ist Zeit abgezogen. Eine Regel greift, sobald die Arbeitszeit ihre Schwelle überschreitet. Jede Regel ist die gesamte Pause des Tages, Regeln werden nicht addiert.",
     "If you did not request a password reset, no further action is required.": "Wenn Sie kein Zurücksetzen des Passworts angefordert haben, sind keine weiteren Maßnahmen erforderlich.",
     "If you're having trouble clicking the \":actionText\" button, copy and paste the URL below\ninto your web browser:": "Wenn Sie Probleme beim Klicken auf die Schaltfläche \":actionText\" haben, kopieren Sie die unten stehende URL und fügen Sie sie \nin Ihren Webbrowser ein:",
     "Ignore transaction": "Transaktion ignorieren",

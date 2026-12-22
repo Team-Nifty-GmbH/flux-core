@@ -37,6 +37,7 @@ class CreateWorkTimeModelRuleset extends FluxRuleset
             'break_rules' => 'nullable|array',
             'break_rules.*.after_hours' => [
                 'required',
+                'distinct',
                 app(Numeric::class, ['min' => 0, 'max' => 24]),
             ],
             'break_rules.*.value' => [

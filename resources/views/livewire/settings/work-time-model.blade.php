@@ -119,7 +119,7 @@
         {{-- Automatic Breaks --}}
         <x-card :header="__('Automatic Breaks')">
             <p class="mb-4 text-sm text-gray-600 dark:text-gray-400">
-                {{ __('If the stamped break of a day is shorter than a rule requires, the missing minutes are deducted from the actual hours. A rule applies once the work time exceeds its threshold.') }}
+                {{ __('If the stamped break of a day is shorter than a rule requires, the missing minutes are deducted from the actual hours. A rule applies once the work time exceeds its threshold. Each rule is the total break of the day, rules are not added up.') }}
             </p>
             <div class="space-y-4">
                 @foreach ($workTimeModelForm->break_rules ?? [] as $index => $breakRule)

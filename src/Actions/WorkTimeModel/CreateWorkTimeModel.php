@@ -5,6 +5,7 @@ namespace FluxErp\Actions\WorkTimeModel;
 use FluxErp\Actions\FluxAction;
 use FluxErp\Models\WorkTimeModel;
 use FluxErp\Rulesets\WorkTimeModel\CreateWorkTimeModelRuleset;
+use Illuminate\Validation\ValidationException;
 
 class CreateWorkTimeModel extends FluxAction
 {
@@ -35,6 +36,25 @@ class CreateWorkTimeModel extends FluxAction
                 'work_days_per_week' => null,
                 'max_overtime_hours' => null,
             ]);
+        }
+    }
+
+    protected function validateData(): void
+    {
+        parent::validateData();
+
+        $errors = [];
+        foreach ($this->getData('break_rules') ?? [] as $index => $breakRule) {
+            // A break of 100 percent or more would leave no work time
+            if (data_get($breakRule, 'is_percentage') && bccomp(data_get($breakRule, 'value'), 100) !== -1) {
+                $errors['break_rules.' . $index . '.value'] = [
+                    __('validation.lt.numeric', ['attribute' => __('Break in percent'), 'value' => 100]),
+                ];
+            }
+        }
+
+        if ($errors) {
+            throw ValidationException::withMessages($errors)->errorBag('createWorkTimeModel');
         }
     }
 }

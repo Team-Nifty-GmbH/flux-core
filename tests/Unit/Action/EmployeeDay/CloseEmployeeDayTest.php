@@ -829,3 +829,33 @@ test('a deduction that falls back into a stricter lower rule is not used', funct
     expect($workTimeModel->calculateAutomaticBreakMs(550 * 60000, 0))->toBe(45 * 60000)
         ->and($workTimeModel->calculateAutomaticBreakMs(550 * 60000, 45 * 60000))->toBe(0);
 });
+
+test('break rules are not added up, the highest rule reached sets the total break', function (): void {
+    $employee = useStatutoryBreakRules($this->workTimeModel, [
+        ['after_hours' => 3, 'value' => 10, 'is_percentage' => false],
+        ['after_hours' => 6, 'value' => 30, 'is_percentage' => false],
+    ]);
+    $date = Carbon::now()->next(Carbon::MONDAY);
+    stampDailyWorkTime($employee, $date->copy()->setTime(7, 0), $date->copy()->setTime(15, 15));
+    stampDailyWorkTime($employee, $date->copy()->setTime(12, 0), $date->copy()->setTime(12, 15), true);
+
+    $dayData = CloseEmployeeDay::calculateDayData($employee, $date);
+
+    // 8 h worked, 30 min required in total, 15 min stamped
+    expect($dayData->get('automatic_break_minutes'))->toBe('15.00')
+        ->and($dayData->get('actual_hours'))->toBe('7.75');
+});
+
+test('a higher threshold never requires less break than a lower one', function (): void {
+    $workTimeModel = app(WorkTimeModel::class, [
+        'attributes' => [
+            'break_rules' => [
+                ['after_hours' => 6, 'value' => 45, 'is_percentage' => false],
+                ['after_hours' => 9, 'value' => 15, 'is_percentage' => false],
+            ],
+        ],
+    ]);
+
+    expect($workTimeModel->calculateAutomaticBreakMs(12 * 3600000, 0))->toBe(45 * 60000)
+        ->and($workTimeModel->calculateAutomaticBreakMs(12 * 3600000, 30 * 60000))->toBe(15 * 60000);
+});

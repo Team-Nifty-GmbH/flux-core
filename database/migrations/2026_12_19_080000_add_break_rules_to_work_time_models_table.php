@@ -9,7 +9,7 @@ return new class() extends Migration
     public function up(): void
     {
         Schema::table('work_time_models', function (Blueprint $table): void {
-            $table->json('break_rules')->nullable()->after('has_fixed_hours');
+            $table->json('break_rules')->nullable()->after('overtime_compensation');
         });
     }
 

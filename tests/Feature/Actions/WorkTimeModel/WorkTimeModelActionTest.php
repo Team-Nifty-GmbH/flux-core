@@ -122,3 +122,60 @@ test('break rules need a threshold and a value', function (): void {
 
     expect($model->fresh()->break_rules)->toBeNull();
 });
+
+test('break rules reject invalid values', function (array $breakRules, array $errors): void {
+    $data = [
+        'name' => '40h Week',
+        'cycle_weeks' => 1,
+        'weekly_hours' => 40,
+        'annual_vacation_days' => 30,
+        'overtime_compensation' => 'payment',
+        'break_rules' => $breakRules,
+    ];
+
+    CreateWorkTimeModel::assertValidationErrors($data, $errors);
+
+    $model = CreateWorkTimeModel::make(array_merge($data, ['break_rules' => null]))->validate()->execute();
+
+    UpdateWorkTimeModel::assertValidationErrors(
+        ['id' => $model->getKey(), 'break_rules' => $breakRules],
+        $errors
+    );
+})->with([
+    'percentage of 100' => [
+        [['after_hours' => 10, 'value' => 100, 'is_percentage' => true]],
+        ['break_rules.0.value'],
+    ],
+    'percentage above 100' => [
+        [['after_hours' => 6, 'value' => 150, 'is_percentage' => true]],
+        ['break_rules.0.value'],
+    ],
+    'negative minutes' => [
+        [['after_hours' => 6, 'value' => -30, 'is_percentage' => false]],
+        ['break_rules.0.value'],
+    ],
+    'negative threshold' => [
+        [['after_hours' => -1, 'value' => 30, 'is_percentage' => false]],
+        ['break_rules.0.after_hours'],
+    ],
+    'same threshold twice' => [
+        [
+            ['after_hours' => 6, 'value' => 30, 'is_percentage' => false],
+            ['after_hours' => 6, 'value' => 45, 'is_percentage' => false],
+        ],
+        ['break_rules.0.after_hours', 'break_rules.1.after_hours'],
+    ],
+]);
+
+test('a percentage break below 100 is accepted', function (): void {
+    $model = CreateWorkTimeModel::make([
+        'name' => '40h Week',
+        'cycle_weeks' => 1,
+        'weekly_hours' => 40,
+        'annual_vacation_days' => 30,
+        'overtime_compensation' => 'payment',
+        'break_rules' => [['after_hours' => 4, 'value' => 10, 'is_percentage' => true]],
+    ])->validate()->execute();
+
+    expect($model->break_rules)->toEqual([['after_hours' => 4, 'value' => 10, 'is_percentage' => true]]);
+});
