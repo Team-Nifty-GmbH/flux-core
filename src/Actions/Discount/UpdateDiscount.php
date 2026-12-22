@@ -23,10 +23,10 @@ class UpdateDiscount extends FluxAction
     public function performAction(): Model
     {
         $discount = resolve_static(Discount::class, 'query')
-            ->whereKey($this->data['id'])
+            ->whereKey($this->getData('id'))
             ->first();
 
-        $discount->fill($this->data);
+        $discount->fill($this->getData());
         $discount->save();
 
         return $discount->withoutRelations()->fresh();
@@ -37,12 +37,24 @@ class UpdateDiscount extends FluxAction
         parent::validateData();
 
         // Check discount is max 1 if is_percentage = true
-        if (($this->data['is_percentage'] ?? false)
-            && $this->data['discount'] > 1
+        if ($this->getData('is_percentage')
+            && $this->getData('discount') > 1
         ) {
             throw ValidationException::withMessages([
                 'discount' => [__('validation.max', ['attribute' => 'discount', 'max' => 1])],
-            ])->errorBag('updateDiscount');
+            ])
+                ->errorBag('updateDiscount');
+        }
+
+        if (resolve_static(Discount::class, 'query')
+            ->whereKey($this->getData('id'))
+            ->first(['id', 'model_type', 'model_id'])
+            ->belongsToLockedOrder()
+        ) {
+            throw ValidationException::withMessages([
+                'is_locked' => ['Order is locked'],
+            ])
+                ->errorBag('updateDiscount');
         }
     }
 }

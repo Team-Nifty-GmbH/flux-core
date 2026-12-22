@@ -11,6 +11,7 @@ use FluxErp\Traits\Model\HasUuid;
 use FluxErp\Traits\Model\LogsActivity;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class BankConnection extends FluxModel
 {
@@ -29,6 +30,8 @@ class BankConnection extends FluxModel
     {
         return [
             'is_active' => 'boolean',
+            'is_cash_book' => 'boolean',
+            'is_shown_on_documents' => 'boolean',
             'is_virtual' => 'boolean',
         ];
     }
@@ -48,5 +51,10 @@ class BankConnection extends FluxModel
     {
         return $this->belongsToMany(Tenant::class, 'bank_connection_tenant')
             ->using(BankConnectionTenant::class);
+    }
+
+    public function transactions(): HasMany
+    {
+        return $this->hasMany(Transaction::class);
     }
 }

@@ -6,6 +6,7 @@ use FluxErp\Models\Communication;
 use FluxErp\Models\Contact;
 use FluxErp\Models\MailAccount;
 use FluxErp\Models\MailFolder;
+use FluxErp\Models\PaymentType;
 use FluxErp\Models\PurchaseInvoice;
 use Illuminate\Validation\ValidationException;
 
@@ -53,6 +54,39 @@ test('creates a purchase invoice from each invoice file of a mail', function ():
         ->and($purchaseInvoices->first()->getFirstMedia('purchase_invoice')?->file_name)->toBe('invoice.pdf')
         ->and($purchaseInvoices->first()->communications()->pluck('communications.id')->all())
         ->toBe([$this->mail->getKey()]);
+});
+
+test('takes the payment type of the sender only when it is valid for purchases', function (bool $isPurchase): void {
+    $paymentType = PaymentType::factory()->create([
+        'is_active' => true,
+        'is_purchase' => $isPurchase,
+        'is_sales' => true,
+    ]);
+    $this->contact->update(['payment_type_id' => $paymentType->getKey(), 'purchase_payment_type_id' => null]);
+    attachInvoiceToMail($this->mail);
+
+    $purchaseInvoices = CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey()])
+        ->validate()
+        ->execute();
+
+    expect($purchaseInvoices)->toHaveCount(1)
+        ->and($purchaseInvoices->first()->payment_type_id)->toBe($isPurchase ? $paymentType->getKey() : null);
+})->with(['purchase' => true, 'sales only' => false]);
+
+test('falls back to the payment type of the sender when the purchase one is inactive', function (): void {
+    $inactive = PaymentType::factory()->create(['is_active' => false, 'is_purchase' => true]);
+    $valid = PaymentType::factory()->create(['is_active' => true, 'is_purchase' => true]);
+    $this->contact->update([
+        'payment_type_id' => $valid->getKey(),
+        'purchase_payment_type_id' => $inactive->getKey(),
+    ]);
+    attachInvoiceToMail($this->mail);
+
+    $purchaseInvoices = CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey()])
+        ->validate()
+        ->execute();
+
+    expect($purchaseInvoices->first()->payment_type_id)->toBe($valid->getKey());
 });
 
 test('refuses a mail that already has a purchase invoice', function (): void {
