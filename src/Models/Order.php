@@ -1279,7 +1279,7 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                 if (bccomp($multiplier, -1) === 0) {
                     $remainingTotal = min(0, bcsub($total, $this->signedFlatDiscount($discount, $multiplier), 9));
                 } else {
-                    $remainingTotal = max(0, bcsub($total, $this->signedFlatDiscount($discount, $multiplier), 9));
+                    $remainingTotal = max(0, bcsub($total, $discount->discount, 9));
                 }
 
                 $positionsByVatRate->transform(
