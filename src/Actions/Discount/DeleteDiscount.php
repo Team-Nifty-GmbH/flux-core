@@ -22,7 +22,7 @@ class DeleteDiscount extends FluxAction
     public function performAction(): ?bool
     {
         return resolve_static(Discount::class, 'query')
-            ->whereKey($this->data['id'])
+            ->whereKey($this->getData('id'))
             ->first()
             ->delete();
     }
@@ -32,13 +32,14 @@ class DeleteDiscount extends FluxAction
         parent::validateData();
 
         if (resolve_static(Discount::class, 'query')
-            ->whereKey($this->data['id'])
-            ->first()
+            ->whereKey($this->getData('id'))
+            ->first(['id', 'model_type', 'model_id'])
             ->belongsToLockedOrder()
         ) {
             throw ValidationException::withMessages([
                 'is_locked' => ['Order is locked'],
-            ])->errorBag('deleteDiscount');
+            ])
+                ->errorBag('deleteDiscount');
         }
     }
 }
