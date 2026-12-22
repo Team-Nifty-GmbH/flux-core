@@ -121,7 +121,7 @@
                                     <span x-text="plugin.name"></span>
                                     <x-badge
                                         color="emerald"
-                                        :text="__('Flux Plugin')"
+                                        :text="__('nuxbe Plugin')"
                                         x-show="plugin.is_flux_plugin"
                                     />
                                 </div>
@@ -216,7 +216,7 @@
 
     <div class="flex items-center justify-between gap-1.5">
         <x-toggle
-            :text="__('Show only Flux Plugins')"
+            :text="__('Show only nuxbe Plugins')"
             x-model="showOnlyFluxPlugins"
         />
         <div class="flex gap-1.5">
@@ -300,7 +300,7 @@
                             >
                                 <x-badge
                                     color="emerald"
-                                    :text="__('Flux Plugin')"
+                                    :text="__('nuxbe Plugin')"
                                 />
                             </div>
                         </div>
