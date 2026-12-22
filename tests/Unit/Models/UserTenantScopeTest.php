@@ -188,3 +188,16 @@ test('a queued job running as another user does not reuse the tenants of the dis
     Auth::setUser($userB);
     expect(Contact::query()->pluck('id')->all())->toBe([$contactB->getKey()]);
 });
+
+test('does not apply scope for an authenticated user that is not persisted', function (): void {
+    $tenant = Tenant::factory()->create();
+    $otherTenant = Tenant::factory()->create();
+
+    $this->withoutDeprecationHandling();
+    $this->be(app(User::class), 'web');
+
+    Context::flush();
+
+    expect(Tenant::query()->pluck('id')->all())
+        ->toContain($tenant->getKey(), $otherTenant->getKey());
+});

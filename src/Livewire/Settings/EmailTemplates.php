@@ -96,13 +96,12 @@ class EmailTemplates extends EmailTemplateList
         $variables = json_encode(Editor::getTranslatedVariables($this->emailTemplateForm->model_type));
 
         $this->js(<<<JS
-            const editorElement = document.querySelector('[x-ref="editor-{$this->editorId}"]');
-            if (editorElement) {
+            document.querySelectorAll('[x-ref^="editor-{$this->editorId}"]').forEach((editorElement) => {
                 const alpineData = Alpine.\$data(editorElement.closest('[x-data*="setupEditor"]'));
                 if (alpineData) {
                     alpineData.bladeVariables = $variables;
                 }
-            }
+            });
         JS);
     }
 

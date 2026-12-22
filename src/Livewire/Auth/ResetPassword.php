@@ -19,6 +19,9 @@ class ResetPassword extends Component
     #[Url]
     public ?string $email = null;
 
+    #[Url]
+    public bool $invitation = false;
+
     #[Rule(['required', 'string', 'confirmed'])]
     public ?string $password = null;
 
@@ -41,7 +44,7 @@ class ResetPassword extends Component
         $this->validate();
 
         $success = false;
-        $result = Password::broker($this->passwordBroker)->reset(
+        $result = Password::broker($this->invitation ? 'user-invitations' : $this->passwordBroker)->reset(
             [
                 'email' => $this->email,
                 'token' => $this->token,
@@ -49,6 +52,10 @@ class ResetPassword extends Component
             ],
             function (CanResetPassword $user, string $password) use (&$success): void {
                 $success = $this->updateUser($user, $password);
+
+                if ($success && $this->invitation) {
+                    $user->forceFill(['invited_at' => null])->save();
+                }
             }
         );
 

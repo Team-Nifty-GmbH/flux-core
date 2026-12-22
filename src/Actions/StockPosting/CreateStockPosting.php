@@ -11,6 +11,7 @@ use FluxErp\Models\StockPosting;
 use FluxErp\Models\StorageArea;
 use FluxErp\Models\Warehouse;
 use FluxErp\Rulesets\StockPosting\CreateStockPostingRuleset;
+use FluxErp\Support\Stock\StockAllocator;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 
@@ -43,6 +44,30 @@ class CreateStockPosting extends FluxAction
 
         $stockPosting = app(StockPosting::class, ['attributes' => $this->getData()]);
         $stockPosting->save();
+
+        if (! $stockPosting->parent_id && bccomp((string) $stockPosting->posting, '0', 10) === -1) {
+            $allocation = StockAllocator::make(
+                productId: $stockPosting->product_id,
+                warehouseId: $stockPosting->warehouse_id,
+                storageAreaIds: $stockPosting->storage_area_id ? [$stockPosting->storage_area_id] : null,
+                lotId: $stockPosting->lot_id,
+                serialNumberIds: $stockPosting->serial_number_id ? [$stockPosting->serial_number_id] : null,
+            )
+                ->allocate(bcabs((string) $stockPosting->posting));
+
+            foreach ($allocation as $item) {
+                UpdateStockPosting::make([
+                    'id' => data_get($item, 'stockPosting.id'),
+                    'remaining_stock' => bcsub(
+                        (string) data_get($item, 'stockPosting.remaining_stock'),
+                        data_get($item, 'amount'),
+                        10
+                    ),
+                ])
+                    ->validate()
+                    ->execute();
+            }
+        }
 
         if ($serialNumber && $stockPosting->order_position_id && is_null($address)) {
             $address = [

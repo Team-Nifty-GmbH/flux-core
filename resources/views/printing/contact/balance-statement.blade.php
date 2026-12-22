@@ -40,7 +40,7 @@
             padding-bottom: 16px;
         "
     >
-        {!! $model->header !!}
+        {{ render_editor_blade($model->header) }}
     </div>
     <div style="padding-bottom: 24px">
         @section('positions')

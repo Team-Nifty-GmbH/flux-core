@@ -126,8 +126,6 @@ class PaymentRunPreview extends Component
     #[Renderless]
     public function createPaymentRun(): void
     {
-        $paymentRunTypeEnum = PaymentRunTypeEnum::from($this->paymentRunTypeEnum);
-
         try {
             Validator::validate($this->groups, ['*.orders.*.amount' => ['nullable', app(Numeric::class)]]);
         } catch (ValidationException $e) {
@@ -135,6 +133,8 @@ class PaymentRunPreview extends Component
 
             return;
         }
+
+        $paymentRunTypeEnum = PaymentRunTypeEnum::from($this->paymentRunTypeEnum);
 
         $positions = collect($this->groups)
             ->map(fn (array $group) => [

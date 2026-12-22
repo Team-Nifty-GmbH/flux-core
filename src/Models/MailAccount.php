@@ -6,14 +6,17 @@ use FluxErp\Actions\MailFolder\CreateMailFolder;
 use FluxErp\Actions\MailFolder\DeleteMailFolder;
 use FluxErp\Actions\MailFolder\UpdateMailFolder;
 use FluxErp\Events\MailAccount\Connecting;
+use FluxErp\Mail\MailDriverManager;
 use FluxErp\Models\Pivots\MailAccountUser;
 use FluxErp\Traits\Model\HasPackageFactory;
 use FluxErp\Traits\Model\HasUserModification;
 use FluxErp\Traits\Model\HasUuid;
 use FluxErp\Traits\Model\LogsActivity;
 use Illuminate\Contracts\Mail\Mailer;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Mail;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
@@ -82,6 +85,11 @@ class MailAccount extends FluxModel
         return $this->hasMany(MailFolder::class);
     }
 
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
+    }
+
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'mail_account_user')
@@ -131,7 +139,7 @@ class MailAccount extends FluxModel
      */
     public function connect(): ?Client
     {
-        if ($this->isSyncPaused()) {
+        if (! $this->usesImap() || $this->isSyncPaused()) {
             return null;
         }
 
@@ -144,7 +152,7 @@ class MailAccount extends FluxModel
                 'port' => $this->port,
                 'encryption' => $this->encryption,
                 'validate_cert' => $this->has_valid_certificate,
-                'username' => $this->email,
+                'username' => $this->username ?: $this->email,
                 'password' => $this->password,
                 'authentication' => $this->has_o_auth ? 'oauth' : null,
             ])
@@ -276,9 +284,10 @@ class MailAccount extends FluxModel
 
         $folderIds = [];
         $folders = $client->getFolders($this->supportsHierarchicalFolders, soft_fail: true);
+        $sentPath = $this->specialUseSentPath($client);
 
         foreach ($folders as $folder) {
-            $folderIds = array_merge($folderIds, $this->syncFolder($folder));
+            $folderIds = array_merge($folderIds, $this->syncFolder($folder, sentPath: $sentPath));
         }
 
         $staleFolders = resolve_static(MailFolder::class, 'query')
@@ -297,6 +306,15 @@ class MailAccount extends FluxModel
             );
 
         return $folderIds;
+    }
+
+    public function usesImap(): bool
+    {
+        return in_array(
+            $this->protocol ?: 'imap',
+            app(MailDriverManager::class)->imapFamilyDriverNames(),
+            true
+        );
     }
 
     // Protected methods
@@ -329,19 +347,81 @@ class MailAccount extends FluxModel
     }
 
     /**
-     * Servers name their sent folder in the language of the mailbox. Only the english defaults
-     * are recognized, and only when the folder first appears, so a folder unmarked by hand stays
-     * unmarked. Any other sent folder is marked by hand.
+     * The folder the server flags as \Sent (RFC 6154 SPECIAL-USE) is the sent folder, whatever its name.
+     * Only a server that flags none falls back to the usual english and german names. Either way only
+     * when the folder first appears, so a folder unmarked by hand stays unmarked.
      */
-    protected function isNewSentFolder(Folder $folder): bool
+    protected function isNewSentFolder(Folder $folder, ?string $sentPath): bool
     {
-        return in_array($folder->name, ['Sent', 'Sent Items', 'Sent Messages', 'Sent Mail'])
+        $isSent = is_null($sentPath)
+            ? in_array($folder->name, $this->sentFolderNames())
+            : $folder->path === $sentPath;
+
+        return $isSent
             && ! $this->mailFolders()
                 ->where('is_sent', true)
                 ->exists();
     }
 
-    protected function syncFolder(Folder $folder, ?int $parentId = null): array
+    /**
+     * @return array<int, string>
+     */
+    protected function sentFolderNames(): array
+    {
+        return resolve_static(Language::class, 'query')
+            ->pluck('language_code')
+            ->push(app()->getLocale())
+            ->unique()
+            ->flatMap(fn (string $locale): array => explode(
+                ',',
+                trans('Sent,Sent Items,Sent Messages,Sent Mail', [], $locale)
+            ))
+            ->map(fn (string $name): string => trim($name))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Webklex keeps no SPECIAL-USE attribute on its folders, so the raw LIST answer is asked once per sync.
+     * A server that does not answer it leaves the names to decide.
+     */
+    protected function specialUseSentPath(Client $client): ?string
+    {
+        $folders = rescue(
+            fn (): array => Arr::wrap($client->getConnection()->folders('', '*')->validatedData()),
+            [],
+            false
+        );
+
+        foreach ($folders as $path => $folder) {
+            if (in_array('\\Sent', (array) data_get($folder, 'flags'), true)) {
+                return (string) $path;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array<string, bool>
+     */
+    protected function junkAndTrashFlags(Folder $folder): array
+    {
+        $names = [
+            'is_junk' => ['Junk', 'Spam', 'Junk E-Mail', 'Junk Email'],
+            'is_trash' => ['Trash', 'Deleted Items', 'Deleted Messages', 'Deleted'],
+        ];
+
+        return collect($names)
+            ->filter(fn (array $folderNames, string $flag): bool => in_array($folder->name, $folderNames)
+                && ! $this->mailFolders()->where($flag, true)->exists()
+            )
+            ->map(fn (): bool => true)
+            ->all();
+    }
+
+    protected function syncFolder(Folder $folder, ?int $parentId = null, ?string $sentPath = null): array
     {
         $folderIds = [];
         $mailFolder = resolve_static(MailFolder::class, 'query')
@@ -362,7 +442,8 @@ class MailAccount extends FluxModel
             // A \Noselect folder is a container only (e.g. Exchange "Public Folders"),
             // selecting it fails. Keep it for the tree, but never sync its messages.
             ...($folder->no_select ? ['is_active' => false] : []),
-            ...(! $mailFolder && $this->isNewSentFolder($folder) ? ['is_sent' => true] : []),
+            ...(! $mailFolder && $this->isNewSentFolder($folder, $sentPath) ? ['is_sent' => true] : []),
+            ...$this->junkAndTrashFlags($folder),
         ])
             ->validate()
             ->execute();
@@ -371,7 +452,7 @@ class MailAccount extends FluxModel
 
         if ($folder->hasChildren()) {
             foreach ($folder->getChildren() as $child) {
-                $folderIds = array_merge($folderIds, $this->syncFolder($child, $mailFolder->getKey()));
+                $folderIds = array_merge($folderIds, $this->syncFolder($child, $mailFolder->getKey(), $sentPath));
             }
         }
 

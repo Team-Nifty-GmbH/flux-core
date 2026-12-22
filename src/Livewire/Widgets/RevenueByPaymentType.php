@@ -84,7 +84,7 @@ class RevenueByPaymentType extends BarChart implements HasWidgetOptions
             ->groupBy('period', 'payment_type_id')
             ->get(['period', 'payment_type_id', 'total']);
 
-        $periods = collect(CarbonPeriod::create($start, '1 ' . $unit, $end))
+        $periods = collect(CarbonPeriod::create($this->getTrendPeriodStart($start, $unit), '1 ' . $unit, $end))
             ->map(fn (CarbonInterface $date): string => $date->format($format))
             ->all();
 

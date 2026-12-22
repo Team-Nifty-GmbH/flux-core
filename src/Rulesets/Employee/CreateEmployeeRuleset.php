@@ -2,6 +2,7 @@
 
 namespace FluxErp\Rulesets\Employee;
 
+use FluxErp\Enums\PaymentIntervalEnum;
 use FluxErp\Enums\SalaryTypeEnum;
 use FluxErp\Enums\SalutationEnum;
 use FluxErp\Models\Country;
@@ -69,7 +70,7 @@ class CreateEmployeeRuleset extends FluxRuleset
                 'nullable',
                 app(EnumRule::class, ['type' => SalutationEnum::class]),
             ],
-            'firstname' => 'required|string|max:255',
+            'firstname' => 'nullable|string|max:255',
             'lastname' => 'required|string|max:255',
             'date_of_birth' => 'nullable|date',
             'place_of_birth' => 'nullable|string|max:255',
@@ -85,7 +86,7 @@ class CreateEmployeeRuleset extends FluxRuleset
             'tax_identification_number' => 'nullable|string|max:255',
             'employee_number' => 'nullable|string|max:255',
             'job_title' => 'nullable|string|max:255',
-            'employment_date' => 'required|date',
+            'employment_date' => 'required_with:work_time_model_id|nullable|date',
             'termination_date' => 'nullable|date|after:employment_date',
             'probation_period_until' => 'nullable|date|after:employment_date',
             'fixed_term_contract_until' => 'nullable|date|after:employment_date',
@@ -100,10 +101,18 @@ class CreateEmployeeRuleset extends FluxRuleset
                 'string',
                 app(EnumRule::class, ['type' => SalaryTypeEnum::class]),
             ],
-            'payment_interval' => 'nullable|string|in:weekly,biweekly,monthly,quarterly,annual',
+            'payment_interval' => [
+                'nullable',
+                'string',
+                app(EnumRule::class, ['type' => PaymentIntervalEnum::class]),
+            ],
             'hourly_rate' => [
                 'nullable',
                 app(Numeric::class, ['min' => 0]),
+            ],
+            'employer_contribution_rate' => [
+                'nullable',
+                app(Numeric::class, ['min' => 0, 'max' => 100]),
             ],
             'health_insurance' => 'nullable|string|max:255',
             'health_insurance_member_number' => 'nullable|string|max:255',
@@ -123,7 +132,7 @@ class CreateEmployeeRuleset extends FluxRuleset
             'is_active' => 'boolean',
 
             'work_time_model_id' => [
-                'required',
+                'nullable',
                 'integer',
                 app(ModelExists::class, ['model' => WorkTimeModel::class])
                     ->where('is_active', true),

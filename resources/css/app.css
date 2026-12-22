@@ -7,7 +7,6 @@
 
 @import 'gridstack/dist/gridstack.min.css' layer(base);
 @import './components/grid-stack.css' layer(base);
-@import './components/apex-charts.css' layer(base);
 
 @import 'fullcalendar/skeleton.css' layer(base);
 @import 'fullcalendar/themes/classic/theme.css' layer(base);
@@ -527,37 +526,6 @@
 
 .dark file-pond::part(source-description-element) {
     color: var(--color-dark-300);
-}
-
-.dark .apexcharts-toolbar {
-    @apply bg-transparent;
-}
-
-.dark .apexcharts-menu {
-    @apply border-dark-600 bg-dark-700 text-dark-200;
-}
-
-.dark .apexcharts-menu-item:hover {
-    @apply bg-dark-600;
-}
-
-.dark
-    :is(
-        .apexcharts-xaxis-annotations,
-        .apexcharts-yaxis-annotations,
-        .apexcharts-point-annotations
-    )
-    rect:not(.apexcharts-annotation-rect) {
-    fill: var(--color-dark-700);
-}
-
-.dark
-    :is(
-        .apexcharts-xaxis-annotation-label,
-        .apexcharts-yaxis-annotation-label,
-        .apexcharts-point-annotation-label
-    ) {
-    fill: var(--color-dark-200);
 }
 
 .dark .leaflet-bar a,

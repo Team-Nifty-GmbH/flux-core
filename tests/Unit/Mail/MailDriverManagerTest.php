@@ -22,7 +22,8 @@ test('it returns the same driver instance for imap, pop3 and nntp', function ():
 test('it exposes the built-in driver names', function (): void {
     $names = app(MailDriverManager::class)->driverNames();
 
-    expect($names)->toContain('imap', 'pop3', 'nntp');
+    expect($names)->toContain('imap', 'pop3', 'nntp')
+        ->not->toContain('');
 });
 
 test('extended drivers are resolvable and reported in driverNames', function (): void {

@@ -3,7 +3,9 @@
 namespace FluxErp\Rulesets\Product;
 
 use FluxErp\Enums\BundleTypeEnum;
+use FluxErp\Enums\LedgerAccountTypeEnum;
 use FluxErp\Enums\TimeUnitEnum;
+use FluxErp\Models\LedgerAccount;
 use FluxErp\Models\Media;
 use FluxErp\Models\Product;
 use FluxErp\Models\Unit;
@@ -30,6 +32,12 @@ class RestoreProductRuleset extends FluxRuleset
                 'integer',
                 'nullable',
                 app(ModelExists::class, ['model' => Media::class]),
+            ],
+            'ledger_account_id' => [
+                'integer',
+                'nullable',
+                app(ModelExists::class, ['model' => LedgerAccount::class])
+                    ->where('ledger_account_type_enum', LedgerAccountTypeEnum::Revenue),
             ],
             'parent_id' => [
                 'integer',

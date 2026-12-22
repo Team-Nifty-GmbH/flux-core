@@ -13,8 +13,10 @@ use FluxErp\Traits\Model\Filterable;
 use FluxErp\Traits\Model\HasPackageFactory;
 use FluxErp\Traits\Model\HasParentChildRelations;
 use FluxErp\Traits\Model\HasUuid;
+use FluxErp\Traits\Model\LogsActivity;
 use FluxErp\Traits\Model\SoftDeletes;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -24,13 +26,16 @@ use Throwable;
 
 class WorkTime extends FluxModel implements Calendarable, Targetable
 {
-    use Filterable, HasPackageFactory, HasParentChildRelations, HasUuid, SoftDeletes;
+    use Filterable, HasPackageFactory, HasParentChildRelations, HasUuid, LogsActivity, SoftDeletes;
 
     protected static function booted(): void
     {
         static::creating(function (WorkTime $workTime): void {
             $workTime->started_at = $workTime->started_at ?? now();
-            $workTime->user_id = $workTime->user_id ?? auth()->id();
+            // A work time booked for an employee without a login must not move to whoever is logged in.
+            if (is_null($workTime->employee_id)) {
+                $workTime->user_id = $workTime->user_id ?? auth()->id();
+            }
         });
 
         static::saving(function (WorkTime $workTime): void {
@@ -69,6 +74,23 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
         });
 
         static::saved(function (WorkTime $workTime): void {
+            if (($workTime->is_locked || $workTime->wasChanged('is_locked'))
+                && ($workTime->wasRecentlyCreated
+                    || $workTime->wasChanged(
+                        ['trackable_type', 'trackable_id', 'total_cost', 'is_locked', 'deleted_at']
+                    )
+                )
+            ) {
+                if ($workTime->wasChanged(['trackable_type', 'trackable_id'])) {
+                    $workTime->recalculateCostOf(
+                        morph_to($workTime->getOriginal('trackable_type'), $workTime->getOriginal('trackable_id'))
+                    );
+                    $workTime->unsetRelation('model');
+                }
+
+                $workTime->recalculateCostOf($workTime->model);
+            }
+
             if ($workTime->is_daily_work_time) {
                 $workTime->broadcastEvent('dailyUpdated', toEveryone: true);
             } else {
@@ -114,6 +136,10 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
         });
 
         static::deleted(function (WorkTime $workTime): void {
+            if ($workTime->is_locked) {
+                $workTime->recalculateCostOf($workTime->model);
+            }
+
             if (! $workTime->employee_id
                 || ! $workTime->is_daily_work_time
                 || ! $workTime->is_locked
@@ -297,7 +323,7 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
 
     public function model(): MorphTo
     {
-        return $this->morphTo('trackable');
+        return $this->morphTo('model', 'trackable_type', 'trackable_id');
     }
 
     public function orderPosition(): BelongsTo
@@ -326,17 +352,6 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
             )
         );
 
-        if ($this->model && method_exists($this->model, 'costColumn')
-            && $costColumn = $this->model->costColumn()
-        ) {
-            $this->model->{$costColumn} = bcadd(
-                $this->model->{$costColumn},
-                $this->total_cost,
-                2
-            );
-            $this->model->save();
-        }
-
         return $this;
     }
 
@@ -356,6 +371,26 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
             'is_public' => false,
             'is_repeatable' => false,
         ];
+    }
+
+    public function workedTimeMs(): int
+    {
+        $end = $this->ended_at ?? now();
+        $pauseMs = 0;
+        $pausedUntil = $this->started_at;
+
+        // Overlapping pauses count once.
+        foreach ($this->children->where('is_pause', true)->sortBy('started_at') as $pause) {
+            $from = $pause->started_at->max($pausedUntil);
+            $to = ($pause->ended_at ?? $end)->min($end);
+
+            if ($to->gt($from)) {
+                $pauseMs += $from->diffInMilliseconds($to);
+                $pausedUntil = $to;
+            }
+        }
+
+        return max(0, (int) ($this->started_at->diffInMilliseconds($end) - $pauseMs));
     }
 
     // Scopes
@@ -391,6 +426,33 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
         if ($type && $this->hasNamedScope(Str::studly($type))) {
             $this->callNamedScope(Str::studly($type), ['builder' => $builder]);
         }
+    }
+
+    protected function recalculateCostOf(?Model $model): void
+    {
+        if (! $model
+            || ! method_exists($model, 'costColumn')
+            || ! $costColumn = $model->costColumn()
+        ) {
+            return;
+        }
+
+        if (method_exists($model, 'calculateMargin')) {
+            $model->calculateMargin()->save();
+
+            return;
+        }
+
+        $cost = $model->workTimes()
+            ->where('is_locked', true)
+            ->sum('total_cost');
+
+        if (bccomp($cost, $model->{$costColumn} ?? 0, 2) === 0) {
+            return;
+        }
+
+        $model->{$costColumn} = $cost;
+        $model->save();
     }
 
     protected function scopeWorkTime(Builder $builder): void

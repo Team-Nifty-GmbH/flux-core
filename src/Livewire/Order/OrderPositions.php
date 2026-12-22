@@ -441,18 +441,16 @@ class OrderPositions extends OrderPositionList
     {
         $newPosition++;
 
-        if ($position->parent_id === $parentId && $position->sort_number === $newPosition) {
-            return;
-        }
-
         try {
-            UpdateOrderPosition::make([
+            $action = UpdateOrderPosition::make([
                 'id' => $position->id,
                 'parent_id' => $parentId,
                 'sort_number' => $newPosition,
             ])
-                ->validate()
-                ->execute();
+                ->validate();
+
+            $position->closeSortGaps();
+            $action->execute();
 
             $this->forceRender();
         } catch (ValidationException|UnauthorizedException $e) {
@@ -601,10 +599,8 @@ class OrderPositions extends OrderPositionList
         $this->orderPositionsView = $view;
 
         if ($view === 'table') {
+            $this->islandsHaveMounted = false;
             $this->loadData(forceRender: true);
-            $this->renderIsland('body');
-            $this->renderIsland('footer');
-            $this->renderIsland('badges');
         } else {
             $this->initialized = true;
         }
@@ -617,10 +613,11 @@ class OrderPositions extends OrderPositionList
         $product ??= $this->orderPosition->product_id
             ? resolve_static(Product::class, 'query')
                 ->whereKey($this->orderPosition->product_id)
-                ->first(['id', 'purchase_unit_id', 'purchase_steps'])
+                ->first(['id', 'purchase_unit_id', 'purchase_steps', 'is_lot_tracked'])
             : null;
 
         $this->orderPosition->packaging = $this->order->isPurchase ? $product?->packaging() : null;
+        $this->orderPosition->is_lot_tracked = (bool) $product?->is_lot_tracked;
     }
 
     protected function updatePositionNameAndDescription(OrderPosition $position): void
