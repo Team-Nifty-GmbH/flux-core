@@ -4,6 +4,7 @@ namespace FluxErp\Http\Controllers;
 
 use FluxErp\Contracts\ExcludedFromSearch;
 use FluxErp\Models\Activity;
+use FluxErp\Models\Category;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -113,7 +114,10 @@ class SearchController extends Controller
         if ($request->has('limit')) {
             $query->limit($request->input('limit'));
         } else {
-            $query->limit(10);
+            // Categories are picked by browsing the open list, ten rows hide the rest.
+            $query->limit(
+                is_a(resolve_static($model, 'class'), resolve_static(Category::class, 'class'), true) ? 100 : 10
+            );
         }
 
         if ($request->has('orderBy')) {
