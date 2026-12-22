@@ -83,7 +83,7 @@ class ClosePayrollRun extends FluxAction
                                 __(
                                     ':employee has no work time model on :date, the absences can not be calculated.',
                                     [
-                                        'employee' => $absenceRequest->employee->name,
+                                        'employee' => $absenceRequest->employee->getLabel(),
                                         'date' => $date->toDateString(),
                                     ]
                                 ),
