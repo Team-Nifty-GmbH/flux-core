@@ -39,7 +39,7 @@ class UploadDocumentRuleset extends FluxRuleset
                 app(ModelExists::class, ['model' => DocumentType::class])
                     ->where('is_active', true),
             ],
-            'document_date' => 'required|date',
+            'document_date' => 'required|date|before_or_equal:+1 year',
             'media' => [
                 'required',
                 'file',
