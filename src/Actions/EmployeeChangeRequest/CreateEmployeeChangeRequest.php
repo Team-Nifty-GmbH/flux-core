@@ -67,29 +67,30 @@ class CreateEmployeeChangeRequest extends FluxAction
             ->first(
                 fn (?User $user): bool => $user?->is_active
                     && $user->getKey() !== $authId
-                    && $this->canApprove($user)
+                    && $this->canApprove($user, $employee)
             );
 
         Notification::send(
-            $approver ? [$approver] : $this->usersAllowedToApprove($authId),
+            $approver ? [$approver] : $this->usersAllowedToApprove($employee, $authId),
             EmployeeChangeRequestCreatedNotification::make($changeRequest)
         );
 
         return $changeRequest->refresh();
     }
 
-    protected function canApprove(User $user): bool
+    protected function canApprove(User $user, Employee $employee): bool
     {
-        return collect([ApproveEmployeeChangeRequest::name(), UpdateEmployee::name()])
-            ->every(
-                fn (string $action): bool => $user->can('action.' . $action)
-                    || resolve_static(Permission::class, 'query')
-                        ->where('name', 'action.' . $action)
-                        ->doesntExist()
-            );
+        return $user->canAccessTenant($employee->tenant_id)
+            && collect([ApproveEmployeeChangeRequest::name(), UpdateEmployee::name()])
+                ->every(
+                    fn (string $action): bool => $user->can('action.' . $action)
+                        || resolve_static(Permission::class, 'query')
+                            ->where('name', 'action.' . $action)
+                            ->doesntExist()
+                );
     }
 
-    protected function usersAllowedToApprove(?int $exceptUserId): Collection
+    protected function usersAllowedToApprove(Employee $employee, ?int $exceptUserId): Collection
     {
         try {
             return resolve_static(User::class, 'query')
@@ -97,7 +98,7 @@ class CreateEmployeeChangeRequest extends FluxAction
                 ->where('is_active', true)
                 ->whereKeyNot($exceptUserId)
                 ->get()
-                ->filter(fn (User $user): bool => $this->canApprove($user))
+                ->filter(fn (User $user): bool => $this->canApprove($user, $employee))
                 ->values();
         } catch (PermissionDoesNotExist) {
             return collect();

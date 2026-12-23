@@ -11,11 +11,13 @@ use FluxErp\Models\Employee;
 use FluxErp\Models\EmployeeChangeRequest;
 use FluxErp\Models\EmployeeDepartment;
 use FluxErp\Models\Permission;
+use FluxErp\Models\Tenant;
 use FluxErp\Models\Token;
 use FluxErp\Models\User;
 use FluxErp\Notifications\Employee\EmployeeChangeRequestApprovedNotification;
 use FluxErp\Notifications\Employee\EmployeeChangeRequestCreatedNotification;
 use FluxErp\Notifications\Employee\EmployeeChangeRequestRejectedNotification;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
@@ -395,4 +397,26 @@ test('a supervisor who may not approve is skipped for the users who may', functi
 
     Notification::assertSentTo($hrUser, EmployeeChangeRequestCreatedNotification::class);
     Notification::assertNotSentTo($this->supervisorUser, EmployeeChangeRequestCreatedNotification::class);
+});
+
+test('users of another tenant are neither notified nor able to reject', function (): void {
+    $this->employee->update(['supervisor_id' => null]);
+    $permission = Permission::findOrCreate('action.' . ApproveEmployeeChangeRequest::name(), 'web');
+    $foreignUser = User::factory()->create(['is_active' => true]);
+    $foreignUser->givePermissionTo($permission);
+    $foreignUser->tenants()->sync([Tenant::factory()->create()->getKey()]);
+
+    $changeRequest = ($this->propose)(['street' => 'Neuweg 2']);
+
+    Notification::assertNotSentTo($foreignUser, EmployeeChangeRequestCreatedNotification::class);
+
+    $this->actingAs($foreignUser, 'web');
+    Context::forget('user_tenant_ids');
+
+    expect(fn () => RejectEmployeeChangeRequest::make(['id' => $changeRequest->getKey()])
+        ->validate()
+        ->execute()
+    )->toThrow(ValidationException::class);
+
+    expect(DB::table('employee_change_requests')->value('state'))->toBe('pending');
 });

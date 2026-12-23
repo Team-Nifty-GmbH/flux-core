@@ -64,6 +64,7 @@ class SendEmployeeDeadlineRemindersJob implements Repeatable, ShouldQueue
 
     public function handle(): void
     {
+        $hrUsers = $this->usersAllowedToUpdateEmployees();
         $today = now()->toDateString();
         $until = now()
             ->addDays(static::DAYS_BEFORE)
@@ -78,16 +79,20 @@ class SendEmployeeDeadlineRemindersJob implements Repeatable, ShouldQueue
                         ->orWhereColumn('termination_date', '>=', $field)
                 )
                 ->with(['supervisor.user', 'employeeDepartment.manager.user'])
-                ->each(function (Employee $employee) use ($field): void {
+                ->each(function (Employee $employee) use ($field, $hrUsers): void {
                     $recipient = collect([
                         $employee->supervisor?->user,
                         $employee->employeeDepartment?->manager?->user,
                     ])
-                        ->first(fn (?User $user): bool => (bool) $user?->is_active);
+                        ->first(fn (?User $user): bool => $user?->is_active
+                            && $user->canAccessTenant($employee->tenant_id)
+                        );
 
                     $recipients = $recipient
                         ? collect([$recipient])
-                        : $this->usersAllowedToUpdateEmployees();
+                        : $hrUsers->filter(
+                            fn (User $user): bool => $user->canAccessTenant($employee->tenant_id)
+                        );
 
                     if ($recipients->isEmpty()) {
                         return;
