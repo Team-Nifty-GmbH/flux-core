@@ -109,3 +109,25 @@ test('edit resets form when switching from existing to new', function (): void {
         ->assertSet('category.id', null)
         ->assertSet('category.name', null);
 });
+
+test('parent select offers categories beyond the first ten rows', function (): void {
+    grantModelPermissions($this->user);
+
+    Category::factory()->count(12)->create([
+        'model_type' => morph_alias(Product::class),
+    ]);
+    $lastCategory = Category::factory()->create([
+        'model_type' => morph_alias(Product::class),
+    ]);
+
+    $html = Str::after(Livewire::test(Categories::class)->html(), 'id="category-parent-id"');
+    preg_match('/x-ref="params">JSON\.parse\(atob\(&#039;(.+?)&#039;\)\)/', $html, $matches);
+    $params = json_decode(base64_decode(data_get($matches, 1)), true);
+
+    // The modal replaces the where clause with the chosen model before the select loads.
+    $params['where'] = [['model_type', '=', morph_alias(Product::class)]];
+
+    $this->post(route('search', Category::class), $params)
+        ->assertOk()
+        ->assertJsonFragment(['id' => $lastCategory->getKey()]);
+});

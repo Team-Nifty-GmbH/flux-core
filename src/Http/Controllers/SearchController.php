@@ -4,6 +4,7 @@ namespace FluxErp\Http\Controllers;
 
 use FluxErp\Contracts\ExcludedFromSearch;
 use FluxErp\Models\Activity;
+use FluxErp\Models\Category;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -25,8 +26,12 @@ use TeamNiftyGmbH\DataTable\Contracts\InteractsWithDataTables;
 
 class SearchController extends Controller
 {
+    protected ?array $searchColumns = null;
+
     public function __invoke(Request $request, ?string $model = null)
     {
+        $this->searchColumns = $request->attributes->get('searchColumns');
+
         // check if $model is a morph alias
         $model = morphed_model($model) ?? $model;
         $model = qualify_model(str_replace('/', '\\', $model));
@@ -113,7 +118,10 @@ class SearchController extends Controller
         if ($request->has('limit')) {
             $query->limit($request->input('limit'));
         } else {
-            $query->limit(10);
+            // Categories are picked by browsing the open list, ten rows hide the rest.
+            $query->limit(
+                is_a(resolve_static($model, 'class'), resolve_static(Category::class, 'class'), true) ? 100 : 10
+            );
         }
 
         if ($request->has('orderBy')) {
@@ -322,6 +330,10 @@ class SearchController extends Controller
                 $column = Str::afterLast(Str::before(Str::before(strtolower($column), ' as '), '->'), '.');
 
                 abort_if(in_array(trim($column), $hidden, true), 403);
+                abort_if(
+                    ! is_null($this->searchColumns) && ! in_array(trim($column), $this->searchColumns, true),
+                    403
+                );
             }
         }
     }
@@ -498,7 +510,7 @@ class SearchController extends Controller
 
     protected function visibleOnly(Model $item, array $keys): array
     {
-        $hidden = array_map(strtolower(...), $item->getHidden());
+        $hidden = array_map(strtolower(...), array_merge($item->getHidden(), encrypted_attributes($item)));
         $keys = array_filter(
             $keys,
             fn (mixed $key): bool => is_string($key) && ! in_array(strtolower($key), $hidden, true)
