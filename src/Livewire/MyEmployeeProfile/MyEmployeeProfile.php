@@ -58,8 +58,15 @@ class MyEmployeeProfile extends Employee
                         ->isLivewireComponent(),
                 ]
                 : [],
+            TabButton::make('my-employee-profile.change-requests')
+                ->text(__('Change Requests'))
+                ->isLivewireComponent(),
             TabButton::make('employee.attachments')
                 ->text(__('Attachments'))
+                ->isLivewireComponent()
+                ->wireModel('employee.id'),
+            TabButton::make('my-employee-profile.documents')
+                ->text(__('Personnel file'))
                 ->isLivewireComponent()
                 ->wireModel('employee.id'),
             TabButton::make('employee.comments')

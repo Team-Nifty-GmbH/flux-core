@@ -478,6 +478,7 @@ class SearchController extends Controller
 
             $relation = $model->{$name}();
             $model = $relation instanceof MorphTo ? null : $relation->getRelated();
+            abort_if($model instanceof ExcludedFromSearch, 403);
         }
 
         return $model;
