@@ -17,7 +17,11 @@ class CloseEmployeeDay extends Command
 
     public function handle(): int
     {
-        $date = Carbon::parse($this->argument('date') ?? Carbon::yesterday())->toDateString();
+        $date = Carbon::parse(
+            $this->argument('date')
+                ?? Carbon::yesterday(config('flux.display_timezone') ?? config('app.timezone'))
+        )
+            ->toDateString();
         $employeeInput = $this->argument('employee');
 
         $employees = resolve_static(Employee::class, 'query')

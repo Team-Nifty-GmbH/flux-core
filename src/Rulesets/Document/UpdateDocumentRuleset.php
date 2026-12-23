@@ -22,7 +22,7 @@ class UpdateDocumentRuleset extends FluxRuleset
                     ->withoutGlobalScope(ExcludeDocumentsScope::class)
                     ->where('review_state', DocumentReviewStateEnum::Approved),
             ],
-            'retain_until' => 'required|date',
+            'retain_until' => 'required|date|before_or_equal:+101 years',
         ];
     }
 }

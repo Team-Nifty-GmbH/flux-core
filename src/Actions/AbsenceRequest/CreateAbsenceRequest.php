@@ -6,6 +6,7 @@ use Carbon\Carbon;
 use FluxErp\Actions\FluxAction;
 use FluxErp\Enums\AbsenceRequestDayPartEnum;
 use FluxErp\Enums\AbsenceRequestStateEnum;
+use FluxErp\Enums\EmployeeCanCreateEnum;
 use FluxErp\Models\AbsenceRequest;
 use FluxErp\Models\Employee;
 use FluxErp\Models\Scopes\UserTenantScope;
@@ -109,7 +110,23 @@ class CreateAbsenceRequest extends FluxAction
                 'affects_overtime',
                 'affects_sick_leave',
                 'affects_vacation',
+                'employee_can_create',
             ]);
+
+        // only an approver deciding on someone else's request sets the state, otherwise the absence type does
+        $canApprove = resolve_static(ApproveAbsenceRequest::class, 'canPerformAction', [false]);
+        $user = auth()->user();
+        if (! $canApprove || ($user instanceof User && $employee->user_id === $user->getKey())) {
+            if (! $canApprove && $absenceType->employee_can_create === EmployeeCanCreateEnum::No) {
+                $errors += [
+                    'absence_type_id' => ['This absence type can only be entered by an approver.'],
+                ];
+            }
+
+            $this->data['state'] = $absenceType->employee_can_create === EmployeeCanCreateEnum::Yes
+                ? AbsenceRequestStateEnum::Approved->value
+                : AbsenceRequestStateEnum::Pending->value;
+        }
 
         if ($absenceType->affects_sick_leave || $absenceType->affects_vacation) {
             if ($this->getData('day_part') === AbsenceRequestDayPartEnum::Time) {
