@@ -1,7 +1,9 @@
 <?php
 
 use FluxErp\Console\Commands\Init\InitPermissions;
+use FluxErp\Enums\EmployeeChangeRequestStateEnum;
 use FluxErp\Models\Employee;
+use FluxErp\Models\EmployeeChangeRequest;
 use FluxErp\Models\Permission;
 use FluxErp\Models\Role;
 use FluxErp\Models\User;
@@ -123,6 +125,104 @@ test('search never returns encrypted attributes', function (): void {
         ->toHaveKey('firstname')
         ->not->toHaveKey('iban');
 });
+
+test('encrypted attributes are left out of models without a label and of loaded relations', function (): void {
+    $this->user->givePermissionTo(Permission::findOrCreate('search.personnel-data', 'web'));
+
+    $changeRequest = app(EmployeeChangeRequest::class)->create([
+        'employee_id' => $this->employee->getKey(),
+        'data' => ['city' => 'New City'],
+        'previous_data' => ['city' => 'Old City'],
+        'state' => EmployeeChangeRequestStateEnum::Pending,
+    ]);
+
+    $this->post(route('search', EmployeeChangeRequest::class), ['search' => '', 'searchFields' => ['id']])
+        ->assertOk()
+        ->assertJsonPath('0.id', $changeRequest->getKey())
+        ->assertJsonMissingPath('0.data')
+        ->assertJsonMissingPath('0.previous_data');
+
+    $this->post(route('search', EmployeeChangeRequest::class), [
+        'search' => '',
+        'searchFields' => ['id'],
+        'with' => 'employee',
+    ])
+        ->assertOk()
+        ->assertJsonPath('0.employee.id', $this->employee->getKey())
+        ->assertJsonMissingPath('0.employee.iban');
+
+    $this->post(route('search', Employee::class), [
+        'selected' => [$this->employee->getKey()],
+        'fields' => ['employeeChangeRequests'],
+    ])
+        ->assertOk()
+        ->assertJsonPath('0.employeeChangeRequests.0.id', $changeRequest->getKey())
+        ->assertJsonMissingPath('0.employeeChangeRequests.0.data');
+});
+
+test('encrypted attributes are left out of deeper relations and requested columns', function (): void {
+    $this->user->givePermissionTo(Permission::findOrCreate('search.personnel-data', 'web'));
+
+    app(EmployeeChangeRequest::class)->create([
+        'employee_id' => $this->employee->getKey(),
+        'data' => ['city' => 'New City'],
+        'previous_data' => ['city' => 'Old City'],
+        'state' => EmployeeChangeRequestStateEnum::Pending,
+    ]);
+
+    $response = $this->post(route('search', EmployeeChangeRequest::class), [
+        'search' => '',
+        'searchFields' => ['id'],
+        'with' => ['employee.employeeChangeRequests'],
+        'fields' => ['data'],
+        'appends' => ['previous_data'],
+    ])
+        ->assertOk()
+        ->assertJsonCount(1, '0.employee.employee_change_requests');
+
+    expect($response->getContent())
+        ->not->toContain('New City')
+        ->not->toContain('Old City')
+        ->not->toContain('DE89370400440532013000');
+});
+
+test('a mapping only reads what the response exposes', function (string $source): void {
+    $this->user->givePermissionTo(Permission::findOrCreate('search.personnel-data', 'web'));
+    $this->employee->update(['user_id' => $this->user->getKey()]);
+
+    $response = $this->post(route('search', User::class), [
+        'selected' => [$this->user->getKey()],
+        'fields' => ['employee'],
+        'mapping' => ['name' => 'employee.lastname', 'mapped' => $source],
+    ])
+        ->assertOk()
+        ->assertJsonPath('0.name', 'Employee')
+        ->assertJsonPath('0.mapped', null);
+
+    expect($response->getContent())->not->toContain('DE89370400440532013000');
+})->with([
+    'encrypted attribute' => 'employee.iban',
+    'hidden attribute' => 'employee.base_salary',
+    'relation that is not loaded' => 'employee.user.email',
+]);
+
+test('encrypted attributes cannot be used to filter or sort', function (array $parameters): void {
+    $this->user->givePermissionTo(Permission::findOrCreate('search.personnel-data', 'web'));
+
+    $this->post(
+        route('search', EmployeeChangeRequest::class),
+        array_merge(['search' => '', 'searchFields' => ['id']], $parameters)
+    )
+        ->assertForbidden();
+})->with([
+    'searchFields' => [['searchFields' => ['data']]],
+    'where' => [['where' => [['data', 'like', '%City%']]]],
+    'whereIn' => [['whereIn' => [['data', ['City']]]]],
+    'whereNotNull' => [['whereNotNull' => ['data']]],
+    'whereRelation' => [['whereRelation' => ['employee', 'iban', '=', 'DE89370400440532013000']]],
+    'orderBy' => [['orderBy' => 'data']],
+    'option-value' => [['selected' => ['City'], 'option-value' => 'data']],
+]);
 
 test('personnel models are searchable with the personnel data permission', function (): void {
     $this->user->givePermissionTo(Permission::findOrCreate('search.personnel-data', 'web'));
