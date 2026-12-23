@@ -37,7 +37,10 @@ class BackfillWorkTimeSurcharges extends Command
             );
 
         if (is_null($month)) {
-            error('Only the current and the previous month can be calculated, older months count as settled.');
+            error(
+                'Only the current and the previous month can be calculated, '
+                . 'older months count as settled.'
+            );
 
             return self::FAILURE;
         }
@@ -52,7 +55,10 @@ class BackfillWorkTimeSurcharges extends Command
             warning(
                 'Left out, the payroll run of the month is closed: '
                 . $closedPayrollRuns
-                    ->map(fn (PayrollRun $payrollRun): string => $payrollRun->tenant?->name ?? $payrollRun->tenant_id)
+                    ->map(
+                        fn (PayrollRun $payrollRun): string => $payrollRun->tenant?->name
+                            ?? $payrollRun->tenant_id
+                    )
                     ->implode(', ')
             );
         }
