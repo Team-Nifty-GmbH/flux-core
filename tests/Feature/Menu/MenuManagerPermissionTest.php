@@ -95,7 +95,12 @@ test('asks the gate once no matter how many entries carry a permission', functio
 test('hides an entry with a dotted route name when its condition is not met', function (bool $shown): void {
     Route::middleware('auth:web')->get('menu-condition/probe', fn () => null)->name('menu-condition.probe');
     app('router')->getRoutes()->refreshNameLookups();
-    Menu::register(route: 'menu-condition.probe', label: 'Condition Probe Page', path: 'condition-probe', when: fn (): bool => $shown);
+    Menu::register(
+        route: 'menu-condition.probe',
+        label: 'Condition Probe Page',
+        path: 'condition-probe',
+        when: fn (): bool => $shown
+    );
 
     expect(in_array('Condition Probe Page', menuLabels(Menu::forGuard('web')), true))->toBe($shown);
 })->with([true, false]);

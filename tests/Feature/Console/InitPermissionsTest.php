@@ -102,12 +102,8 @@ test('does not notify on a fresh install', function (): void {
     Notification::assertNothingSent();
 });
 
-/**
- * A staged deploy makes vendor a symlink to .vendor-<release>. PHP reports the real path of a
- * class, so the package routes have to be recognised behind the link as well.
- */
 test('init:permissions tells package routes from core routes behind a symlinked vendor', function (): void {
-    $files = new Filesystem();
+    $files = app(Filesystem::class);
     $site = realpath(sys_get_temp_dir()) . '/' . uniqid('staged-deploy-');
     $release = $site . '/.vendor-20261223003217';
     $classes = [
@@ -118,7 +114,10 @@ test('init:permissions tells package routes from core routes behind a symlinked 
 
     foreach ($classes as $class => $directory) {
         $files->ensureDirectoryExists($directory);
-        $files->put($directory . '/' . $class . '.php', '<?php class ' . $class . ' { public function __invoke() {} }');
+        $files->put(
+            $directory . '/' . $class . '.php',
+            '<?php class ' . $class . ' { public function __invoke() {} }'
+        );
         require $directory . '/' . $class . '.php';
     }
     symlink($release, $site . '/vendor');

@@ -179,7 +179,11 @@ class Navigation extends Component
     {
         $menuAll = Menu::all();
         data_forget($menuAll, 'settings.children');
-        $menuHash = md5(serialize($menuAll) . '|' . $this->authFingerprint());
+        $menuHash = md5(
+            serialize([$menuAll, Menu::conditionStates()])
+            . '|'
+            . $this->authFingerprint()
+        );
 
         $cached = Session::get('navigations.' . $menuHash);
         if (is_array($cached)) {

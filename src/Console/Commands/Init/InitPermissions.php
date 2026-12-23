@@ -309,11 +309,10 @@ class InitPermissions extends Command
             return false;
         }
 
-        // reflection reports real paths, vendor may be a symlink to the current release
         $vendorPath = realpath(base_path('vendor')) ?: base_path('vendor');
 
-        return str_starts_with($path, $vendorPath)
-            && ! str_starts_with($path, $vendorPath . '/team-nifty-gmbh/flux-erp');
+        return str_starts_with($path, $vendorPath . '/')
+            && ! str_starts_with($path, $vendorPath . '/team-nifty-gmbh/flux-erp/');
     }
 
     /**

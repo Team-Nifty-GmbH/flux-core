@@ -99,6 +99,30 @@ test('navigation cache is invalidated when user permissions change', function ()
         ->assertSee('Cache Probe Page');
 });
 
+test('navigation cache is invalidated when a menu condition changes', function (): void {
+    Menu::clear();
+    Route::middleware('auth:web')->get('condition-cache-probe', fn () => null)
+        ->name('condition-cache-probe');
+    $isShown = false;
+    Menu::register(
+        route: 'condition-cache-probe',
+        label: 'Condition Probe Page',
+        when: function () use (&$isShown): bool {
+            return $isShown;
+        }
+    );
+
+    Livewire::actingAs($this->user)
+        ->test(Navigation::class)
+        ->assertDontSee('Condition Probe Page');
+
+    $isShown = true;
+
+    Livewire::actingAs($this->user)
+        ->test(Navigation::class)
+        ->assertSee('Condition Probe Page');
+});
+
 test('renders the sub menu notification badge for dotted route names', function (): void {
     createNavigationNotification('accounting.payment-reminder-run');
 

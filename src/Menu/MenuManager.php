@@ -40,6 +40,13 @@ class MenuManager
         $this->isResolved = false;
     }
 
+    public function conditionStates(): array
+    {
+        $this->resolve();
+
+        return array_map(fn (Closure $when): bool => (bool) $when(), $this->whenCallbacks);
+    }
+
     public function forGuard(string $guard, ?string $group = null, bool $ignorePermissions = false): array
     {
         $this->resolve();
@@ -52,7 +59,6 @@ class MenuManager
             $this->resolved,
             function (array $value) use ($guard, $permissions) {
                 $routeName = data_get($value, 'route_name');
-                // keyed by the whole route name, data_get() would read its dots as a path
                 if ($routeName && ($when = $this->whenCallbacks[$routeName] ?? null) && ! $when()) {
                     return false;
                 }
