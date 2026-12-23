@@ -27,8 +27,10 @@ test('renders successfully', function (): void {
 
 test('assign orders from selectedOrders property', function (): void {
     $bankConnection = BankConnection::factory()->create();
+    // The factory amount is random, and below half a cent nothing is left to assign.
     $transaction = Transaction::factory()->create([
         'bank_connection_id' => $bankConnection->getKey(),
+        'amount' => 100,
     ]);
 
     $contact = Contact::factory()->create();
