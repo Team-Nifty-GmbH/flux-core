@@ -6,6 +6,7 @@ use FluxErp\Facades\Menu;
 use FluxErp\FluxServiceProvider;
 use FluxErp\Menu\MenuManager;
 use FluxErp\Models\OrderType;
+use FluxErp\Models\User;
 use Illuminate\Support\ServiceProvider;
 
 class MenuServiceProvider extends ServiceProvider
@@ -111,7 +112,8 @@ class MenuServiceProvider extends ServiceProvider
             closure: function (): void {
                 Menu::register(
                     route: 'human-resources.my-employee-profile',
-                    when: fn () => auth()->user()?->employee()->exists(),
+                    when: fn (): bool => auth()->user() instanceof User
+                        && auth()->user()->employee()->exists(),
                 );
                 Menu::register(route: 'human-resources.dashboard');
                 Menu::register(route: 'human-resources.attendance-overview');
