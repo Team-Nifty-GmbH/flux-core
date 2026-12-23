@@ -22,3 +22,17 @@ test('every subscribable notification has a german label on the profile', functi
             ->not->toBe(data_get($englishLabels, $notificationClass), $notificationClass . ' has no german label');
     }
 });
+
+test('the pop up toggle starts at the instance default and saves the choice of the user', function (): void {
+    FluxErp\Settings\CoreSettings::fake(['notification_popups' => false]);
+    $this->user->update(['notification_popups' => null]);
+
+    Livewire::actingAs($this->user)
+        ->test(Profile::class)
+        ->assertSet('user.notification_popups', false)
+        ->set('user.notification_popups', true)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($this->user->refresh()->notification_popups)->toBeTrue();
+});

@@ -664,3 +664,198 @@ test('half day vacation in the same half as a half day holiday uses no vacation'
     expect($dayData->get('vacation_hours_used'))->toBe(0);
     expect($dayData->get('plus_minus_overtime_hours'))->toBe('-4.00');
 });
+
+function stampDailyWorkTime(Employee $employee, Carbon $start, Carbon $end, bool $isPause = false): void
+{
+    $employee->workTimes()->create([
+        'started_at' => $start,
+        'ended_at' => $end,
+        'is_daily_work_time' => true,
+        'is_pause' => $isPause,
+        'is_locked' => true,
+    ]);
+}
+
+function useStatutoryBreakRules(WorkTimeModel $workTimeModel, array $rules): Employee
+{
+    $workTimeModel->update(['break_rules' => $rules]);
+
+    return resolve_static(Employee::class, 'query')
+        ->whereKey($workTimeModel->employees()->value('employees.id'))
+        ->with('workTimeModelHistory.workTimeModel')
+        ->first();
+}
+
+dataset('statutory break rules', [
+    'six and nine hours' => [[
+        ['after_hours' => 9, 'value' => 45, 'is_percentage' => false],
+        ['after_hours' => 6, 'value' => 30, 'is_percentage' => false],
+    ]],
+]);
+
+test('missing statutory break is deducted from actual hours', function (array $rules): void {
+    $employee = useStatutoryBreakRules($this->workTimeModel, $rules);
+    $date = Carbon::now()->next(Carbon::MONDAY);
+    stampDailyWorkTime($employee, $date->copy()->setTime(8, 0), $date->copy()->setTime(15, 0));
+
+    $dayData = CloseEmployeeDay::calculateDayData($employee, $date);
+
+    expect($dayData->get('actual_hours'))->toBe('6.50')
+        ->and($dayData->get('automatic_break_minutes'))->toBe('30.00')
+        ->and($dayData->get('plus_minus_overtime_hours'))->toBe('-1.50');
+})->with('statutory break rules');
+
+test('only the part of the break that was not stamped is deducted', function (array $rules): void {
+    $employee = useStatutoryBreakRules($this->workTimeModel, $rules);
+    $date = Carbon::now()->next(Carbon::MONDAY);
+    stampDailyWorkTime($employee, $date->copy()->setTime(7, 0), $date->copy()->setTime(17, 0));
+    stampDailyWorkTime($employee, $date->copy()->setTime(12, 0), $date->copy()->setTime(12, 15), true);
+
+    $dayData = CloseEmployeeDay::calculateDayData($employee, $date);
+
+    // 9.75 h worked, 45 min required, 15 min stamped
+    expect($dayData->get('actual_hours'))->toBe('9.25')
+        ->and($dayData->get('automatic_break_minutes'))->toBe('30.00');
+})->with('statutory break rules');
+
+test('nothing is deducted when the stamped break covers the rule', function (array $rules): void {
+    $employee = useStatutoryBreakRules($this->workTimeModel, $rules);
+    $date = Carbon::now()->next(Carbon::MONDAY);
+    stampDailyWorkTime($employee, $date->copy()->setTime(8, 0), $date->copy()->setTime(15, 0));
+    stampDailyWorkTime($employee, $date->copy()->setTime(12, 0), $date->copy()->setTime(12, 30), true);
+
+    $dayData = CloseEmployeeDay::calculateDayData($employee, $date);
+
+    expect($dayData->get('actual_hours'))->toBe('6.50')
+        ->and($dayData->get('automatic_break_minutes'))->toBe('0.00');
+})->with('statutory break rules');
+
+test('deduction never cuts the work time below the threshold of the rule', function (array $rules): void {
+    $employee = useStatutoryBreakRules($this->workTimeModel, $rules);
+    $date = Carbon::now()->next(Carbon::MONDAY);
+    stampDailyWorkTime($employee, $date->copy()->setTime(8, 0), $date->copy()->setTime(14, 10));
+
+    $dayData = CloseEmployeeDay::calculateDayData($employee, $date);
+
+    expect($dayData->get('actual_hours'))->toBe('6.00')
+        ->and($dayData->get('automatic_break_minutes'))->toBe('10.00');
+})->with('statutory break rules');
+
+test('a work time just above the higher threshold falls back to the lower rule', function (array $rules): void {
+    $employee = useStatutoryBreakRules($this->workTimeModel, $rules);
+    $date = Carbon::now()->next(Carbon::MONDAY);
+    stampDailyWorkTime($employee, $date->copy()->setTime(7, 0), $date->copy()->setTime(16, 10));
+
+    $dayData = CloseEmployeeDay::calculateDayData($employee, $date);
+
+    // 9:10 h: 45 min would leave 8:25 h, which only needs 30 min
+    expect($dayData->get('automatic_break_minutes'))->toBe('30.00')
+        ->and($dayData->get('actual_hours'))->toBe('8.67');
+})->with('statutory break rules');
+
+test('a relative rule deducts a percentage of the work time', function (): void {
+    $employee = useStatutoryBreakRules($this->workTimeModel, [
+        ['after_hours' => 4, 'value' => 10, 'is_percentage' => true],
+    ]);
+    $date = Carbon::now()->next(Carbon::MONDAY);
+    stampDailyWorkTime($employee, $date->copy()->setTime(8, 0), $date->copy()->setTime(16, 0));
+
+    $dayData = CloseEmployeeDay::calculateDayData($employee, $date);
+
+    expect($dayData->get('automatic_break_minutes'))->toBe('48.00')
+        ->and($dayData->get('actual_hours'))->toBe('7.20');
+});
+
+test('a paused time on the work time counts as stamped break', function (array $rules): void {
+    $employee = useStatutoryBreakRules($this->workTimeModel, $rules);
+    $date = Carbon::now()->next(Carbon::MONDAY);
+    $employee->workTimes()->create([
+        'started_at' => $date->copy()->setTime(8, 0),
+        'ended_at' => $date->copy()->setTime(15, 0),
+        'paused_time_ms' => 30 * 60000,
+        'is_daily_work_time' => true,
+        'is_locked' => true,
+    ]);
+
+    $dayData = CloseEmployeeDay::calculateDayData($employee, $date);
+
+    expect($dayData->get('automatic_break_minutes'))->toBe('0.00')
+        ->and($dayData->get('actual_hours'))->toBe('6.50');
+})->with('statutory break rules');
+
+test('only the break missing beside the paused time is deducted', function (array $rules): void {
+    $employee = useStatutoryBreakRules($this->workTimeModel, $rules);
+    $date = Carbon::now()->next(Carbon::MONDAY);
+    $employee->workTimes()->create([
+        'started_at' => $date->copy()->setTime(8, 0),
+        'ended_at' => $date->copy()->setTime(15, 0),
+        'paused_time_ms' => 20 * 60000,
+        'is_daily_work_time' => true,
+        'is_locked' => true,
+    ]);
+
+    $dayData = CloseEmployeeDay::calculateDayData($employee, $date);
+
+    // 6:40 h worked, 30 min required, 20 min paused
+    expect($dayData->get('automatic_break_minutes'))->toBe('10.00')
+        ->and($dayData->get('actual_hours'))->toBe('6.50');
+})->with('statutory break rules');
+
+test('closing the day stores the automatically deducted break', function (array $rules): void {
+    $employee = useStatutoryBreakRules($this->workTimeModel, $rules);
+    $date = Carbon::now()->next(Carbon::MONDAY);
+    stampDailyWorkTime($employee, $date->copy()->setTime(8, 0), $date->copy()->setTime(15, 0));
+
+    $employeeDay = resolve_static(EmployeeDay::class, 'query')
+        ->where('employee_id', $employee->getKey())
+        ->whereDate('date', $date)
+        ->first();
+
+    expect($employeeDay->automatic_break_minutes)->toBe('30.00')
+        ->and($employeeDay->actual_hours)->toBe('6.50');
+})->with('statutory break rules');
+
+test('a deduction that falls back into a stricter lower rule is not used', function (): void {
+    $workTimeModel = app(WorkTimeModel::class, [
+        'attributes' => [
+            'break_rules' => [
+                ['after_hours' => 6, 'value' => 45, 'is_percentage' => false],
+                ['after_hours' => 9, 'value' => 15, 'is_percentage' => false],
+            ],
+        ],
+    ]);
+
+    // 9:10 h: 15 min would leave 8:55 h, which needs 45 min
+    expect($workTimeModel->calculateAutomaticBreakMs(550 * 60000, 0))->toBe(45 * 60000)
+        ->and($workTimeModel->calculateAutomaticBreakMs(550 * 60000, 45 * 60000))->toBe(0);
+});
+
+test('break rules are not added up, the highest rule reached sets the total break', function (): void {
+    $employee = useStatutoryBreakRules($this->workTimeModel, [
+        ['after_hours' => 3, 'value' => 10, 'is_percentage' => false],
+        ['after_hours' => 6, 'value' => 30, 'is_percentage' => false],
+    ]);
+    $date = Carbon::now()->next(Carbon::MONDAY);
+    stampDailyWorkTime($employee, $date->copy()->setTime(7, 0), $date->copy()->setTime(15, 15));
+    stampDailyWorkTime($employee, $date->copy()->setTime(12, 0), $date->copy()->setTime(12, 15), true);
+
+    $dayData = CloseEmployeeDay::calculateDayData($employee, $date);
+
+    // 8 h worked, 30 min required in total, 15 min stamped
+    expect($dayData->get('automatic_break_minutes'))->toBe('15.00')
+        ->and($dayData->get('actual_hours'))->toBe('7.75');
+});
+
+test('a higher threshold never requires less break than a lower one', function (): void {
+    $workTimeModel = app(WorkTimeModel::class, [
+        'attributes' => [
+            'break_rules' => [
+                ['after_hours' => 6, 'value' => 45, 'is_percentage' => false],
+                ['after_hours' => 9, 'value' => 15, 'is_percentage' => false],
+            ],
+        ],
+    ]);
+
+    expect($workTimeModel->calculateAutomaticBreakMs(12 * 3600000, 0))->toBe(45 * 60000)
+        ->and($workTimeModel->calculateAutomaticBreakMs(12 * 3600000, 30 * 60000))->toBe(15 * 60000);
+});

@@ -66,6 +66,19 @@
                     </span>
                 </div>
 
+                @if (bccomp(data_get($this->employeeDayForm, 'automatic_break_minutes') ?? 0, 0) === 1)
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm">
+                            {{ __('Automatically Deducted Break') }}
+                        </span>
+                        <span
+                            class="font-medium text-yellow-600 dark:text-yellow-400"
+                        >
+                            {{ Number::format(data_get($this->employeeDayForm, 'automatic_break_minutes')) . ' ' . __('Minutes') }}
+                        </span>
+                    </div>
+                @endif
+
                 <div class="flex items-center justify-between">
                     <span class="text-sm">
                         {{ __('Plus Minus Absence Hours') }}

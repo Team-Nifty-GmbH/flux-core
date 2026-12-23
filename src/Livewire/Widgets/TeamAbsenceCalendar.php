@@ -105,6 +105,22 @@ class TeamAbsenceCalendar extends Component
         $this->loadData();
     }
 
+    // the type of an absence (sickness for instance) is shown to those who handle absence requests only
+    protected function absentType(): array
+    {
+        return [
+            'id' => 'absent',
+            'name' => __('absent'),
+            'code' => '',
+            'color' => '#9ca3af',
+        ];
+    }
+
+    protected function canSeeAbsenceDetails(): bool
+    {
+        return user_can_access_route('human-resources.absence-requests');
+    }
+
     protected function holidayAbsenceType(): array
     {
         return [
@@ -137,6 +153,14 @@ class TeamAbsenceCalendar extends Component
     {
         $holiday = $this->holidayAbsenceType();
 
+        if (! $this->canSeeAbsenceDetails()) {
+            $this->absenceTypes = collect([$holiday, $this->absentType()])
+                ->keyBy('id')
+                ->toArray();
+
+            return;
+        }
+
         $this->absenceTypes = resolve_static(AbsenceType::class, 'query')
             ->where('is_active', true)
             ->orderBy('name')
@@ -158,7 +182,7 @@ class TeamAbsenceCalendar extends Component
         $endOfMonth = Carbon::create($this->year, $this->month)->endOfMonth();
 
         $employees = resolve_static(Employee::class, 'query')
-            ->select(['id', 'employee_department_id', 'location_id', 'name'])
+            ->select(['id', 'employee_department_id', 'location_id', 'user_id', 'name'])
             ->with('employeeDepartment:id,name')
             ->employed($endOfMonth)
             ->orderBy('name')
@@ -215,16 +239,17 @@ class TeamAbsenceCalendar extends Component
             );
 
         $holidayType = $this->holidayAbsenceType();
+        $absentType = $this->canSeeAbsenceDetails() ? null : $this->absentType();
 
         $this->departments = $employees
             ->groupBy('employee_department_id')
-            ->map(function ($deptEmployees) use ($absences, $holidays, $holidayType, $startOfMonth, $endOfMonth) {
+            ->map(function ($deptEmployees) use ($absences, $holidays, $holidayType, $absentType, $startOfMonth, $endOfMonth) {
                 $department = $deptEmployees->first()->employeeDepartment;
 
                 return [
                     'name' => $department?->getLabel() ?? __('Unknown Department'),
                     'employees' => $deptEmployees->map(
-                        function (Employee $employee) use ($absences, $holidays, $holidayType, $startOfMonth, $endOfMonth) {
+                        function (Employee $employee) use ($absences, $holidays, $holidayType, $absentType, $startOfMonth, $endOfMonth) {
                             $employeeAbsences = $absences->get($employee->getKey()) ?? [];
                             $days = [];
 
@@ -246,6 +271,13 @@ class TeamAbsenceCalendar extends Component
                             }
 
                             foreach ($employeeAbsences as $absence) {
+                                if ($absentType
+                                    && $absence->state === AbsenceRequestStateEnum::Pending
+                                    && $employee->user_id !== auth()->id()
+                                ) {
+                                    continue;
+                                }
+
                                 $start = $absence->start_date->copy()->max($startOfMonth);
                                 $end = $absence->end_date->copy()->min($endOfMonth);
 
@@ -267,8 +299,8 @@ class TeamAbsenceCalendar extends Component
 
                                     $days[$dateKey] = [
                                         'type' => $isOnHoliday ? 'split' : 'absence',
-                                        'color' => $absence->absenceType?->color,
-                                        'name' => $absence->absenceType?->name
+                                        'color' => $absentType['color'] ?? $absence->absenceType?->color,
+                                        'name' => ($absentType['name'] ?? $absence->absenceType?->name)
                                             . ($isPending ? ' (' . __('pending') . ')' : ''),
                                         'is_half_day' => $isAbsenceHalfDay && ! $isOnHoliday,
                                         'pending' => $isPending,
