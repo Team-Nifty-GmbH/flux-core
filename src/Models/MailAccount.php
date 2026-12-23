@@ -185,9 +185,10 @@ class MailAccount extends FluxModel
         try {
             $client?->disconnect();
         } catch (Throwable) {
-            // The client logs out again when PHP destroys it. On a broken connection that would throw outside of any
-            // catch, so it must not find a stream anymore.
-            if ($client->connection instanceof ImapProtocol) {
+        } finally {
+            // The client logs out again when PHP destroys it. If the server closed the connection, disconnect() may
+            // return without a logout and keep the stream, and the second attempt would throw outside of any catch.
+            if ($client?->connection instanceof ImapProtocol) {
                 $client->connection->reset();
             }
         }

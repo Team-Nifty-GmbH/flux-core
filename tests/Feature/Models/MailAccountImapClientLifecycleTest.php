@@ -47,7 +47,22 @@ test('a failed logout leaves no stream for the logout of the destructor', functi
     $mailAccount = MailAccount::factory()->create();
 
     $client = Mockery::mock(Client::class);
-    $client->shouldReceive('disconnect')->andThrow(new ErrorException('fwrite(): SSL: Broken pipe'));
+    $client->shouldReceive('disconnect')
+        ->once()
+        ->andThrow(new ErrorException('fwrite(): SSL: Broken pipe'));
+    $client->connection = Mockery::mock(ImapProtocol::class);
+    $client->connection->shouldReceive('reset')->once();
+
+    setImapClient($mailAccount, $client);
+
+    $mailAccount->disconnectImapClient();
+});
+
+test('a skipped logout leaves no stream for the logout of the destructor', function (): void {
+    $mailAccount = MailAccount::factory()->create();
+
+    $client = Mockery::mock(Client::class);
+    $client->shouldReceive('disconnect')->once();
     $client->connection = Mockery::mock(ImapProtocol::class);
     $client->connection->shouldReceive('reset')->once();
 
