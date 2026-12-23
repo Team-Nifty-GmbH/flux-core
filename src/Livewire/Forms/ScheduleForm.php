@@ -193,6 +193,12 @@ class ScheduleForm extends FluxForm
             $event = $event->{$method}();
         }
 
+        // The day constraint and an at time belong into the expression as well, between and
+        // unlessBetween are filters only and get applied by nextValidRunDate below.
+        $constraints = $this->cron;
+        data_forget($constraints, 'methods.basic');
+        $event = resolve_static(ScheduleModel::class, 'applyCron', [$event, $constraints]);
+
         // Chain the performance period from the order's real current state, using the same
         // computation the actual run applies, so the preview is a promise, not an estimate.
         $expression = $event->expression;
@@ -221,7 +227,11 @@ class ScheduleForm extends FluxForm
             $cron = resolve_static(ScheduleModel::class, 'runCron', [$this->cron, $expression]);
             $next = $dueAt && $dueAt->isFuture()
                 ? resolve_static(ScheduleModel::class, 'nextRunAfter', [$cron, $dueAt->copy()->setTimezone($timezone)])
-                : Carbon::instance($cron->getNextRunDate(now($timezone)));
+                : resolve_static(ScheduleModel::class, 'nextValidRunDate', [$cron, $this->cron, now($timezone)]);
+
+            if (! resolve_static(ScheduleModel::class, 'passesTimeConstraint', [$this->cron, $next])) {
+                $next = resolve_static(ScheduleModel::class, 'nextValidRunDate', [$cron, $this->cron, $next]);
+            }
 
             for ($i = 0; $i < $maxDates; $i++) {
                 if ($endsAt && $next->greaterThanOrEqualTo($endsAt)) {
@@ -233,7 +243,7 @@ class ScheduleForm extends FluxForm
                     $periodStart,
                     $expression
                 );
-                $next = Carbon::instance($cron->getNextRunDate($next));
+                $next = resolve_static(ScheduleModel::class, 'nextValidRunDate', [$cron, $this->cron, $next]);
             }
         } catch (Throwable) {
             return $dates;

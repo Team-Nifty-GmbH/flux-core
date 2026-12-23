@@ -5,6 +5,7 @@ namespace FluxErp\Models;
 use FluxErp\Contracts\OffersPrinting;
 use FluxErp\Contracts\Targetable;
 use FluxErp\Enums\CommunicationTypeEnum;
+use FluxErp\Jobs\AssignOrderToCommunicationJob;
 use FluxErp\Models\Pivots\Communicatable;
 use FluxErp\Support\Scout\ScoutCustomize;
 use FluxErp\Traits\Model\HasDefaultTargetableColumns;
@@ -27,6 +28,9 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Meilisearch\Endpoints\Indexes;
+use Meilisearch\Exceptions\CommunicationException;
+use Meilisearch\Search\SearchResult;
+use Psr\Http\Client\ClientExceptionInterface;
 use Spatie\MediaLibrary\HasMedia;
 
 class Communication extends FluxModel implements HasMedia, OffersPrinting, Targetable
@@ -132,6 +136,35 @@ class Communication extends FluxModel implements HasMedia, OffersPrinting, Targe
     }
 
     // Public methods
+    public function assignOrderBySubject(): void
+    {
+        if (config('scout.driver') !== 'meilisearch' || blank($this->subject)) {
+            return;
+        }
+
+        resolve_static(
+            Order::class,
+            'search',
+            [
+                'query' => $this->subject,
+                'callback' => fn (
+                    Indexes $meilisearch,
+                    string $query,
+                    array $options
+                ): SearchResult => $meilisearch->search(
+                    $query,
+                    array_merge(
+                        ['attributesToSearchOn' => ['invoice_number', 'order_number', 'commission']],
+                        $options
+                    )
+                ),
+            ]
+        )
+            ->first()
+            ?->communications()
+            ->syncWithoutDetaching([$this->getKey()]);
+    }
+
     public function autoAssign(string $type, array|string $matchAgainst): void
     {
         $matchAgainst = Arr::wrap($matchAgainst);
@@ -168,23 +201,16 @@ class Communication extends FluxModel implements HasMedia, OffersPrinting, Targe
             }
         }
 
-        if (is_string($this->subject) && ! empty($this->subject) && $type === 'email') {
-            resolve_static(
-                Order::class,
-                'search',
-                [
-                    'query' => $this->subject,
-                    'callback' => function (Indexes $meilisearch, string $query, array $options) {
-                        return $meilisearch->search(
-                            $query,
-                            $options + ['attributesToSearchOn' => ['invoice_number', 'order_number', 'commission']]
-                        );
-                    },
-                ]
-            )
-                ->first()
-                ?->communications()
-                ->attach($this->id);
+        if ($type === 'email') {
+            try {
+                $this->assignOrderBySubject();
+            } catch (ClientExceptionInterface|CommunicationException $exception) {
+                report($exception);
+
+                AssignOrderToCommunicationJob::dispatch($this)
+                    ->delay(now()->addMinute())
+                    ->afterCommit();
+            }
         }
     }
 
