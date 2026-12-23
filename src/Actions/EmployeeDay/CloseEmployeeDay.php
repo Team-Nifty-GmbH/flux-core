@@ -22,22 +22,36 @@ class CloseEmployeeDay extends FluxAction
 {
     public static function calculateDayData(Employee $employee, Carbon $date): Collection
     {
+        // A work time belongs to the day it started on in the display timezone,
+        // a pause to the day of its daily work time.
+        $dayStart = Carbon::parse($date->toDateString(), config('flux.display_timezone') ?? config('app.timezone'));
+        $startedOnDay = fn (Builder $query) => $query
+            ->where('started_at', '>=', $dayStart->copy()->setTimezone(config('app.timezone')))
+            ->where('started_at', '<', $dayStart->copy()->addDay()->setTimezone(config('app.timezone')));
+
         /** @var Builder $workTimeQuery */
         $workTimeQuery = resolve_static(WorkTime::class, 'query')
             ->where(function (Builder $query) use ($employee): void {
                 $query->where('employee_id', $employee->getKey());
             })
-            ->where('is_daily_work_time', true);
+            ->where('is_daily_work_time', true)
+            ->where(fn (Builder $query) => $query
+                ->where(fn (Builder $query) => $startedOnDay($query->whereNull('parent_id')))
+                ->orWhereHas('parent', $startedOnDay)
+            );
 
         $absenceRequestQuery = resolve_static(AbsenceRequest::class, 'query')
             ->where('employee_id', $employee->getKey())
-            ->whereValueBetween($date, ['start_date', 'end_date'])
+            ->whereValueBetween($date->toDateString(), ['start_date', 'end_date'])
             ->where('state', AbsenceRequestStateEnum::Approved)
             ->with('absenceType:id,affects_overtime,affects_sick_leave,affects_vacation,percentage_deduction');
 
         $wasPresent = false;
         $actualHours = 0;
         $pauseTimes = 0;
+        $breakTimes = 0;
+        $automaticBreakMs = 0;
+        $workTimeModel = $employee->getWorkTimeModel($date);
 
         $sickLeave = $absenceRequestQuery->clone()
             ->whereRelation('absenceType', 'affects_sick_leave', true)
@@ -62,15 +76,20 @@ class CloseEmployeeDay extends FluxAction
             );
 
         if ($sickLeave !== DayPartEnum::FullDay) {
-            $workTimes = $workTimeQuery->clone()
-                ->whereDate('started_at', $date)
-                ->where('is_pause', false)
-                ->sum('total_time_ms');
+            $dayWorkTimeQuery = $workTimeQuery->clone()
+                ->where('is_pause', false);
+            $workTimes = $dayWorkTimeQuery->sum('total_time_ms');
             $pauseTimes = $workTimeQuery->clone()
-                ->whereDate('started_at', $date)
                 ->where('is_pause', true)
                 ->sum('total_time_ms');
-            $actualHours = bcdiv(bcadd($workTimes, $pauseTimes), 3600000);
+            // Pause entries carry a negative time, paused time of a work time is positive
+            $breakTimes = bcsub($dayWorkTimeQuery->sum('paused_time_ms'), $pauseTimes);
+            $workedMs = (int) bcadd($workTimes, $pauseTimes, 0);
+            $automaticBreakMs = $workTimeModel?->calculateAutomaticBreakMs(
+                $workedMs,
+                (int) $breakTimes
+            ) ?? 0;
+            $actualHours = bcdiv($workedMs - $automaticBreakMs, 3600000);
             $wasPresent = bccomp($workTimes, 0) === 1;
         }
 
@@ -80,7 +99,6 @@ class CloseEmployeeDay extends FluxAction
             ->select(['id', 'is_half_day', 'day_part'])
             ->first();
 
-        $workTimeModel = $employee->getWorkTimeModel($date);
         $targetHours = 0;
         if ($isWorkDay = $employee->isWorkDay($date)) {
             $targetHours = $employee->getDailyWorkHours($date);
@@ -185,7 +203,8 @@ class CloseEmployeeDay extends FluxAction
                 'holiday_id' => $holiday?->id,
                 'target_hours' => bcround($targetHours, 2),
                 'actual_hours' => bcround($actualHours, 2),
-                'break_minutes' => bcround(bcdiv($pauseTimes, 60000)),
+                'break_minutes' => bcround(bcdiv($breakTimes, 60000)),
+                'automatic_break_minutes' => bcround(bcdiv($automaticBreakMs, 60000), 2),
             ],
             $data,
             [
@@ -197,7 +216,6 @@ class CloseEmployeeDay extends FluxAction
 
                 'absence_requests' => $usedAbsenceRequests,
                 'work_times' => $workTimeQuery->clone()
-                    ->whereDate('started_at', $date)
                     ->pluck('id'),
             ]
         ));
@@ -221,7 +239,7 @@ class CloseEmployeeDay extends FluxAction
             ->with(['workTimeModelHistory.workTimeModel.schedules'])
             ->first();
 
-        $date = Carbon::parse($this->getData('date'));
+        $date = Carbon::parse($this->getData('date'))->startOfDay();
 
         $employeeDay = resolve_static(EmployeeDay::class, 'query')
             ->where('employee_id', $employee->getKey())
