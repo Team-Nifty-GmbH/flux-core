@@ -3,6 +3,7 @@
 namespace FluxErp\Traits\Model;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Facades\Cache;
 
 trait HasDefault
@@ -46,12 +47,8 @@ trait HasDefault
     {
         static::saving(
             function (Model $model): void {
-                if ($model->isDirty(static::$defaultColumn)) {
-                    Cache::memo()->forget('default_' . morph_alias(static::class));
-
-                    if ($model->{static::$defaultColumn}) {
-                        $model->setUpdatedDefault();
-                    }
+                if ($model->isDirty(static::$defaultColumn) && $model->{static::$defaultColumn}) {
+                    $model->setUpdatedDefault();
                 }
 
                 // if a default column is given at least one model has to be default
@@ -67,16 +64,21 @@ trait HasDefault
         static::saved(function (Model $model): void {
             if ($model->getUpdatedDefault()) {
                 static::query()
+                    ->withoutGlobalScope(SoftDeletingScope::class)
                     ->whereKeyNot($model->getKey())
                     ->where(static::$defaultColumn, true)
                     ->update([static::$defaultColumn => false]);
+
+                $model->setUpdatedDefault(false);
             }
+
+            static::forgetCachedDefault($model);
         });
 
         static::deleted(function (Model $model): void {
-            if ($model->{static::$defaultColumn}) {
-                Cache::memo()->forget('default_' . morph_alias(static::class));
+            static::forgetCachedDefault($model);
 
+            if ($model->{static::$defaultColumn}) {
                 $default = static::query()->first();
                 if ($default) {
                     $default->{static::$defaultColumn} = true;
@@ -84,6 +86,15 @@ trait HasDefault
                 }
             }
         });
+    }
+
+    protected static function forgetCachedDefault(Model $model): void
+    {
+        $forget = fn () => Cache::memo()->forget('default_' . morph_alias(static::class));
+
+        $forget();
+        $model->getConnection()->afterCommit($forget);
+        $model->getConnection()->afterRollBack($forget);
     }
 
     public function getUpdatedDefault(): bool
