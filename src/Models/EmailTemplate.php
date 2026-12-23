@@ -75,6 +75,8 @@ class EmailTemplate extends FluxModel implements HasMedia, InteractsWithDataTabl
             fn (?string $value) => $value
                 ? Str::of($value)
                 : Str::of($this->html_body?->toHtml() ?? '')
+                    // without the tag next to it a directive would stick to a word, and Blade does not compile it there
+                    ->replaceMatches('/(?<=>)(?=@\w)|@\w+(?=<)/', '$0 ')
                     ->stripTags()
         );
     }
