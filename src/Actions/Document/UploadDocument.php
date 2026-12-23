@@ -26,12 +26,17 @@ class UploadDocument extends FluxAction
 
     public function performAction(): Media
     {
+        $model = morph_to($this->getData('model_type'), $this->getData('model_id'));
+
         $media = UploadMedia::make(Arr::whereNotNull([
             'model_type' => $this->getData('model_type'),
             'model_id' => $this->getData('model_id'),
             'media' => $this->getData('media'),
             'name' => $this->getData('name'),
             'collection_name' => 'documents',
+            'disk' => $model->getRegisteredMediaCollections()
+                ->firstWhere('name', 'documents')
+                ?->diskName ?: 'local',
         ]))
             ->validate()
             ->execute();
