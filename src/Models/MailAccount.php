@@ -24,6 +24,7 @@ use Symfony\Component\Mailer\Transport\Smtp\Stream\SocketStream;
 use Throwable;
 use Webklex\IMAP\Facades\Client as ImapClient;
 use Webklex\PHPIMAP\Client;
+use Webklex\PHPIMAP\Connection\Protocols\ImapProtocol;
 use Webklex\PHPIMAP\Exceptions\AuthFailedException;
 use Webklex\PHPIMAP\Exceptions\ConnectionFailedException;
 use Webklex\PHPIMAP\Exceptions\ImapBadRequestException;
@@ -184,6 +185,11 @@ class MailAccount extends FluxModel
         try {
             $client?->disconnect();
         } catch (Throwable) {
+            // The client logs out again when PHP destroys it. On a broken connection that would throw outside of any
+            // catch, so it must not find a stream anymore.
+            if ($client->connection instanceof ImapProtocol) {
+                $client->connection->reset();
+            }
         }
     }
 
