@@ -7,6 +7,9 @@ use FluxErp\Enums\PaymentRunTypeEnum;
 use FluxErp\Models\OrderType;
 use FluxErp\States\Order\PaymentState\Open;
 use FluxErp\States\Order\PaymentState\Overpaid;
+use FluxErp\States\Order\PaymentState\PartialPaid;
+use FluxErp\States\PaymentRun\Open as OpenPaymentRun;
+use FluxErp\States\PaymentRun\Pending;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -48,22 +51,27 @@ class MoneyTransfer extends DirectDebit
 
         return $builder
             ->whereNotNull('invoice_number')
+            ->whereDoesntHave(
+                'paymentRuns',
+                fn (Builder $query) => $query->whereIn('state', [OpenPaymentRun::$name, Pending::$name])
+                    ->where('order_payment_run.is_settled', false)
+            )
             ->where(fn (Builder $query) => $query
                 ->where(fn (Builder $query) => $query
                     ->whereIntegerInRaw('order_type_id', $outgoingOrderTypes)
                     ->where('balance', '<', 0)
-                    ->whereState('payment_state', Open::class)
+                    ->whereState('payment_state', [Open::class, PartialPaid::class])
                     ->whereHas('paymentType', $requiresManualTransfer)
                 )
                 ->orWhere(fn (Builder $query) => $query
                     ->whereIntegerInRaw('order_type_id', $incomingOrderTypes)
                     ->where('balance', '<', 0)
-                    ->whereState('payment_state', [Open::class, Overpaid::class])
+                    ->whereState('payment_state', [Open::class, PartialPaid::class, Overpaid::class])
                 )
                 ->orWhere(fn (Builder $query) => $query
                     ->whereIntegerInRaw('order_type_id', $refundOrderTypes)
                     ->where('balance', '>', 0)
-                    ->whereState('payment_state', Open::class)
+                    ->whereState('payment_state', [Open::class, PartialPaid::class])
                     ->whereHas('paymentType', $requiresManualTransfer)
                 )
             );

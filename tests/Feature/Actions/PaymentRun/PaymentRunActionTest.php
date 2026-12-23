@@ -41,7 +41,8 @@ function createOrderForPaymentRun(object $testContext): array
         'tenant_id' => $testContext->dbTenant->getKey(),
         'currency_id' => Currency::factory()->create()->getKey(),
         'language_id' => $testContext->defaultLanguage->getKey(),
-        'balance' => -100.00,
+        'invoice_number' => 'RE-' . fake()->unique()->numberBetween(),
+        'total_gross_price' => -100,
     ]);
 
     return [$bankConnection, $order];
@@ -62,7 +63,8 @@ test('create payment run', function (): void {
         'tenant_id' => $this->dbTenant->getKey(),
         'currency_id' => Currency::factory()->create()->getKey(),
         'language_id' => $this->defaultLanguage->getKey(),
-        'balance' => -100.00,
+        'invoice_number' => 'RE-' . fake()->unique()->numberBetween(),
+        'total_gross_price' => -100,
     ]);
 
     $run = CreatePaymentRun::make([
@@ -112,7 +114,8 @@ test('delete payment run', function (): void {
         'tenant_id' => $this->dbTenant->getKey(),
         'currency_id' => Currency::factory()->create()->getKey(),
         'language_id' => $this->defaultLanguage->getKey(),
-        'balance' => 50.00,
+        'invoice_number' => 'RE-' . fake()->unique()->numberBetween(),
+        'total_gross_price' => 50,
     ]);
 
     $run = CreatePaymentRun::make([
@@ -448,6 +451,14 @@ test('a position that nets to zero is settled by ledger bookings on the clearing
         ->and($bookings[$creditNote->getKey()]->amount)->toEqual('500.00')
         ->and($invoice->fresh()->payment_state)->toBeInstanceOf(Paid::class)
         ->and($creditNote->fresh()->payment_state)->toBeInstanceOf(Paid::class);
+});
+
+test('a run with an offset position can still be saved before it is sent', function (): void {
+    [$run] = createNettedPaymentRun($this);
+
+    UpdatePaymentRun::make(['id' => $run->getKey(), 'is_instant_payment' => true])->validate()->execute();
+
+    expect($run->refresh()->is_instant_payment)->toBeTrue();
 });
 
 test('the offset booking text follows the language of the order and falls back to the default language', function (): void {
@@ -893,4 +904,81 @@ test('an overpaid sales invoice offset in full by a supplier credit note is sett
         ->and($invoice->fresh()->payment_state)->toBeInstanceOf(Paid::class)
         ->and($creditNote->fresh()->balance)->toEqual('0.00')
         ->and($creditNote->fresh()->payment_state)->toBeInstanceOf(Paid::class);
+});
+
+test('create payment run refuses an order that is already in a payment run', function (): void {
+    [$bankConnection, $order] = createOrderForPaymentRun($this);
+    $data = [
+        'bank_connection_id' => $bankConnection->getKey(),
+        'payment_run_type_enum' => 'money_transfer',
+        'iban' => 'DE89370400440532013000',
+        'orders' => [
+            ['order_id' => $order->getKey(), 'amount' => -100.00],
+        ],
+    ];
+
+    CreatePaymentRun::make($data)->validate()->execute();
+
+    CreatePaymentRun::assertValidationErrors($data, 'positions.0.orders.0.order_id');
+});
+
+test('create payment run refuses an order listed twice', function (): void {
+    [$bankConnection, $order] = createOrderForPaymentRun($this);
+
+    CreatePaymentRun::assertValidationErrors([
+        'bank_connection_id' => $bankConnection->getKey(),
+        'payment_run_type_enum' => 'money_transfer',
+        'orders' => [
+            ['order_id' => $order->getKey(), 'amount' => -50.00],
+            ['order_id' => $order->getKey(), 'amount' => -50.00],
+        ],
+    ], 'positions.1.orders.0.order_id');
+});
+
+test('create payment run refuses an order without invoice number', function (): void {
+    [$bankConnection, $order] = createOrderForPaymentRun($this);
+    $order->update(['invoice_number' => null]);
+
+    CreatePaymentRun::assertValidationErrors([
+        'bank_connection_id' => $bankConnection->getKey(),
+        'payment_run_type_enum' => 'money_transfer',
+        'orders' => [
+            ['order_id' => $order->getKey(), 'amount' => -100.00],
+        ],
+    ], 'positions.0.orders.0.order_id');
+});
+
+test('create payment run refuses an amount beyond the open balance', function (string $amount): void {
+    [$bankConnection, $order] = createOrderForPaymentRun($this);
+
+    CreatePaymentRun::assertValidationErrors([
+        'bank_connection_id' => $bankConnection->getKey(),
+        'payment_run_type_enum' => 'money_transfer',
+        'orders' => [
+            ['order_id' => $order->getKey(), 'amount' => $amount],
+        ],
+    ], 'positions.0.orders.0.amount');
+})->with([
+    'above the balance' => ['-100.01'],
+    'opposite sign' => ['50.00'],
+]);
+
+test('create payment run accepts the rounded open balance', function (): void {
+    [$bankConnection, $order] = createOrderForPaymentRun($this);
+
+    Order::query()
+        ->whereKey($order->getKey())
+        ->update(['balance' => '-99.9950000000']);
+
+    $paymentRun = CreatePaymentRun::make([
+        'bank_connection_id' => $bankConnection->getKey(),
+        'payment_run_type_enum' => 'money_transfer',
+        'orders' => [
+            ['order_id' => $order->getKey(), 'amount' => '-100.00'],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    expect($paymentRun->orders()->whereKey($order->getKey())->exists())->toBeTrue();
 });

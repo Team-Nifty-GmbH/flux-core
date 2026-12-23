@@ -2,15 +2,12 @@
 
 namespace FluxErp\Livewire\DataTables;
 
-use FluxErp\Actions\Order\UpdateLockedOrder;
 use FluxErp\Contracts\OffersPrinting;
 use FluxErp\Livewire\Forms\PaymentRunForm;
 use FluxErp\Models\BankConnection;
-use FluxErp\Models\Order;
 use FluxErp\Models\PaymentRun;
 use FluxErp\Models\PaymentRunPosition;
 use FluxErp\Models\Pivots\OrderPaymentRun;
-use FluxErp\States\Order\PaymentState\Open;
 use FluxErp\Traits\Livewire\CreatesDocuments;
 use FluxErp\View\Printing\PaymentRun\PaymentAdvice;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -132,10 +129,6 @@ class PaymentRunList extends BaseDataTable
         $paymentRun = resolve_static(PaymentRun::class, 'query')
             ->whereKey($paymentRunId)
             ->first();
-        $order = resolve_static(Order::class, 'query')
-            ->select(['id', 'payment_state'])
-            ->whereKey($id)
-            ->first();
         $positionId = resolve_static(OrderPaymentRun::class, 'query')
             ->where('payment_run_id', $paymentRunId)
             ->where('order_id', $id)
@@ -155,20 +148,8 @@ class PaymentRunList extends BaseDataTable
             return false;
         }
 
+        // The pivot takes the order out of its payment run state
         $paymentRun->orders()->detach($id);
-
-        if ($order?->payment_state->canTransitionTo(Open::class)) {
-            try {
-                UpdateLockedOrder::make([
-                    'id' => $order->getKey(),
-                    'payment_state' => Open::$name,
-                ])
-                    ->validate()
-                    ->execute();
-            } catch (ValidationException|UnauthorizedException $e) {
-                exception_to_notifications($e, $this);
-            }
-        }
 
         if ($position) {
             $position->refreshFromOrders();

@@ -15,6 +15,7 @@ use FluxErp\Models\Currency;
 use FluxErp\Models\EventSubscription;
 use FluxErp\Models\Lead;
 use FluxErp\Models\Media;
+use FluxErp\Models\PaymentType;
 use FluxErp\Models\PurchaseInvoice;
 use FluxErp\Models\Tenant;
 use FluxErp\Models\Ticket;
@@ -23,6 +24,7 @@ use FluxErp\Settings\TicketSettings;
 use FluxErp\Support\Html\RichTextSanitizer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -83,6 +85,19 @@ class CreateMailExecutedSubscriber
         $attachments = $message->getMedia('attachments')
             ->sortBy(fn (Media $attachment): bool => $this->isXml($attachment));
 
+        // A payment type of the contact that is not valid for purchases (cash, card) would refuse
+        // the invoice, it is then created without one.
+        $paymentTypeIds = array_filter([$contact?->purchase_payment_type_id, $contact?->payment_type_id]);
+        $paymentTypeId = Arr::first(array_intersect(
+            $paymentTypeIds,
+            resolve_static(PaymentType::class, 'query')
+                ->whereKey($paymentTypeIds)
+                ->where('is_active', true)
+                ->where('is_purchase', true)
+                ->pluck('id')
+                ->all()
+        ));
+
         $created = [];
         $createdPdfs = [];
         foreach ($attachments as $attachment) {
@@ -99,7 +114,7 @@ class CreateMailExecutedSubscriber
                     'contact_id' => $contact?->id,
                     'currency_id' => $contact?->currency_id ?? resolve_static(Currency::class, 'default')
                         ->getKey(),
-                    'payment_type_id' => $contact?->purchase_payment_type_id ?? $contact?->payment_type_id,
+                    'payment_type_id' => $paymentTypeId,
                     'invoice_date' => $message->date->toDateString(),
                     'media' => [
                         'id' => $attachment->id,
