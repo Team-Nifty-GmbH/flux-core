@@ -49,17 +49,17 @@
                         </div>
                         <div>{{ $tenant->phone ?? '' }}</div>
                         <div>
-                            <div>{{ $tenant->vat_id }}</div>
+                            <div>{{ $tenant?->vat_id }}</div>
                         </div>
                     </address>
                 @show
                 @section('footer.bank-connections')
                     @foreach (
-                        $tenant->bankConnections()
+                        $tenant?->bankConnections()
                             ->where('is_shown_on_documents', true)
                             ->orderBy('sort_number')
                             ->orderBy('bank_connections.id')
-                            ->get()
+                            ->get() ?? []
                         as $bankConnection
                     )
                         <div

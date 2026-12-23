@@ -9,7 +9,9 @@ use FluxErp\Models\PaymentRun;
 use FluxErp\Models\PaymentRunPosition;
 use FluxErp\Rulesets\PaymentRun\CreatePaymentRunRuleset;
 use FluxErp\States\Order\PaymentState\InOpenPaymentRun;
-use FluxErp\States\Order\PaymentState\InPayment;
+use FluxErp\States\PaymentRun\Open;
+use FluxErp\States\PaymentRun\Pending;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
@@ -30,10 +32,29 @@ class CreatePaymentRun extends FluxAction
     {
         $positions = Arr::pull($this->data, 'positions');
 
+        $orderModels = resolve_static(Order::class, 'query')
+            ->whereKey(data_get($positions, '*.orders.*.order_id'))
+            ->withExists([
+                'paymentRuns as in_active_payment_run' => fn (Builder $query) => $query
+                    ->whereIn('state', [Open::$name, Pending::$name])
+                    ->where('order_payment_run.is_settled', false),
+            ])
+            ->lockForUpdate()
+            ->get();
+
+        // An order may have been added to another payment run since validation
+        if ($orderModels->contains(
+            fn (Order $order): bool => $order->in_active_payment_run
+                || ! $order->payment_state->canTransitionTo(InOpenPaymentRun::class)
+        )) {
+            throw ValidationException::withMessages([
+                'orders' => ['An order can no longer be added to a payment run.'],
+            ])
+                ->errorBag('createPaymentRun');
+        }
+
         $paymentRun = app(PaymentRun::class, ['attributes' => $this->data]);
         $paymentRun->save();
-
-        $orderIds = [];
 
         foreach ($positions as $positionData) {
             $orders = Arr::pull($positionData, 'orders');
@@ -50,22 +71,18 @@ class CreatePaymentRun extends FluxAction
                 $position->orders()->attach(data_get($order, 'order_id'), [
                     'payment_run_id' => $paymentRun->getKey(),
                     'amount' => data_get($order, 'amount'),
+                    // Tells a later payment apart from a partial payment made before the run
+                    'total_paid_at_entry' => $orderModels->find(data_get($order, 'order_id'))->totalPaid(),
                 ]);
             }
 
             $position->end_to_end_id = 'PR' . $paymentRun->getKey() . '-' . $position->getKey();
             $position->refreshFromOrders();
-
-            $orderIds = array_merge($orderIds, array_column($orders, 'order_id'));
         }
 
-        resolve_static(Order::class, 'query')
-            ->whereIntegerInRaw('id', $orderIds)
-            ->each(function (Order $order): void {
-                if ($order->payment_state->canTransitionTo(InOpenPaymentRun::class)) {
-                    $order->payment_state->transitionTo(InOpenPaymentRun::class);
-                }
-            });
+        $orderModels->each(function (Order $order): void {
+            $order->payment_state->transitionTo(InOpenPaymentRun::class);
+        });
 
         return $paymentRun->fresh();
     }
@@ -110,7 +127,12 @@ class CreatePaymentRun extends FluxAction
         $positions = $this->getData('positions') ?? [];
         $models = resolve_static(Order::class, 'query')
             ->whereKey(data_get($positions, '*.orders.*.order_id') ?? [])
-            ->get(['id', 'contact_id', 'balance', 'payment_state'])
+            ->withExists([
+                'paymentRuns as in_active_payment_run' => fn (Builder $query) => $query
+                    ->whereIn('state', [Open::$name, Pending::$name])
+                    ->where('order_payment_run.is_settled', false),
+            ])
+            ->get(['id', 'contact_id', 'invoice_number', 'balance', 'payment_state'])
             ->keyBy(fn (Order $order) => $order->getKey());
 
         $errors = [];
@@ -123,8 +145,11 @@ class CreatePaymentRun extends FluxAction
                 $key = 'positions.' . $index . '.orders.' . $orderIndex;
                 $model = $models->get(data_get($row, 'order_id'));
 
-                if ($model->payment_state->equals(InOpenPaymentRun::class, InPayment::class)) {
-                    $errors[$key . '.order_id'][] = 'The order is already part of an open payment run.';
+                if (! $model->invoice_number
+                    || $model->in_active_payment_run
+                    || ! $model->payment_state->canTransitionTo(InOpenPaymentRun::class)
+                ) {
+                    $errors[$key . '.order_id'][] = 'The order cannot be added to a payment run.';
                 }
 
                 if ($model->contact_id !== $contactId) {
