@@ -9,6 +9,7 @@ use FluxErp\Models\Activity;
 use FluxErp\Models\Employee;
 use FluxErp\Models\Permission;
 use FluxErp\Models\SalaryComponent;
+use FluxErp\Models\WageType;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Number;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
@@ -59,6 +60,33 @@ test('creates salary component and recalculates costs', function (): void {
     $this->assertDatabaseHas('salary_components', [
         'employee_id' => $this->employee->getKey(),
         'name' => 'Allowance',
+    ]);
+});
+
+test('creates a one off salary component with a wage type', function (): void {
+    $wageType = app(WageType::class)->create([
+        'name' => 'Bonus',
+        'code' => '1200',
+        'is_active' => true,
+    ]);
+
+    Livewire::test(Salary::class, ['employeeId' => $this->employee->getKey()])
+        ->assertViewHas('wageTypes', [['id' => $wageType->getKey(), 'label' => '1200 Bonus']])
+        ->call('edit')
+        ->set('salaryComponentForm.name', 'Christmas bonus')
+        ->set('salaryComponentForm.amount', 500)
+        ->set('salaryComponentForm.payment_interval', PaymentIntervalEnum::Once->value)
+        ->set('salaryComponentForm.valid_from', '2026-12-01')
+        ->set('salaryComponentForm.wage_type_id', $wageType->getKey())
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertReturned(true);
+
+    $this->assertDatabaseHas('salary_components', [
+        'employee_id' => $this->employee->getKey(),
+        'name' => 'Christmas bonus',
+        'payment_interval' => PaymentIntervalEnum::Once->value,
+        'wage_type_id' => $wageType->getKey(),
     ]);
 });
 
