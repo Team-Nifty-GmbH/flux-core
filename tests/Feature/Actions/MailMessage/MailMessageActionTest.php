@@ -19,6 +19,7 @@ use GuzzleHttp\Client as HttpClient;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\NetworkTimeoutException;
 use GuzzleHttp\Exception\ResponseTimeoutException;
+use GuzzleHttp\Exception\ResponseTransferException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Request;
@@ -66,7 +67,9 @@ test('links the mail to the order found by its subject', function (): void {
     Queue::assertNotPushed(AssignOrderToCommunicationJob::class);
 });
 
-test('keeps the mail and searches the order later when the search does not answer', function (Throwable $failure): void {
+test('keeps the mail and searches the order later when the search does not answer', function (
+    Throwable $failure
+): void {
     Exceptions::fake();
     fakeMeilisearchResponse($failure);
 
@@ -77,13 +80,20 @@ test('keeps the mail and searches the order later when the search does not answe
     Exceptions::assertReportedCount(1);
     Queue::assertPushed(
         AssignOrderToCommunicationJob::class,
-        fn (AssignOrderToCommunicationJob $job): bool => $job->communication->is($message) && ! is_null($job->delay)
+        fn (AssignOrderToCommunicationJob $job): bool => $job->communication->is($message)
+            && $job->afterCommit === true
+            && ! is_null($job->delay)
     );
 })->with([
     'unreachable' => fn () => new ConnectException('refused', new Request('POST', 'search')),
     'timeout' => fn () => new NetworkTimeoutException('timed out', new Request('POST', 'search')),
     'timeout while answering' => fn () => new ResponseTimeoutException(
         'timed out',
+        new Request('POST', 'search'),
+        new Response()
+    ),
+    'connection lost while answering' => fn () => new ResponseTransferException(
+        'connection reset',
         new Request('POST', 'search'),
         new Response()
     ),
@@ -180,10 +190,6 @@ function createOrderForMailSearch(): Order
     ]);
 }
 
-/**
- * Runs the real Scout engine and Meilisearch client, only the HTTP answers are faked. The queue is
- * faked as well, so index updates do not take one of the answers.
- */
 function fakeMeilisearchResponse(Response|Throwable ...$responses): void
 {
     Queue::fake();

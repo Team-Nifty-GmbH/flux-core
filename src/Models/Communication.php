@@ -19,7 +19,6 @@ use FluxErp\Traits\Model\Printable;
 use FluxErp\Traits\Model\SoftDeletes;
 use FluxErp\Traits\Scout\Searchable;
 use FluxErp\View\Printing\Communication\CommunicationView;
-use GuzzleHttp\Exception\ResponseTimeoutException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -31,6 +30,7 @@ use InvalidArgumentException;
 use Meilisearch\Endpoints\Indexes;
 use Meilisearch\Exceptions\CommunicationException;
 use Meilisearch\Search\SearchResult;
+use Psr\Http\Client\ClientExceptionInterface;
 use Spatie\MediaLibrary\HasMedia;
 
 class Communication extends FluxModel implements HasMedia, OffersPrinting, Targetable
@@ -147,12 +147,17 @@ class Communication extends FluxModel implements HasMedia, OffersPrinting, Targe
             'search',
             [
                 'query' => $this->subject,
-                'callback' => function (Indexes $meilisearch, string $query, array $options): SearchResult {
-                    return $meilisearch->search(
-                        $query,
-                        $options + ['attributesToSearchOn' => ['invoice_number', 'order_number', 'commission']]
-                    );
-                },
+                'callback' => fn (
+                    Indexes $meilisearch,
+                    string $query,
+                    array $options
+                ): SearchResult => $meilisearch->search(
+                    $query,
+                    array_merge(
+                        ['attributesToSearchOn' => ['invoice_number', 'order_number', 'commission']],
+                        $options
+                    )
+                ),
             ]
         )
             ->first()
@@ -199,8 +204,8 @@ class Communication extends FluxModel implements HasMedia, OffersPrinting, Targe
         if ($type === 'email') {
             try {
                 $this->assignOrderBySubject();
-            } catch (CommunicationException|ResponseTimeoutException $e) {
-                report($e);
+            } catch (ClientExceptionInterface|CommunicationException $exception) {
+                report($exception);
 
                 AssignOrderToCommunicationJob::dispatch($this)
                     ->delay(now()->addMinute())
