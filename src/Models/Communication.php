@@ -169,7 +169,8 @@ class Communication extends FluxModel implements HasMedia, OffersPrinting, Targe
         }
 
         if (is_string($this->subject) && ! empty($this->subject) && $type === 'email') {
-            resolve_static(
+            // The mail counts more than its link to an order: an unreachable search engine is reported, the mail stays.
+            $order = rescue(fn () => resolve_static(
                 Order::class,
                 'search',
                 [
@@ -182,9 +183,9 @@ class Communication extends FluxModel implements HasMedia, OffersPrinting, Targe
                     },
                 ]
             )
-                ->first()
-                ?->communications()
-                ->attach($this->id);
+                ->first());
+
+            $order?->communications()->attach($this->id);
         }
     }
 
