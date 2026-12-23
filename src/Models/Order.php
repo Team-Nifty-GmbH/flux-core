@@ -1487,6 +1487,8 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                 'slug_position' => DB::raw('LPAD(sort_number, 8, "0")'),
             ]);
 
+        // The update reads the hierarchy with locks. Looking up the children through the order would read every position
+        // of the order once per position, which takes seconds after other writes in the same transaction.
         $query = "
             WITH RECURSIVE position_hierarchy AS (
                 SELECT
@@ -1503,7 +1505,7 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
 
                 UNION ALL
 
-                SELECT
+                SELECT /*+ INDEX(c order_positions_parent_id_foreign) */
                     c.id,
                     c.parent_id,
                     c.order_id,
