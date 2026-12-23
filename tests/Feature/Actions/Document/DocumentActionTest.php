@@ -531,3 +531,8 @@ test('a missing file is not intact', function (): void {
 
     expect($media->hasIntactFile())->toBeFalse();
 });
+
+test('a document date far in the future is refused', function (): void {
+    expect(fn () => uploadDocument($this->employee, $this->documentType, ['document_date' => '2999-01-01']))
+        ->toThrow(ValidationException::class);
+});

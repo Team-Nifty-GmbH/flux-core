@@ -40,7 +40,7 @@ class UploadDocumentRuleset extends FluxRuleset
                     ->where('is_active', true),
             ],
             'previous_version_id' => 'nullable|integer',
-            'document_date' => 'required|date',
+            'document_date' => 'required|date|before_or_equal:+1 year',
             'media' => [
                 'required',
                 'file',
