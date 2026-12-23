@@ -85,6 +85,7 @@ test('other personnel models are not searchable without the personnel data permi
     'employee_balance_adjustment',
     'employee_day',
     'work_time',
+    'work_time_surcharge',
 ]);
 
 test('a customized personnel model that does not extend the core model stays protected', function (): void {

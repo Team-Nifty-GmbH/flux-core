@@ -10,6 +10,7 @@ use FluxErp\Models\EmployeeDay;
 use FluxErp\Models\Permission;
 use FluxErp\Models\Pivots\EmployeeWorkTimeModel;
 use FluxErp\Models\WorkTime;
+use FluxErp\Models\WorkTimeSurcharge;
 use FluxErp\Traits\Model\HasModelPermission;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
@@ -57,6 +58,7 @@ class SearchModelPermission
         EmployeeDay::class,
         EmployeeWorkTimeModel::class,
         WorkTime::class,
+        WorkTimeSurcharge::class,
     ];
 
     public static function personnelDataPermission(): string
