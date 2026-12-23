@@ -168,7 +168,7 @@ test('upload refuses active content for a record without its own file rules', fu
     ]);
 
 test('upload accepts pdf and images for a record without its own file rules', function (UploadedFile $file): void {
-    expect(uploadContactDocument($this->documentType, $file)->exists)->toBeTrue();
+    expect(uploadContactDocument($this->documentType, $file)->disk)->toBe('local');
 })
     ->with([
         'pdf' => fn () => documentPdf(),
@@ -272,6 +272,11 @@ test('retention can only be extended', function (): void {
         ->toThrow(ValidationException::class);
 
     expect(fn () => UpdateDocument::make(['id' => $media->getKey(), 'retain_until' => null])
+        ->validate()
+        ->execute())
+        ->toThrow(ValidationException::class);
+
+    expect(fn () => UpdateDocument::make(['id' => $media->getKey(), 'retain_until' => '2206-12-31'])
         ->validate()
         ->execute())
         ->toThrow(ValidationException::class);
