@@ -279,10 +279,10 @@ class CloseEmployeeDay extends FluxAction
 
         $employeeDay->save();
 
-        $employeeDay->workTimes()->sync($workTimes);
+        $workTimeChanges = $employeeDay->workTimes()->sync($workTimes);
         $employeeDay->absenceRequests()->sync($absenceRequests);
 
-        if ($wasPresent !== (bccomp($employeeDay->actual_hours, 0) === 1)
+        if (($wasPresent !== (bccomp($employeeDay->actual_hours, 0) === 1) || array_filter($workTimeChanges))
             && $employee->getWorkTimeModel($date)?->has_flexible_work_days
         ) {
             resolve_static(AbsenceRequest::class, 'recalculateWeeks', [

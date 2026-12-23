@@ -123,7 +123,8 @@ class VacationYearlyOverview extends Component
                     $query->where('affects_vacation', true);
                 })
                 ->get()
-                ->sum(function (AbsenceRequest $absenceRequest) use ($yearStart, $yearEnd) {
+                ->sum(function (AbsenceRequest $absenceRequest) use ($employee, $yearStart, $yearEnd) {
+                    $absenceRequest->setRelation('employee', $employee);
                     $start = max($absenceRequest->start_date, $yearStart);
                     $end = min($absenceRequest->end_date, $yearEnd);
 

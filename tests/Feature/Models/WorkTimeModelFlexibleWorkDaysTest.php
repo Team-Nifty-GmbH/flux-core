@@ -441,6 +441,8 @@ test('a change closes only days of its own weeks again', function (): void {
 });
 
 test('approving, revoking and rejecting through the actions updates the week', function (): void {
+    $this->employee->update(['user_id' => null]);
+
     $rest = ($this->absent)('2026-06-16', '2026-06-21');
     $monday = app(AbsenceRequest::class)->create([
         'employee_id' => $this->employee->getKey(),
@@ -518,4 +520,22 @@ test('a week over the end of a month is counted as one week', function (): void 
 
     expect(($this->closeWeek)('2026-06-29'))->toEqual(0)
         ->and($vacation->fresh()->work_days_affected)->toEqual(0);
+});
+
+test('a few seconds of work take a place as well', function (): void {
+    $vacation = ($this->absent)('2026-06-15', '2026-06-19');
+    ($this->closeWeek)('2026-06-15');
+    expect($vacation->fresh()->work_days_affected)->toEqual(5);
+
+    app(WorkTime::class)->create([
+        'user_id' => $this->user->getKey(),
+        'employee_id' => $this->employee->getKey(),
+        'started_at' => '2026-06-20 08:00:00',
+        'ended_at' => '2026-06-20 08:00:10',
+        'is_daily_work_time' => true,
+        'is_locked' => true,
+        'is_pause' => false,
+    ]);
+
+    expect($vacation->fresh()->work_days_affected)->toEqual(4);
 });
