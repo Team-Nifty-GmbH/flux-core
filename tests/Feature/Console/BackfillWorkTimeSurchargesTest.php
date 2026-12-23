@@ -3,7 +3,9 @@
 use Carbon\Carbon;
 use FluxErp\Actions\Employee\CreateEmployee;
 use FluxErp\Actions\WorkTimeModel\CreateWorkTimeModel;
+use FluxErp\Enums\PayrollRunStateEnum;
 use FluxErp\Enums\SurchargeTypeEnum;
+use FluxErp\Models\PayrollRun;
 use FluxErp\Models\WorkTime;
 use FluxErp\Models\WorkTimeSurcharge;
 use FluxErp\Models\WorkTimeSurchargeType;
@@ -166,7 +168,7 @@ test('a higher type of the same kind does not pay the same minutes twice', funct
     ]);
 
     $this->artisan('flux:backfill-work-time-surcharges', ['month' => '2026-06', '--force' => true])
-        ->expectsOutputToContain('shorten them: 1')
+        ->expectsOutputToContain('was not added: 1')
         ->expectsOutputToContain('2026-06-14')
         ->assertSuccessful();
 
@@ -202,4 +204,50 @@ test('pauses inside the work time get no surcharge', function (): void {
         ->assertSuccessful();
 
     expect(WorkTimeSurcharge::query()->sole()->minutes)->toBe(210);
+});
+
+test('a deleted type still keeps a new type of the same group away', function (): void {
+    $deleted = ($this->sunday)(50);
+    ($this->workTime)('2026-06-14 08:00:00', '2026-06-14 12:00:00');
+    $deleted->delete();
+    ($this->sunday)(60);
+
+    $this->artisan('flux:backfill-work-time-surcharges', ['month' => '2026-06', '--force' => true])
+        ->expectsOutputToContain('was not added: 1')
+        ->assertSuccessful();
+
+    expect(WorkTimeSurcharge::query()->sole()->work_time_surcharge_type_id)->toBe($deleted->getKey());
+});
+
+test('a month with a closed payroll run is left out until it is opened again', function (bool $isArchived): void {
+    ($this->workTime)('2026-06-14 08:00:00', '2026-06-14 12:00:00');
+    ($this->sunday)();
+    $payrollRun = app(PayrollRun::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'period' => '2026-06-01',
+        'state' => PayrollRunStateEnum::Closed,
+    ]);
+
+    if ($isArchived) {
+        $this->employee->deleteQuietly();
+    }
+
+    $this->artisan('flux:backfill-work-time-surcharges', ['month' => '2026-06', '--force' => true])
+        ->expectsOutputToContain('payroll run of the month is closed')
+        ->assertSuccessful();
+
+    expect(WorkTimeSurcharge::query()->count())->toBe(0);
+
+    $payrollRun->update(['state' => PayrollRunStateEnum::Open]);
+
+    $this->artisan('flux:backfill-work-time-surcharges', ['month' => '2026-06', '--force' => true])
+        ->assertSuccessful();
+
+    expect(WorkTimeSurcharge::query()->sole()->minutes)->toBe(240);
+})->with(['employee' => false, 'archived employee' => true]);
+
+test('without anything to calculate the command says so', function (): void {
+    $this->artisan('flux:backfill-work-time-surcharges', ['month' => '2026-06'])
+        ->expectsOutputToContain('Nothing to calculate.')
+        ->assertSuccessful();
 });
