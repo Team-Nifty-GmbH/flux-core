@@ -189,7 +189,7 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
 
         while ($current->lte($date ?? $this->end_date)) {
             if ($this->employee->isWorkDay($current)) {
-                $dailyHours = $this->employee->getWorkTimeModel($current)->getDailyWorkHours($current);
+                $dailyHours = $this->employee->getDailyWorkHours($current);
                 $fraction = $this->withoutHalfDayHoliday(
                     $current,
                     $this->getDayPartFractionByTime($current) ?? $dayPartFraction
@@ -354,21 +354,12 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
     protected function getDayPartFractionByTime(Carbon $date): ?string
     {
         if ($this->day_part?->value === AbsenceRequestDayPartEnum::Time) {
-            $workTimeModel = $this->employee->getWorkTimeModel($date);
-
-            $workDay = $workTimeModel->schedules()
-                ->where('weekday', $date->dayOfWeek)
-                ->first([
-                    'id',
-                    'start_time',
-                    'end_time',
-                    'break_minutes',
-                    'work_hours',
-                ]);
+            $assignment = $this->employee->getWorkTimeModelAssignment($date);
+            $workDay = $assignment->workTimeModel->getSchedule($date, $assignment->valid_from);
 
             $startTime = max($this->start_time, $workDay->start_time ?? '00:00:00');
             $endTime = min($this->end_time, $workDay->end_time ?? '23:59:59');
-            $workHours = $workDay->work_hours ?? $workTimeModel->getDailyWorkHours($date);
+            $workHours = $workDay->work_hours ?? $this->employee->getDailyWorkHours($date);
 
             if (bccomp($workHours, 0) === 1) {
                 $absenceHours = bcround(Carbon::parse($startTime)->diffInHours(Carbon::parse($endTime)), 2);

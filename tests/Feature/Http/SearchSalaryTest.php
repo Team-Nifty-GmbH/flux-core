@@ -4,10 +4,14 @@ use FluxErp\Enums\PaymentIntervalEnum;
 use FluxErp\Models\Activity;
 use FluxErp\Models\Employee;
 use FluxErp\Models\EmployeeDepartment;
+use FluxErp\Models\Permission;
 use FluxErp\Models\SalaryComponent;
 use Illuminate\Support\Facades\DB;
 
 beforeEach(function (): void {
+    // the salary guard has to hold for users who may read personnel data as well
+    $this->user->givePermissionTo(Permission::findOrCreate('search.personnel-data', 'web'));
+
     $this->employee = app(Employee::class)->create([
         'tenant_id' => $this->dbTenant->getKey(),
         'firstname' => 'Test',

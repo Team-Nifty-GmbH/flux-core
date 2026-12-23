@@ -9,6 +9,7 @@ use FluxErp\Models\AbsenceType;
 use FluxErp\Models\Employee;
 use FluxErp\Models\Pivots\EmployeeWorkTimeModel;
 use FluxErp\Models\Token;
+use FluxErp\Models\User;
 use FluxErp\Models\WorkTimeModel;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -137,7 +138,7 @@ test('can approve absence request', function (): void {
 
     $employee = app(Employee::class)->create([
         'tenant_id' => $this->dbTenant->getKey(),
-        'user_id' => $this->user->getKey(),
+        'user_id' => User::factory()->create(['is_active' => true])->getKey(),
         'firstname' => 'Test',
         'lastname' => 'Employee',
         'is_active' => true,

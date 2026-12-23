@@ -17,3 +17,11 @@ test('renders successfully', function (): void {
     Livewire::test(AddressView::class, ['modelId' => $this->address->id])
         ->assertOk();
 });
+
+test('renders nothing when the address was deleted before the widget loaded', function (): void {
+    $this->address->delete();
+
+    Livewire::test(AddressView::class, ['modelId' => $this->address->getKey()])
+        ->assertOk()
+        ->assertDontSee(__('Purchase activity'));
+});
