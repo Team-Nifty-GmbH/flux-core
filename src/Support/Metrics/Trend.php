@@ -166,8 +166,6 @@ class Trend extends Metric
         ) {
             $diff = $this->startingDate?->diffInDays($this->endingDate ?? now()->addCenturies(2));
 
-            // Ranges starting on a calendar boundary keep a finer unit, but only up to a
-            // length that leaves a readable number of buckets.
             $unit = match (true) {
                 $this->startingDate?->isStartOfYear() && $diff > 92 && $diff <= 1827 => 'month',
                 $this->startingDate?->isStartOfQuarter() && $diff > 31 && $diff <= 366 => 'week',
