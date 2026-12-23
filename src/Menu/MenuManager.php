@@ -52,7 +52,8 @@ class MenuManager
             $this->resolved,
             function (array $value) use ($guard, $permissions) {
                 $routeName = data_get($value, 'route_name');
-                if ($routeName && ($when = data_get($this->whenCallbacks, $routeName)) && ! $when()) {
+                // keyed by the whole route name, data_get() would read its dots as a path
+                if ($routeName && ($when = $this->whenCallbacks[$routeName] ?? null) && ! $when()) {
                     return false;
                 }
 
