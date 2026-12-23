@@ -27,6 +27,7 @@ use FluxErp\Models\Media;
 use FluxErp\Models\Notification;
 use FluxErp\Models\Permission;
 use FluxErp\Models\Role;
+use FluxErp\Models\Scopes\PayrollRunMediaScope;
 use FluxErp\Models\User;
 use FluxErp\Providers\ActionServiceProvider;
 use FluxErp\Providers\AuthServiceProvider;
@@ -52,6 +53,7 @@ use FluxErp\Support\Flare\CensoringSender;
 use FluxErp\Support\Flare\CensorPersonalData;
 use FluxErp\Support\MediaLibrary\ImageGenerators\Image as ImageGenerator;
 use FluxErp\Support\MediaLibrary\ImageGenerators\Pdf as PdfGenerator;
+use FluxErp\Support\Payroll\PayrollTargetManager;
 use GuzzleHttp\Client;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Bus\Dispatcher;
@@ -125,6 +127,12 @@ class FluxServiceProvider extends ServiceProvider
         $this->bootRoutes();
         $this->bootMeilisearchClient();
 
+        resolve_static(
+            Media::class,
+            'addGlobalScope',
+            ['scope' => app(PayrollRunMediaScope::class)]
+        );
+
         ProductType::register(
             name: 'product',
             class: Product::class,
@@ -159,6 +167,7 @@ class FluxServiceProvider extends ServiceProvider
 
         $this->app->singleton(AssetManager::class);
         $this->app->singleton(MailDriverManager::class);
+        $this->app->singleton(PayrollTargetManager::class);
         $this->app->singleton(ProductTypeManager::class);
         $this->app->scoped(
             'flux.document-templates',

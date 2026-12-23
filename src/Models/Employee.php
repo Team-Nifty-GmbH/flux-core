@@ -24,6 +24,7 @@ use FluxErp\Traits\Model\LogsActivity;
 use FluxErp\Traits\Model\Printable;
 use FluxErp\Traits\Model\SoftDeletes;
 use FluxErp\Traits\Scout\Searchable;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -64,7 +65,7 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
             }
 
             if ($employee->isDirty('iban') && ! is_null($employee->iban)) {
-                $employee->iban = str_replace(' ', '', strtoupper($employee->iban));
+                $employee->iban = static::normalizeIban($employee->iban);
             }
         });
 
@@ -86,6 +87,11 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
                 $employee->syncWorkTimes();
             }
         });
+    }
+
+    public static function normalizeIban(string $iban): string
+    {
+        return str_replace(' ', '', strtoupper($iban));
     }
 
     protected function casts(): array
@@ -129,6 +135,11 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
     public function employeeBalanceAdjustments(): HasMany
     {
         return $this->hasMany(EmployeeBalanceAdjustment::class);
+    }
+
+    public function employeeChangeRequests(): HasMany
+    {
+        return $this->hasMany(EmployeeChangeRequest::class);
     }
 
     public function employeeDays(): HasMany
@@ -338,6 +349,9 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
             );
         }
 
+        // Rounded up to the next half day: configured half days stay and no fraction of a day is lost
+        $totalDays = bcdiv(bcceil(bcmul(bcround($totalDays, 2), 2)), 2, 1);
+
         if ($includeAdjustments) {
             $maxEffectiveDate ??= $end;
             $adjustments = $this->employeeBalanceAdjustments()
@@ -501,6 +515,11 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
                 ->first();
     }
 
+    public function isDocumentOwnedBy(?Authenticatable $user): bool
+    {
+        return $user instanceof User && $this->user_id === $user->getKey();
+    }
+
     public function isEmployed(CarbonInterface $date): bool
     {
         return (! $this->employment_date || $this->employment_date->lte($date))
@@ -569,12 +588,12 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
         $days = $workTimes->clone()
             ->where('is_daily_work_time', true)
             ->where('is_locked', true)
-            ->get(['id', 'employee_id', 'user_id', 'started_at'])
+            ->get(['id', 'employee_id', 'user_id', 'started_at', 'is_pause', 'parent_id'])
             ->flatMap(fn (WorkTime $workTime) => [
-                [$workTime->employee_id, $workTime->started_at->toDateString()],
+                [$workTime->employee_id, $date = $workTime->employeeDayDate($workTime->started_at)],
                 [
                     $this->user_id && $workTime->user_id == $this->user_id ? $this->getKey() : null,
-                    $workTime->started_at->toDateString(),
+                    $date,
                 ],
             ])
             ->filter(fn (array $day) => $day[0])

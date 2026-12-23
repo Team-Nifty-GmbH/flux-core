@@ -24,7 +24,7 @@ class CreateDiscount extends FluxAction
     {
         $orderColumn = Arr::pull($this->data, 'order_column');
 
-        $discount = app(Discount::class, ['attributes' => $this->data]);
+        $discount = app(Discount::class, ['attributes' => $this->getData()]);
         $discount->save();
 
         if ($orderColumn) {
@@ -40,12 +40,20 @@ class CreateDiscount extends FluxAction
         parent::validateData();
 
         // Check discount is max 1 if is_percentage = true
-        if ($this->data['is_percentage']
-            && $this->data['discount'] > 1
+        if ($this->getData('is_percentage')
+            && $this->getData('discount') > 1
         ) {
             throw ValidationException::withMessages([
                 'discount' => [__('validation.max', ['attribute' => 'discount', 'max' => 1])],
-            ])->errorBag('createDiscount');
+            ])
+                ->errorBag('createDiscount');
+        }
+
+        if (app(Discount::class, ['attributes' => $this->getData()])->belongsToLockedOrder()) {
+            throw ValidationException::withMessages([
+                'is_locked' => ['Order is locked'],
+            ])
+                ->errorBag('createDiscount');
         }
     }
 }
