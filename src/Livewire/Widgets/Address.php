@@ -33,6 +33,13 @@ class Address extends Component
             ])
             ->first();
 
+        // The widget loads lazily, the address can be deleted before its request arrives.
+        if (! $address) {
+            $this->skipRender();
+
+            return;
+        }
+
         $this->address = $address->toArray();
         $this->address['avatar'] = $address->getAvatarUrl();
         $this->address['label'] = $address->getLabel();

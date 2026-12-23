@@ -72,6 +72,10 @@ class Employee extends Component
                 ->wireModel('employee.id'),
             TabButton::make('employee.general')
                 ->text(__('General')),
+            TabButton::make('employee.salary')
+                ->text(__('Salary'))
+                ->isLivewireComponent()
+                ->wireModel('employee.id'),
             TabButton::make('employee.absence-requests')
                 ->text(__('Absence Requests'))
                 ->isLivewireComponent()
@@ -92,8 +96,20 @@ class Employee extends Component
                 ->text(__('Attachments'))
                 ->isLivewireComponent()
                 ->wireModel('employee.id'),
+            TabButton::make('employee.documents')
+                ->text(__('Personnel file'))
+                ->isLivewireComponent()
+                ->wireModel('employee.id'),
             TabButton::make('employee.comments')
                 ->text(__('Comments'))
+                ->isLivewireComponent()
+                ->wireModel('employee.id'),
+            TabButton::make('employee.change-requests')
+                ->text(__('Change Requests'))
+                ->isLivewireComponent()
+                ->wireModel('employee.id'),
+            TabButton::make('employee.activities')
+                ->text(__('Activities'))
                 ->isLivewireComponent()
                 ->wireModel('employee.id'),
         ];
