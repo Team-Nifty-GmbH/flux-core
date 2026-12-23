@@ -25,6 +25,10 @@ return new class() extends Migration
             $table->timestamp('updated_at')->nullable();
 
             $table->index(['employee_id', 'date']);
+            $table->unique(
+                ['work_time_id', 'work_time_surcharge_type_id'],
+                'work_time_surcharges_work_time_type_unique'
+            );
         });
     }
 

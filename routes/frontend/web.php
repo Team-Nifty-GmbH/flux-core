@@ -311,12 +311,12 @@ Route::middleware('web')
                             ->name('my-employee-profile.my-absence-request')
                             ->metadata(['model' => 'absence_request']);
 
-                        Route::get('/work-time-surcharges', WorkTimeSurcharges::class)->name('work-time-surcharges');
                         Route::get('/payroll-runs', PayrollRuns::class)->name('payroll-runs');
                         Route::get('/payroll-runs/{id}', PayrollRun::class)->where('id', '[0-9]+')
                             ->name('payroll-runs.show')
                             ->metadata(['model' => 'payroll_run']);
 
+                        Route::get('/work-time-surcharges', WorkTimeSurcharges::class)->name('work-time-surcharges');
                         Route::get('/work-times', WorkTimes::class)->name('work-times');
                     });
 

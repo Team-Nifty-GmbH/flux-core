@@ -218,6 +218,15 @@ test('surcharges keep rate and tax free flag of the type at calculation time', f
         ->and($surcharge->is_tax_free)->toBeTrue();
 });
 
+test('surcharges of a deleted type keep its name', function (): void {
+    $type = ($this->surchargeType)(['name' => 'Sunday', 'surcharge_type_enum' => SurchargeTypeEnum::Sunday]);
+    $workTime = ($this->workTime)('2026-12-06 10:00', '2026-12-06 11:00');
+
+    $type->delete();
+
+    expect(($this->minutes)($workTime))->toBe([['Sunday', '2026-12-06', 60]]);
+});
+
 test('inactive types, open and unlocked work times get no surcharges', function (): void {
     ($this->surchargeType)([
         'name' => 'Sunday',
@@ -355,3 +364,22 @@ test('a partial update may change one end of a time window', function (): void {
     expect($type->refresh()->time_from)->toStartWith('20:00')
         ->and($type->time_to)->toStartWith('06:00');
 });
+
+test('a partial update cannot leave half a fixed date', function (array $data): void {
+    $type = ($this->surchargeType)([
+        'name' => 'Christmas',
+        'surcharge_type_enum' => SurchargeTypeEnum::Date,
+        'month' => 12,
+        'day' => 25,
+    ]);
+
+    expect(fn () => UpdateWorkTimeSurchargeType::make(array_merge(['id' => $type->getKey()], $data))
+        ->validate()
+        ->execute()
+    )->toThrow(ValidationException::class)
+        ->and($type->refresh()->month)->toBe(12)
+        ->and($type->day)->toBe(25);
+})->with([
+    'month removed' => [['month' => null]],
+    'day removed' => [['day' => null]],
+]);

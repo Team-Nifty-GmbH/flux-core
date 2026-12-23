@@ -7,6 +7,7 @@ use FluxErp\Actions\EmployeeDay\CloseEmployeeDay;
 use FluxErp\Actions\WorkTime\UpdateWorkTime;
 use FluxErp\Contracts\Calendarable;
 use FluxErp\Contracts\Targetable;
+use FluxErp\Enums\SurchargeTypeEnum;
 use FluxErp\Models\Pivots\EmployeeDayWorkTime;
 use FluxErp\Support\Calculation\Rounding;
 use FluxErp\Traits\Model\Filterable;
@@ -421,6 +422,9 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
         }
 
         $locationId = $this->employee()->value('location_id');
+        $hasHolidayType = $types->contains(
+            fn (WorkTimeSurchargeType $type): bool => $type->surcharge_type_enum?->value === SurchargeTypeEnum::Holiday
+        );
         $holidays = [];
         $seconds = [];
 
@@ -434,9 +438,8 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
             for ($i = 0; $i < $cuts->count() - 1; $i++) {
                 $start = $cuts[$i];
                 $date = $start->toDateString();
-                $holidays[$date] ??= resolve_static(Holiday::class, 'query')
+                $holidays[$date] ??= $hasHolidayType && resolve_static(Holiday::class, 'query')
                     ->isHoliday($start, $locationId)
-                    ->where('is_active', true)
                     ->where('is_half_day', false)
                     ->exists();
 
