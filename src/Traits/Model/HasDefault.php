@@ -90,7 +90,7 @@ trait HasDefault
 
     protected static function forgetCachedDefault(Model $model): void
     {
-        $forget = fn () => Cache::memo()->forget('default_' . morph_alias(static::class));
+        $forget = fn (): bool => Cache::memo()->forget('default_' . morph_alias(static::class));
 
         $forget();
         $model->getConnection()->afterCommit($forget);
