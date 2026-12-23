@@ -6,6 +6,7 @@ use Closure;
 use FluxErp\Models\AbsenceRequest;
 use FluxErp\Models\Employee;
 use FluxErp\Models\EmployeeBalanceAdjustment;
+use FluxErp\Models\EmployeeChangeRequest;
 use FluxErp\Models\EmployeeDay;
 use FluxErp\Models\Permission;
 use FluxErp\Models\Pivots\EmployeeWorkTimeModel;
@@ -55,6 +56,7 @@ class SearchModelPermission
         AbsenceRequest::class,
         Employee::class,
         EmployeeBalanceAdjustment::class,
+        EmployeeChangeRequest::class,
         EmployeeDay::class,
         EmployeeWorkTimeModel::class,
         WorkTime::class,

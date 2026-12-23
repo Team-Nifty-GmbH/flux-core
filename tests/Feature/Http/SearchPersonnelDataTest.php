@@ -83,6 +83,7 @@ test('other personnel models are not searchable without the personnel data permi
 })->with([
     'absence_request',
     'employee_balance_adjustment',
+    'employee_change_request',
     'employee_day',
     'work_time',
     'work_time_surcharge',
