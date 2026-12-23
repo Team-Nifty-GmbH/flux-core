@@ -46,6 +46,7 @@ use FluxErp\Livewire\HumanResources\EmployeeDays;
 use FluxErp\Livewire\HumanResources\Employees;
 use FluxErp\Livewire\HumanResources\PayrollRuns;
 use FluxErp\Livewire\HumanResources\WorkTimes;
+use FluxErp\Livewire\HumanResources\WorkTimeSurcharges;
 use FluxErp\Livewire\Lead\Lead;
 use FluxErp\Livewire\Lead\LeadList;
 use FluxErp\Livewire\Mail\Mail;
@@ -135,6 +136,7 @@ use FluxErp\Livewire\Settings\WageTypes;
 use FluxErp\Livewire\Settings\Warehouses;
 use FluxErp\Livewire\Settings\WorkTimeModel;
 use FluxErp\Livewire\Settings\WorkTimeModels;
+use FluxErp\Livewire\Settings\WorkTimeSurchargeTypes;
 use FluxErp\Livewire\Settings\WorkTimeTypes;
 use FluxErp\Livewire\Task\Task;
 use FluxErp\Livewire\Task\TaskList;
@@ -314,6 +316,7 @@ Route::middleware('web')
                             ->name('payroll-runs.show')
                             ->metadata(['model' => 'payroll_run']);
 
+                        Route::get('/work-time-surcharges', WorkTimeSurcharges::class)->name('work-time-surcharges');
                         Route::get('/work-times', WorkTimes::class)->name('work-times');
                     });
 
@@ -406,6 +409,7 @@ Route::middleware('web')
                         Route::get('/work-time-model/{id}', WorkTimeModel::class)->where('id', '[0-9]+')->name('work-time-model')
                             ->metadata(['model' => 'work_time_model']);
                         Route::get('/work-time-models', WorkTimeModels::class)->name('work-time-models');
+                        Route::get('/work-time-surcharge-types', WorkTimeSurchargeTypes::class)->name('work-time-surcharge-types');
                         Route::get('/work-time-types', WorkTimeTypes::class)->name('work-time-types');
                     });
 
