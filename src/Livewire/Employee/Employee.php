@@ -88,6 +88,10 @@ class Employee extends Component
                 ->text(__('Employee Days'))
                 ->isLivewireComponent()
                 ->wireModel('employee.id'),
+            TabButton::make('employee.work-time-surcharges')
+                ->text(__('Work Time Surcharges'))
+                ->isLivewireComponent()
+                ->wireModel('employee.id'),
             TabButton::make('employee.attachments')
                 ->text(__('Attachments'))
                 ->isLivewireComponent()
