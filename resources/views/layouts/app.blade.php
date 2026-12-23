@@ -11,7 +11,7 @@
     lang="{{ str_replace('_', '-', app()->getLocale()) }}"
 >
 <head>
-    <title>{{ $title ?? config('app.name', 'Flux ERP') }}</title>
+    <title>{{ $title ?? config('app.name', 'nuxbe') }}</title>
     <x-flux::layouts.head.head />
 </head>
 <body

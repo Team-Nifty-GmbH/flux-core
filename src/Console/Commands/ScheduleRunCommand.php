@@ -105,14 +105,28 @@ class ScheduleRunCommand extends BaseScheduleRunCommand
                 $nextRunDate = now($timezone)->addMonthNoOverflow()->endOfMonth()
                     ->setTime((int) $parts[1], (int) $parts[0]);
             } else {
-                $nextRunDate = (new CronExpression($event->expression))->getNextRunDate(now($timezone));
+                $nextRunDate = resolve_static(
+                    ScheduleModel::class,
+                    'nextValidRunDate',
+                    [new CronExpression($event->expression), $repeatable->cron, now($timezone)]
+                );
             }
 
+            $isOverdue = $repeatable->due_at
+                && ! $event->isDue($this->laravel)
+                && $repeatable->due_at->lessThan(now());
+
+            // A due_at outside the between / unlessBetween window is no missed run, only a
+            // date the scheduler never reaches. Move it to the next valid tick instead of
+            // catching it up at the next moment the window opens.
+            $dueAtOutsideWindow = $isOverdue && ! resolve_static(
+                ScheduleModel::class,
+                'passesTimeConstraint',
+                [$repeatable->cron, $repeatable->due_at->copy()->setTimezone($timezone)]
+            );
+
             // Mark event as overdue
-            if ($repeatable->due_at &&
-                ! $event->isDue($this->laravel)
-                && $repeatable->due_at->lessThan(now())
-            ) {
+            if ($isOverdue && ! $dueAtOutsideWindow) {
                 $overdueEvents[] = $event;
 
                 // Only skip past the natural next occurrence when due_at was NOT a
@@ -146,13 +160,21 @@ class ScheduleRunCommand extends BaseScheduleRunCommand
                         $nextRunDate = $nextRunDate->copy()->addMonthNoOverflow()->endOfMonth()
                             ->setTime((int) $parts[1], (int) $parts[0]);
                     } else {
-                        $nextRunDate = (new CronExpression($event->expression))->getNextRunDate($nextRunDate);
+                        $nextRunDate = resolve_static(
+                            ScheduleModel::class,
+                            'nextValidRunDate',
+                            [new CronExpression($event->expression), $repeatable->cron, $nextRunDate]
+                        );
                     }
                 }
             }
 
             // The cron is evaluated in the schedule timezone, due_at is stored in app.timezone.
             $nextRunDate = Carbon::instance($nextRunDate)->setTimezone(config('app.timezone'));
+
+            if ($dueAtOutsideWindow) {
+                $repeatable->due_at = $nextRunDate;
+            }
 
             $repeatable->cron_expression = $event->expression;
             $repeatable->save();

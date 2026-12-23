@@ -58,6 +58,7 @@ abstract class PaymentState extends EndableState implements HasFrontendFormatter
                 [
                     [
                         Open::class,
+                        PartialPaid::class,
                         Overpaid::class,
                     ],
                     InOpenPaymentRun::class,
