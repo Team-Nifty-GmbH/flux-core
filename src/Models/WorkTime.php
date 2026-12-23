@@ -500,6 +500,59 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
             ->toDateString();
     }
 
+    /**
+     * The start and end as they were first recorded, and every later change to the times, read from the activity log.
+     * A recorded time is null when the log does not contain it (anymore).
+     */
+    public function timeHistory(): array
+    {
+        $recorded = ['started_at' => null, 'ended_at' => null];
+        $corrections = [];
+
+        foreach ($this->activitiesAsSubject->sortBy('id') as $activity) {
+            // Entries written before activitylog v5 keep their values in properties.
+            $logged = blank($activity->attribute_changes) ? $activity->properties : $activity->attribute_changes;
+            $changes = [];
+
+            foreach (array_keys($recorded) as $attribute) {
+                if (! array_key_exists($attribute, data_get($logged, 'attributes') ?? [])) {
+                    continue;
+                }
+
+                $old = data_get($logged, 'old.' . $attribute);
+                $old = $old ? Carbon::parse($old)->setTimezone(config('app.timezone')) : null;
+                $new = data_get($logged, 'attributes.' . $attribute);
+                $new = $new ? Carbon::parse($new)->setTimezone(config('app.timezone')) : null;
+
+                if (is_null($old) && is_null($recorded[$attribute])) {
+                    // Clocking out fills the empty end, that is a recording as well.
+                    $recorded[$attribute] = $new;
+                } elseif ($old?->format('Y-m-d H:i') !== $new?->format('Y-m-d H:i')) {
+                    // Edit forms work without seconds, losing them is no correction.
+                    $changes[$attribute] = ['old' => $old, 'new' => $new];
+                }
+            }
+
+            $oldPause = (int) data_get($logged, 'old.paused_time_ms');
+            $newPause = (int) (data_get($logged, 'attributes.paused_time_ms') ?? $oldPause);
+
+            if ($activity->event === 'updated' && $oldPause !== $newPause) {
+                $changes['paused_time_ms'] = ['old' => $oldPause, 'new' => $newPause];
+            }
+
+            if ($changes || in_array($activity->event, ['deleted', 'restored'])) {
+                $corrections[] = [
+                    'event' => $activity->event,
+                    'causer' => $activity->causer,
+                    'created_at' => $activity->created_at,
+                    'changes' => $changes,
+                ];
+            }
+        }
+
+        return array_merge($recorded, ['corrections' => $corrections]);
+    }
+
     public function toCalendarEvent(?array $info = null): array
     {
         return [

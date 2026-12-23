@@ -90,6 +90,56 @@ class Schedule extends FluxModel
     }
 
     /**
+     * The next cron tick after $from that also passes the between / unlessBetween window.
+     * Laravel applies that window as a filter only, the cron expression does not know it.
+     */
+    public static function nextValidRunDate(CronExpression $cron, ?array $config, DateTimeInterface $from): Carbon
+    {
+        $first = $next = Carbon::instance($cron->getNextRunDate($from));
+
+        // ponytail: walks tick by tick, capped at a week of minute ticks
+        for ($i = 0; $i < 10080; $i++) {
+            if (static::passesTimeConstraint($config, $next)) {
+                return $next;
+            }
+
+            $next = Carbon::instance($cron->getNextRunDate($next));
+        }
+
+        return $first;
+    }
+
+    /**
+     * Mirrors Laravel's between / unlessBetween filter for an arbitrary tick,
+     * given in the schedule timezone. Both ends are inclusive.
+     */
+    public static function passesTimeConstraint(?array $config, DateTimeInterface $tick): bool
+    {
+        $method = data_get($config, 'methods.timeConstraint');
+
+        if (! in_array($method, [FrequenciesEnum::Between->value, FrequenciesEnum::UnlessBetween->value], true)) {
+            return true;
+        }
+
+        $start = data_get($config, 'parameters.timeConstraint.0');
+        $end = data_get($config, 'parameters.timeConstraint.1');
+
+        if (blank($start) || blank($end)) {
+            return true;
+        }
+
+        $time = Carbon::instance($tick)->format('H:i:s');
+        $start = Carbon::parse($start)->format('H:i:s');
+        $end = Carbon::parse($end)->format('H:i:s');
+
+        $inWindow = $start <= $end
+            ? $time >= $start && $time <= $end
+            : $time >= $start || $time <= $end;
+
+        return $method === FrequenciesEnum::Between->value ? $inWindow : ! $inWindow;
+    }
+
+    /**
      * The end of the period that starts on $start, based on the schedule frequency.
      *
      * Single source of truth for consumers that derive a period from a schedule
