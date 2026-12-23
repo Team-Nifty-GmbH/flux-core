@@ -5,7 +5,6 @@ namespace FluxErp\Models;
 use FluxErp\Traits\Model\HasUserModification;
 use FluxErp\Traits\Model\HasUuid;
 use FluxErp\Traits\Model\SoftDeletes;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class WageType extends FluxModel
 {
@@ -39,10 +38,5 @@ class WageType extends FluxModel
             'is_base_salary' => 'boolean',
             'is_hourly_wage' => 'boolean',
         ];
-    }
-
-    public function salaryComponents(): HasMany
-    {
-        return $this->hasMany(SalaryComponent::class);
     }
 }

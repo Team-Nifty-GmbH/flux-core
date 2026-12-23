@@ -2,6 +2,7 @@
 
 namespace FluxErp\Models;
 
+use FluxErp\Contracts\ExcludedFromSearch;
 use FluxErp\Enums\PayrollRunStateEnum;
 use FluxErp\Traits\Model\HasTenantAssignment;
 use FluxErp\Traits\Model\HasUserModification;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Spatie\MediaLibrary\HasMedia;
 
-class PayrollRun extends FluxModel implements HasMedia
+class PayrollRun extends FluxModel implements ExcludedFromSearch, HasMedia
 {
     use HasTenantAssignment, HasUserModification, HasUuid, InteractsWithMedia;
 

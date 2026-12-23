@@ -53,9 +53,18 @@
                     color="primary"
                     icon="lock-closed"
                     wire:click="close()"
-                    wire:flux-confirm.type.warning="{{ __('Close payroll run?|A closed payroll run can no longer be recalculated or deleted.|Cancel|Close payroll run') }}"
+                    wire:flux-confirm.type.warning="{{ __('Close payroll run?|A closed payroll run can no longer be recalculated or deleted. It can be reopened until it is exported.|Cancel|Close payroll run') }}"
                 />
             </div>
+        @elseif (! $payrollRunForm->exported_at)
+            <x-button
+                :text="__('Reopen payroll run')"
+                color="secondary"
+                light
+                icon="lock-open"
+                wire:click="reopen()"
+                wire:flux-confirm.type.warning="{{ __('Reopen payroll run?|The absences are taken again when the payroll run is closed.|Cancel|Reopen payroll run') }}"
+            />
         @endif
     </div>
 

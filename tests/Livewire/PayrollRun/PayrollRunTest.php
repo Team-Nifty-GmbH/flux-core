@@ -5,6 +5,7 @@ use FluxErp\Actions\PayrollRun\ClosePayrollRun;
 use FluxErp\Actions\PayrollRun\CreatePayrollRun;
 use FluxErp\Actions\PayrollRun\DeletePayrollRun;
 use FluxErp\Actions\PayrollRun\ExportPayrollRun;
+use FluxErp\Actions\PayrollRun\ReopenPayrollRun;
 use FluxErp\Contracts\PayrollTarget;
 use FluxErp\Enums\EmployeeCanCreateEnum;
 use FluxErp\Enums\PayrollRunStateEnum;
@@ -260,4 +261,26 @@ test('a closed run lists its frozen absences', function (): void {
             'days' => '2.00',
             'hours' => '16.00',
         ]));
+});
+
+test('reopen makes a closed run editable again', function (): void {
+    Livewire::test(PayrollRunView::class, ['id' => $this->payrollRun->getKey()])
+        ->call('close')
+        ->assertSee(__('Reopen payroll run'))
+        ->call('reopen')
+        ->assertHasNoErrors()
+        ->assertReturned(true)
+        ->assertSet('payrollRunForm.state', PayrollRunStateEnum::Open->value)
+        ->assertSee(__('Recalculate'));
+});
+
+test('reopen is refused without its permission', function (): void {
+    Permission::findOrCreate('action.' . ReopenPayrollRun::name(), 'web');
+    ClosePayrollRun::make(['id' => $this->payrollRun->getKey()])->validate()->execute();
+
+    Livewire::test(PayrollRunView::class, ['id' => $this->payrollRun->getKey()])
+        ->call('reopen')
+        ->assertReturned(false);
+
+    expect($this->payrollRun->refresh()->state)->toBe(PayrollRunStateEnum::Closed);
 });

@@ -180,6 +180,7 @@ use FluxErp\Actions\PayrollRun\ClosePayrollRun;
 use FluxErp\Actions\PayrollRun\CreatePayrollRun;
 use FluxErp\Actions\PayrollRun\DeletePayrollRun;
 use FluxErp\Actions\PayrollRun\ExportPayrollRun;
+use FluxErp\Actions\PayrollRun\ReopenPayrollRun;
 use FluxErp\Actions\Permission\CreatePermission;
 use FluxErp\Actions\Permission\DeletePermission;
 use FluxErp\Actions\Permission\UpdateUserPermissions;
@@ -952,6 +953,7 @@ Route::prefix('api')
                 Route::post('/payroll-runs/calculate', CalculatePayrollRun::class);
                 Route::post('/payroll-runs/close', ClosePayrollRun::class);
                 Route::post('/payroll-runs/export', ExportPayrollRun::class);
+                Route::post('/payroll-runs/reopen', ReopenPayrollRun::class);
                 Route::delete('/payroll-runs/{id}', DeletePayrollRun::class);
 
                 // Permissions

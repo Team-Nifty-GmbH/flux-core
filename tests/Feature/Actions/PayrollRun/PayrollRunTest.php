@@ -6,6 +6,7 @@ use FluxErp\Actions\PayrollRun\ClosePayrollRun;
 use FluxErp\Actions\PayrollRun\CreatePayrollRun;
 use FluxErp\Actions\PayrollRun\DeletePayrollRun;
 use FluxErp\Actions\PayrollRun\ExportPayrollRun;
+use FluxErp\Actions\PayrollRun\ReopenPayrollRun;
 use FluxErp\Contracts\PayrollTarget;
 use FluxErp\Enums\AbsenceRequestDayPartEnum;
 use FluxErp\Enums\AbsenceRequestStateEnum;
@@ -955,4 +956,44 @@ test('a run without base salary lines closes without a marked wage type', functi
     ]);
 
     expect(closePayrollRun(createPayrollRun())->state)->toBe(PayrollRunStateEnum::Closed);
+});
+
+test('a closed run can be reopened, corrected and closed again until it is exported', function (): void {
+    $employee = absenceEmployee();
+    $absenceRequest = absenceRequest(
+        $employee,
+        absenceType(),
+        '2026-03-02',
+        '2026-03-03',
+        AbsenceRequestStateEnum::Approved
+    );
+    $run = closePayrollRun(createPayrollRun());
+
+    $run = ReopenPayrollRun::make(['id' => $run->getKey()])->validate()->execute();
+
+    expect($run->state)->toBe(PayrollRunStateEnum::Open)
+        ->and($run->closed_at)->toBeNull()
+        ->and($run->closed_by_id)->toBeNull()
+        ->and($run->absences()->count())->toBe(0);
+
+    $employee->update(['base_salary' => 3500]);
+    $run = closePayrollRun($run);
+
+    expect($run->state)->toBe(PayrollRunStateEnum::Closed)
+        ->and((float) $run->lines()->sole()->amount)->toBe(3500.0)
+        ->and($run->absences()->sole()->absence_request_id)->toBe($absenceRequest->getKey());
+
+    $run->update(['exported_at' => now()]);
+
+    expect(fn () => ReopenPayrollRun::make(['id' => $run->getKey()])->validate()->execute())
+        ->toThrow(ValidationException::class)
+        ->and($run->refresh()->state)->toBe(PayrollRunStateEnum::Closed);
+});
+
+test('an open run can not be reopened', function (): void {
+    payrollEmployee();
+    $run = createPayrollRun();
+
+    expect(fn () => ReopenPayrollRun::make(['id' => $run->getKey()])->validate()->execute())
+        ->toThrow(ValidationException::class);
 });

@@ -2,9 +2,10 @@
 
 namespace FluxErp\Models;
 
+use FluxErp\Contracts\ExcludedFromSearch;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class PayrollRunLine extends FluxModel
+class PayrollRunLine extends FluxModel implements ExcludedFromSearch
 {
     public $timestamps = false;
 

@@ -5,6 +5,7 @@ namespace FluxErp\Livewire\PayrollRun;
 use FluxErp\Actions\PayrollRun\CalculatePayrollRun;
 use FluxErp\Actions\PayrollRun\ClosePayrollRun;
 use FluxErp\Actions\PayrollRun\ExportPayrollRun;
+use FluxErp\Actions\PayrollRun\ReopenPayrollRun;
 use FluxErp\Livewire\Forms\PayrollRunForm;
 use FluxErp\Models\Media;
 use FluxErp\Models\PayrollRun as PayrollRunModel;
@@ -142,6 +143,28 @@ class PayrollRun extends Component
         $this->dispatch('dataTableReload');
         $this->toast()
             ->success(__(':model recalculated', ['model' => __('Payroll Run')]))
+            ->send();
+
+        return true;
+    }
+
+    public function reopen(): bool
+    {
+        try {
+            ReopenPayrollRun::make(['id' => $this->payrollRunForm->id])
+                ->checkPermission()
+                ->validate()
+                ->execute();
+        } catch (ValidationException|UnauthorizedException $e) {
+            exception_to_notifications($e, $this);
+
+            return false;
+        }
+
+        $this->refreshForm();
+        $this->dispatch('dataTableReload');
+        $this->toast()
+            ->success(__(':model reopened', ['model' => __('Payroll Run')]))
             ->send();
 
         return true;
