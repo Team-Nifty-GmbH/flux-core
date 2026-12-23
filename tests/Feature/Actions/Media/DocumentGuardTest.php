@@ -11,6 +11,7 @@ use FluxErp\Enums\DocumentReviewStateEnum;
 use FluxErp\Models\DocumentType;
 use FluxErp\Models\Employee;
 use FluxErp\Models\Media;
+use FluxErp\Models\Permission;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -125,6 +126,8 @@ test('documents are not part of the media of a record', function (): void {
 });
 
 test('documents cannot be probed through relation filters in the search', function (array $payload): void {
+    $this->user->givePermissionTo(Permission::findOrCreate('search.personnel-data', 'web'));
+
     $response = $this->post(
         route('search', Employee::class),
         array_merge(['search' => 'Test', 'searchFields' => ['name']], $payload)
