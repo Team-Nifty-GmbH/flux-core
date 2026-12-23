@@ -62,6 +62,17 @@ class ChangeRequests extends EmployeeChangeRequestList
     #[Renderless]
     public function show(int $id): void
     {
+        if (! resolve_static(ApproveEmployeeChangeRequest::class, 'canPerformAction', [false])
+            && ! resolve_static(RejectEmployeeChangeRequest::class, 'canPerformAction', [false])
+        ) {
+            exception_to_notifications(
+                UnauthorizedException::forPermissions(['action.' . ApproveEmployeeChangeRequest::name()]),
+                $this
+            );
+
+            return;
+        }
+
         $changeRequest = resolve_static(EmployeeChangeRequest::class, 'query')
             ->whereKey($id)
             ->where('employee_id', $this->employeeId)

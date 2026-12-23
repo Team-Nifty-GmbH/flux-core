@@ -371,3 +371,28 @@ test('approving applies only the changeable attributes of a request', function (
     expect($employee->street)->toBe('Neuweg 2')
         ->and($employee->base_salary)->not->toEqual(99999);
 });
+
+test('approving a changed salutation applies it', function (): void {
+    $this->employee->update(['salutation' => 'mr']);
+    $changeRequest = ($this->propose)(['salutation' => 'mrs']);
+
+    ApproveEmployeeChangeRequest::make(['id' => $changeRequest->getKey()])
+        ->actingAs($this->supervisorUser)
+        ->validate()
+        ->execute();
+
+    expect($this->employee->refresh()->getRawOriginal('salutation'))->toBe('mrs');
+});
+
+test('a supervisor who may not approve is skipped for the users who may', function (): void {
+    $hrUser = User::factory()->create(['is_active' => true]);
+    $hrUser->givePermissionTo([
+        Permission::findOrCreate('action.' . ApproveEmployeeChangeRequest::name(), 'web'),
+        Permission::findOrCreate('action.' . UpdateEmployee::name(), 'web'),
+    ]);
+
+    ($this->propose)(['street' => 'Neuweg 2']);
+
+    Notification::assertSentTo($hrUser, EmployeeChangeRequestCreatedNotification::class);
+    Notification::assertNotSentTo($this->supervisorUser, EmployeeChangeRequestCreatedNotification::class);
+});

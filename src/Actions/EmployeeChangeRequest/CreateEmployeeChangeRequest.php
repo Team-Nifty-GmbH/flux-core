@@ -2,10 +2,12 @@
 
 namespace FluxErp\Actions\EmployeeChangeRequest;
 
+use FluxErp\Actions\Employee\UpdateEmployee;
 use FluxErp\Actions\FluxAction;
 use FluxErp\Enums\EmployeeChangeRequestStateEnum;
 use FluxErp\Models\Employee;
 use FluxErp\Models\EmployeeChangeRequest;
+use FluxErp\Models\Permission;
 use FluxErp\Models\User;
 use FluxErp\Notifications\Employee\EmployeeChangeRequestCreatedNotification;
 use FluxErp\Rulesets\EmployeeChangeRequest\CreateEmployeeChangeRequestRuleset;
@@ -65,6 +67,7 @@ class CreateEmployeeChangeRequest extends FluxAction
             ->first(
                 fn (?User $user): bool => $user?->is_active
                     && $user->getKey() !== $authId
+                    && $this->canApprove($user)
             );
 
         Notification::send(
@@ -75,6 +78,17 @@ class CreateEmployeeChangeRequest extends FluxAction
         return $changeRequest->refresh();
     }
 
+    protected function canApprove(User $user): bool
+    {
+        return collect([ApproveEmployeeChangeRequest::name(), UpdateEmployee::name()])
+            ->every(
+                fn (string $action): bool => $user->can('action.' . $action)
+                    || resolve_static(Permission::class, 'query')
+                        ->where('name', 'action.' . $action)
+                        ->doesntExist()
+            );
+    }
+
     protected function usersAllowedToApprove(?int $exceptUserId): Collection
     {
         try {
@@ -82,7 +96,9 @@ class CreateEmployeeChangeRequest extends FluxAction
                 ->permission('action.' . ApproveEmployeeChangeRequest::name())
                 ->where('is_active', true)
                 ->whereKeyNot($exceptUserId)
-                ->get();
+                ->get()
+                ->filter(fn (User $user): bool => $this->canApprove($user))
+                ->values();
         } catch (PermissionDoesNotExist) {
             return collect();
         }

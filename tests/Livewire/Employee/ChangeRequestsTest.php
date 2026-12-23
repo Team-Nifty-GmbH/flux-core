@@ -1,9 +1,12 @@
 <?php
 
+use FluxErp\Actions\EmployeeChangeRequest\ApproveEmployeeChangeRequest;
 use FluxErp\Actions\EmployeeChangeRequest\CreateEmployeeChangeRequest;
+use FluxErp\Actions\EmployeeChangeRequest\RejectEmployeeChangeRequest;
 use FluxErp\Enums\EmployeeChangeRequestStateEnum;
 use FluxErp\Livewire\Employee\ChangeRequests;
 use FluxErp\Models\Employee;
+use FluxErp\Models\Permission;
 use FluxErp\Models\User;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
@@ -154,4 +157,19 @@ test('does not accept another employee from the client', function (): void {
         )
             ->set('employeeId', $otherEmployee->getKey())
     )->toThrow(CannotUpdateLockedPropertyException::class);
+});
+
+test('show discloses nothing without the permission to decide', function (): void {
+    Permission::findOrCreate('action.' . ApproveEmployeeChangeRequest::name(), 'web');
+    Permission::findOrCreate('action.' . RejectEmployeeChangeRequest::name(), 'web');
+
+    Livewire::test(ChangeRequests::class, ['employeeId' => $this->employee->getKey()])
+        ->call('show', $this->changeRequest->getKey())
+        ->assertSet('changeRequest', []);
+
+    $this->user->givePermissionTo('action.' . RejectEmployeeChangeRequest::name());
+
+    Livewire::test(ChangeRequests::class, ['employeeId' => $this->employee->getKey()])
+        ->call('show', $this->changeRequest->getKey())
+        ->assertSet('changeRequest.id', $this->changeRequest->getKey());
 });

@@ -56,6 +56,7 @@ class EmployeeChangeRequest extends FluxModel
         $value = match (true) {
             $value instanceof DateTimeInterface => $value->format('Y-m-d'),
             $value instanceof BackedEnum => $value->value,
+            is_object($value) && property_exists($value, 'value') => $value->value,
             default => $value,
         };
         $value = trim((string) $value);

@@ -62,9 +62,11 @@ test('does not show encrypted attributes logged before they were encrypted', fun
         ])
         ->log('updated');
 
-    Livewire::actingAs($this->user)
+    $component = Livewire::actingAs($this->user)
         ->test(Activities::class, ['modelId' => $employee->getKey()])
         ->assertOk()
         ->assertSee('Musterfrau')
         ->assertDontSee('150590');
+
+    expect(json_encode($component->get('activities')))->not->toContain('150590');
 });

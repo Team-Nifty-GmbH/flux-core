@@ -1,8 +1,10 @@
 <?php
 
+use FluxErp\Actions\Employee\UpdateEmployee;
 use FluxErp\Jobs\SendEmployeeDeadlineRemindersJob;
 use FluxErp\Models\Employee;
 use FluxErp\Models\EmployeeDepartment;
+use FluxErp\Models\Permission;
 use FluxErp\Models\User;
 use FluxErp\Notifications\Employee\EmployeeDeadlineNotification;
 use Illuminate\Support\Facades\Notification;
@@ -215,4 +217,20 @@ test('a reminder that could not be sent is not marked as sent', function (): voi
                 ->count()
         )
         ->toBe(0);
+});
+
+test('without a supervisor or manager the users who may update employees are reminded', function (): void {
+    $hrUser = User::factory()->create(['is_active' => true]);
+    $hrUser->givePermissionTo(Permission::findOrCreate('action.' . UpdateEmployee::name(), 'web'));
+
+    app(Employee::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'firstname' => 'Max',
+        'lastname' => 'Mustermann',
+        'work_permit_until' => now()->addDays(10)->toDateString(),
+    ]);
+
+    (new SendEmployeeDeadlineRemindersJob())->handle();
+
+    Notification::assertSentTo($hrUser, EmployeeDeadlineNotification::class);
 });

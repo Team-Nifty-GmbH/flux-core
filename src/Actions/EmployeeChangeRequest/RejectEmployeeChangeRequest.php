@@ -33,7 +33,7 @@ class RejectEmployeeChangeRequest extends FluxAction
         $user = auth()->user();
         $userId = $user instanceof User ? $user->getKey() : null;
 
-        if (! $changeRequest) {
+        if (! $changeRequest?->employee) {
             throw ValidationException::withMessages([
                 'id' => [__('The change request is no longer pending.')],
             ])
@@ -41,7 +41,7 @@ class RejectEmployeeChangeRequest extends FluxAction
         }
 
         if (
-            $changeRequest->employee?->user_id
+            $changeRequest->employee->user_id
             && $changeRequest->employee->user_id === $userId
         ) {
             throw ValidationException::withMessages([
@@ -58,7 +58,7 @@ class RejectEmployeeChangeRequest extends FluxAction
         ]);
         $changeRequest->save();
 
-        $changeRequest->employee?->user?->notify(
+        $changeRequest->employee->user?->notify(
             EmployeeChangeRequestRejectedNotification::make($changeRequest->withoutRelations())
         );
 

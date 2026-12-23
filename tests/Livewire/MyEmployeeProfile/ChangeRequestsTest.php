@@ -130,3 +130,20 @@ test('the list shows only the requests of the own employee', function (): void {
     expect(array_column($rows, 'id'))->toBe([$own->getKey()])
         ->and($rows[0]['changed_fields'])->toBe('City');
 });
+
+test('an employee with a salutation can file a request', function (): void {
+    $this->employee->update(['salutation' => 'mr']);
+
+    Livewire::test(ChangeRequests::class)
+        ->call('edit')
+        ->assertOk()
+        ->assertSet('proposal.salutation', 'mr')
+        ->set('proposal.salutation', 'mrs')
+        ->call('save')
+        ->assertOk()
+        ->assertReturned(true);
+
+    expect(EmployeeChangeRequest::query()->sole())
+        ->data->toBe(['salutation' => 'mrs'])
+        ->previous_data->toBe(['salutation' => 'mr']);
+});

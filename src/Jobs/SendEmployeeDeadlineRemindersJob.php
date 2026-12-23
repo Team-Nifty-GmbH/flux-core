@@ -3,6 +3,7 @@
 namespace FluxErp\Jobs;
 
 use Cron\CronExpression;
+use FluxErp\Actions\Employee\UpdateEmployee;
 use FluxErp\Console\Scheduling\Repeatable;
 use FluxErp\Models\Employee;
 use FluxErp\Models\User;
@@ -13,7 +14,10 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+use Spatie\Permission\Exceptions\PermissionDoesNotExist;
 
 class SendEmployeeDeadlineRemindersJob implements Repeatable, ShouldQueue
 {
@@ -45,7 +49,7 @@ class SendEmployeeDeadlineRemindersJob implements Repeatable, ShouldQueue
 
     public static function name(): string
     {
-        return class_basename(self::class);
+        return class_basename(static::class);
     }
 
     public static function parameters(): array
@@ -81,11 +85,15 @@ class SendEmployeeDeadlineRemindersJob implements Repeatable, ShouldQueue
                     ])
                         ->first(fn (?User $user): bool => (bool) $user?->is_active);
 
-                    if (! $recipient) {
+                    $recipients = $recipient
+                        ? collect([$recipient])
+                        : $this->usersAllowedToUpdateEmployees();
+
+                    if ($recipients->isEmpty()) {
                         return;
                     }
 
-                    DB::transaction(function () use ($employee, $field, $recipient): void {
+                    DB::transaction(function () use ($employee, $field, $recipients): void {
                         $isNew = DB::table('employee_deadline_reminders')
                             ->insertOrIgnore([
                                 'employee_id' => $employee->getKey(),
@@ -96,7 +104,8 @@ class SendEmployeeDeadlineRemindersJob implements Repeatable, ShouldQueue
                             ]);
 
                         if ($isNew) {
-                            $recipient->notify(
+                            Notification::send(
+                                $recipients,
                                 EmployeeDeadlineNotification::make(
                                     $employee->withoutRelations(),
                                     $field
@@ -105,6 +114,18 @@ class SendEmployeeDeadlineRemindersJob implements Repeatable, ShouldQueue
                         }
                     });
                 });
+        }
+    }
+
+    protected function usersAllowedToUpdateEmployees(): Collection
+    {
+        try {
+            return resolve_static(User::class, 'query')
+                ->permission('action.' . UpdateEmployee::name())
+                ->where('is_active', true)
+                ->get();
+        } catch (PermissionDoesNotExist) {
+            return collect();
         }
     }
 }
