@@ -41,6 +41,8 @@ function createOrderForPaymentRun(object $testContext): array
         'tenant_id' => $testContext->dbTenant->getKey(),
         'currency_id' => Currency::factory()->create()->getKey(),
         'language_id' => $testContext->defaultLanguage->getKey(),
+        'invoice_number' => 'RE-' . fake()->unique()->numberBetween(),
+        'total_gross_price' => 100,
     ]);
 
     return [$bankConnection, $order];
@@ -61,6 +63,8 @@ test('create payment run', function (): void {
         'tenant_id' => $this->dbTenant->getKey(),
         'currency_id' => Currency::factory()->create()->getKey(),
         'language_id' => $this->defaultLanguage->getKey(),
+        'invoice_number' => 'RE-' . fake()->unique()->numberBetween(),
+        'total_gross_price' => 100,
     ]);
 
     $run = CreatePaymentRun::make([
@@ -105,6 +109,8 @@ test('delete payment run', function (): void {
         'tenant_id' => $this->dbTenant->getKey(),
         'currency_id' => Currency::factory()->create()->getKey(),
         'language_id' => $this->defaultLanguage->getKey(),
+        'invoice_number' => 'RE-' . fake()->unique()->numberBetween(),
+        'total_gross_price' => 100,
     ]);
 
     $run = CreatePaymentRun::make([
@@ -458,3 +464,80 @@ test('the AWV hint starts strictly above 50,000', function (string $amount, bool
     ['-50000.01', true],
     ['-50000.00', false],
 ]);
+
+test('create payment run refuses an order that is already in a payment run', function (): void {
+    [$bankConnection, $order] = createOrderForPaymentRun($this);
+    $data = [
+        'bank_connection_id' => $bankConnection->getKey(),
+        'payment_run_type_enum' => 'money_transfer',
+        'iban' => 'DE89370400440532013000',
+        'orders' => [
+            ['order_id' => $order->getKey(), 'amount' => 100.00],
+        ],
+    ];
+
+    CreatePaymentRun::make($data)->validate()->execute();
+
+    CreatePaymentRun::assertValidationErrors($data, 'orders.0.order_id');
+});
+
+test('create payment run refuses an order listed twice', function (): void {
+    [$bankConnection, $order] = createOrderForPaymentRun($this);
+
+    CreatePaymentRun::assertValidationErrors([
+        'bank_connection_id' => $bankConnection->getKey(),
+        'payment_run_type_enum' => 'money_transfer',
+        'orders' => [
+            ['order_id' => $order->getKey(), 'amount' => 50.00],
+            ['order_id' => $order->getKey(), 'amount' => 50.00],
+        ],
+    ], 'orders.1.order_id');
+});
+
+test('create payment run refuses an order without invoice number', function (): void {
+    [$bankConnection, $order] = createOrderForPaymentRun($this);
+    $order->update(['invoice_number' => null]);
+
+    CreatePaymentRun::assertValidationErrors([
+        'bank_connection_id' => $bankConnection->getKey(),
+        'payment_run_type_enum' => 'money_transfer',
+        'orders' => [
+            ['order_id' => $order->getKey(), 'amount' => 100.00],
+        ],
+    ], 'orders.0.order_id');
+});
+
+test('create payment run refuses an amount beyond the open balance', function (string $amount): void {
+    [$bankConnection, $order] = createOrderForPaymentRun($this);
+
+    CreatePaymentRun::assertValidationErrors([
+        'bank_connection_id' => $bankConnection->getKey(),
+        'payment_run_type_enum' => 'money_transfer',
+        'orders' => [
+            ['order_id' => $order->getKey(), 'amount' => $amount],
+        ],
+    ], 'orders.0.amount');
+})->with([
+    'above the balance' => ['100.01'],
+    'opposite sign' => ['-50.00'],
+]);
+
+test('create payment run accepts the rounded open balance', function (): void {
+    [$bankConnection, $order] = createOrderForPaymentRun($this);
+
+    Order::query()
+        ->whereKey($order->getKey())
+        ->update(['balance' => '99.9950000000']);
+
+    $paymentRun = CreatePaymentRun::make([
+        'bank_connection_id' => $bankConnection->getKey(),
+        'payment_run_type_enum' => 'money_transfer',
+        'orders' => [
+            ['order_id' => $order->getKey(), 'amount' => '100.00'],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    expect($paymentRun->orders()->whereKey($order->getKey())->exists())->toBeTrue();
+});

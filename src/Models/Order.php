@@ -853,7 +853,7 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                     function (string|float|int $previous, Discount $discount) use ($multiplier): string|float|int {
                         $new = $discount->is_percentage
                             ? discount($previous, $discount->discount)
-                            : bcsub($previous, $discount->discount, 9);
+                            : bcsub($previous, $this->signedFlatDiscount($discount, $multiplier), 9);
 
                         $new = bccomp($multiplier, 1) === 0 ? max(0, $new) : min(0, $new);
 
@@ -924,17 +924,36 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
 
         // Don't reset to Open if order is in a payment run state
         // Payment run lifecycle manages InOpenPaymentRun and InPayment
-        if (
-            ! (
-                $paymentState === Open::class
-                && (
-                    $this->payment_state instanceof InOpenPaymentRun
-                    || $this->payment_state instanceof InPayment
-                )
-            )
-            && $this->payment_state->canTransitionTo($paymentState)
-        ) {
+        // A partial payment made before entering the run keeps the run state,
+        // any payment after that is shown as partial payment
+        $inPaymentRun = $this->payment_state instanceof InOpenPaymentRun
+            || $this->payment_state instanceof InPayment;
+        $keepPaymentRunState = $inPaymentRun
+            && match ($paymentState) {
+                Open::class => true,
+                PartialPaid::class => bccomp(
+                    bcround(
+                        $this->paymentRuns()
+                            ->orderByDesc('order_payment_run.pivot_id')
+                            ->value('order_payment_run.total_paid_at_entry') ?? 0,
+                        2
+                    ),
+                    $totalPaid,
+                    2
+                ) === 0,
+                default => false,
+            };
+
+        if (! $keepPaymentRunState && $this->payment_state->canTransitionTo($paymentState)) {
             $this->payment_state->transitionTo($paymentState);
+        }
+
+        // Once booked, a payment run no longer holds the order, even if the payment is returned later
+        if (in_array($paymentState, [Paid::class, Overpaid::class]) && $this->getKey()) {
+            resolve_static(OrderPaymentRun::class, 'query')
+                ->where('order_id', $this->getKey())
+                ->where('is_settled', false)
+                ->update(['is_settled' => true]);
         }
 
         $this->calculateBalance();
@@ -1299,7 +1318,7 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                 );
 
                 if (bccomp($multiplier, -1) === 0) {
-                    $remainingTotal = min(0, bcsub($total, $discount->discount, 9));
+                    $remainingTotal = min(0, bcsub($total, $this->signedFlatDiscount($discount, $multiplier), 9));
                 } else {
                     $remainingTotal = max(0, bcsub($total, $discount->discount, 9));
                 }
@@ -1952,5 +1971,13 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                 'addresses',
             ]
         );
+    }
+
+    // Orders with a negative multiplier store their amounts negative, a flat discount has to reduce the absolute amount
+    protected function signedFlatDiscount(Discount $discount, int $multiplier): string
+    {
+        return bccomp($multiplier, -1) === 0
+            ? bcmul(bcabs((string) $discount->discount), -1, 9)
+            : (string) $discount->discount;
     }
 }

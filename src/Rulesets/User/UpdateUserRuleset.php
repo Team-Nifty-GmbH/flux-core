@@ -68,6 +68,7 @@ class UpdateUserRuleset extends FluxRuleset
             ],
             'force_two_factor' => 'sometimes|boolean',
             'is_active' => 'sometimes|required|boolean',
+            'notification_popups' => 'nullable|boolean',
         ];
     }
 }

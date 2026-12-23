@@ -101,35 +101,30 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
                 && $workTime->is_daily_work_time
                 && $workTime->is_locked
             ) {
+                $date = $workTime->employeeDayDate($workTime->started_at);
+
                 if (! $workTime->is_pause
                     || resolve_static(EmployeeDay::class, 'query')
                         ->where('employee_id', $workTime->employee_id)
-                        ->where('date', $workTime->started_at->toDateString())
+                        ->where('date', $date)
                         ->exists()
                 ) {
-                    try {
-                        CloseEmployeeDay::make([
-                            'employee_id' => $workTime->employee_id,
-                            'date' => $workTime->started_at,
-                        ])
-                            ->validate()
-                            ->execute();
-                    } catch (Throwable) {
-                    }
+                    static::closeEmployeeDay($workTime->employee_id, $date);
                 }
 
-                if ($workTime->wasChanged('started_at')
-                    && Carbon::parse($workTime->started_at)
-                        ->diffInDays($originalStart = $workTime->getOriginal('started_at'), true) >= 1
-                ) {
-                    try {
-                        CloseEmployeeDay::make([
-                            'employee_id' => $workTime->employee_id,
-                            'date' => $originalStart,
-                        ])
-                            ->validate()
-                            ->execute();
-                    } catch (Throwable) {
+                if ($workTime->wasChanged(['started_at', 'employee_id'])) {
+                    $originalEmployeeId = $workTime->getOriginal('employee_id');
+                    $originalDate = $workTime->employeeDayDate($workTime->getOriginal('started_at'));
+
+                    // Only a day that was closed before can hold the hours of this work time
+                    if ($originalEmployeeId
+                        && ($originalEmployeeId !== $workTime->employee_id || $originalDate !== $date)
+                        && resolve_static(EmployeeDay::class, 'query')
+                            ->where('employee_id', $originalEmployeeId)
+                            ->where('date', $originalDate)
+                            ->exists()
+                    ) {
+                        static::closeEmployeeDay($originalEmployeeId, $originalDate);
                     }
                 }
             }
@@ -145,21 +140,13 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
                 || ! $workTime->is_locked
                 || resolve_static(EmployeeDay::class, 'query')
                     ->where('employee_id', $workTime->employee_id)
-                    ->where('date', $workTime->started_at->toDateString())
+                    ->where('date', $date = $workTime->employeeDayDate($workTime->started_at))
                     ->doesntExist()
             ) {
                 return;
             }
 
-            try {
-                CloseEmployeeDay::make([
-                    'employee_id' => $workTime->employee_id,
-                    'date' => $workTime->started_at,
-                ])
-                    ->validate()
-                    ->execute();
-            } catch (Throwable) {
-            }
+            static::closeEmployeeDay($workTime->employee_id, $date);
         });
     }
 
@@ -284,6 +271,19 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
         ];
     }
 
+    protected static function closeEmployeeDay(int $employeeId, string $date): void
+    {
+        try {
+            CloseEmployeeDay::make([
+                'employee_id' => $employeeId,
+                'date' => $date,
+            ])
+                ->validate()
+                ->execute();
+        } catch (Throwable) {
+        }
+    }
+
     protected function casts(): array
     {
         return [
@@ -353,6 +353,77 @@ class WorkTime extends FluxModel implements Calendarable, Targetable
         );
 
         return $this;
+    }
+
+    /**
+     * The employee day a work time counts for: the date of its start in the display timezone,
+     * for a pause the date of its daily work time.
+     */
+    public function employeeDayDate(mixed $startedAt): string
+    {
+        if ($this->is_pause && $this->parent_id) {
+            $startedAt = ($this->relationLoaded('parent')
+                ? $this->parent?->started_at
+                : $this->parent()->value('started_at')
+            ) ?? $startedAt;
+        }
+
+        return Carbon::parse($startedAt)
+            ->setTimezone(config('flux.display_timezone') ?? config('app.timezone'))
+            ->toDateString();
+    }
+
+    /**
+     * The start and end as they were first recorded, and every later change to the times, read from the activity log.
+     * A recorded time is null when the log does not contain it (anymore).
+     */
+    public function timeHistory(): array
+    {
+        $recorded = ['started_at' => null, 'ended_at' => null];
+        $corrections = [];
+
+        foreach ($this->activitiesAsSubject->sortBy('id') as $activity) {
+            // Entries written before activitylog v5 keep their values in properties.
+            $logged = blank($activity->attribute_changes) ? $activity->properties : $activity->attribute_changes;
+            $changes = [];
+
+            foreach (array_keys($recorded) as $attribute) {
+                if (! array_key_exists($attribute, data_get($logged, 'attributes') ?? [])) {
+                    continue;
+                }
+
+                $old = data_get($logged, 'old.' . $attribute);
+                $old = $old ? Carbon::parse($old)->setTimezone(config('app.timezone')) : null;
+                $new = data_get($logged, 'attributes.' . $attribute);
+                $new = $new ? Carbon::parse($new)->setTimezone(config('app.timezone')) : null;
+
+                if (is_null($old) && is_null($recorded[$attribute])) {
+                    // Clocking out fills the empty end, that is a recording as well.
+                    $recorded[$attribute] = $new;
+                } elseif ($old?->format('Y-m-d H:i') !== $new?->format('Y-m-d H:i')) {
+                    // Edit forms work without seconds, losing them is no correction.
+                    $changes[$attribute] = ['old' => $old, 'new' => $new];
+                }
+            }
+
+            $oldPause = (int) data_get($logged, 'old.paused_time_ms');
+            $newPause = (int) (data_get($logged, 'attributes.paused_time_ms') ?? $oldPause);
+
+            if ($activity->event === 'updated' && $oldPause !== $newPause) {
+                $changes['paused_time_ms'] = ['old' => $oldPause, 'new' => $newPause];
+            }
+
+            if ($changes || in_array($activity->event, ['deleted', 'restored'])) {
+                $corrections[] = [
+                    'event' => $activity->event,
+                    'causer' => $activity->causer,
+                    'created_at' => $activity->created_at,
+                    'changes' => $changes,
+                ];
+            }
+        }
+
+        return array_merge($recorded, ['corrections' => $corrections]);
     }
 
     public function toCalendarEvent(?array $info = null): array

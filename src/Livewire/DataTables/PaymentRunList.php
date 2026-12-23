@@ -2,7 +2,6 @@
 
 namespace FluxErp\Livewire\DataTables;
 
-use FluxErp\Actions\Order\UpdateLockedOrder;
 use FluxErp\Actions\PaymentRun\ExportForeignTransferFile;
 use FluxErp\Actions\PaymentRun\UpdatePaymentRun;
 use FluxErp\Enums\PaymentRunTypeEnum;
@@ -10,7 +9,6 @@ use FluxErp\Livewire\Forms\PaymentRunForm;
 use FluxErp\Models\BankConnection;
 use FluxErp\Models\Order;
 use FluxErp\Models\PaymentRun;
-use FluxErp\States\Order\PaymentState\Open;
 use FluxErp\States\PaymentRun\Pending;
 use FluxErp\States\PaymentRun\Successful;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -197,25 +195,8 @@ class PaymentRunList extends BaseDataTable
             return false;
         }
 
-        $order = resolve_static(Order::class, 'query')
-            ->select(['id', 'payment_state'])
-            ->whereKey($id)
-            ->first();
-
+        // The pivot takes the order out of its payment run state
         $paymentRun->orders()->detach($id);
-
-        if ($order?->payment_state->canTransitionTo(Open::class)) {
-            try {
-                UpdateLockedOrder::make([
-                    'id' => $order->getKey(),
-                    'payment_state' => Open::$name,
-                ])
-                    ->validate()
-                    ->execute();
-            } catch (ValidationException|UnauthorizedException $e) {
-                exception_to_notifications($e, $this);
-            }
-        }
 
         $paymentRun = resolve_static(PaymentRun::class, 'query')
             ->whereKey($paymentRunId)

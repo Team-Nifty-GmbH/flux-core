@@ -11,6 +11,7 @@ use FluxErp\Models\VatRate;
 use FluxErp\Settings\CoreSettings;
 use FluxErp\Settings\SecuritySettings;
 use FluxErp\Tests\BrowserTestCase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 use Pest\Browser\Api\ArrayablePendingAwaitablePage;
 use Pest\Browser\Api\AwaitableWebpage;
@@ -32,6 +33,10 @@ if ($auditLocale = env('TRANSLATION_AUDIT_LOCALE')) {
 pest()
     ->beforeEach(function (): void {
         /** @var $this FluxErp\Tests\TestCase */
+        // Booting the app caches the default models. After a test that alters tables, its rows are still there
+        // at boot and gone once the database is refreshed, so the cached defaults would point to nothing.
+        Cache::memo()->flush();
+
         config([
             'app.debug' => true,
         ]);
@@ -42,6 +47,8 @@ pest()
             'dashboard_time_frame' => TimeFrameEnum::ThisMonth,
             'license_key' => null,
             'formal_salutation' => false,
+            'notification_popups' => true,
+            'show_work_time_corrections' => false,
         ]);
 
         SecuritySettings::fake([
@@ -376,6 +383,7 @@ function makeForeignTransferRun(): FluxErp\Models\PaymentRun
         'currency_id' => (Currency::query()->where('iso', 'USD')->first()
             ?? Currency::factory()->create(['iso' => 'USD']))->getKey(),
         'invoice_number' => 'RE-US-1',
+        'total_gross_price' => 100.5,
         'contact_bank_connection_id' => null,
         'iban' => null,
         'account_number' => '123456789',
