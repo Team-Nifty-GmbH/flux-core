@@ -43,7 +43,7 @@ class ReopenPayrollRun extends FluxAction
 
     protected function ensureReopenable(PayrollRun $payrollRun): void
     {
-        if ($payrollRun->state !== PayrollRunStateEnum::Closed || $payrollRun->exported_at) {
+        if ($payrollRun->state !== PayrollRunStateEnum::Closed || ! is_null($payrollRun->exported_at)) {
             throw ValidationException::withMessages([
                 'id' => ['Only a closed payroll run that has not been exported can be reopened.'],
             ])

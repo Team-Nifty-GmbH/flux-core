@@ -37,7 +37,15 @@ class ExportPayrollRun extends FluxAction
                 'lines.wageType',
                 'tenant',
             ])
+            ->lockForUpdate()
             ->firstOrFail();
+
+        if ($payrollRun->state !== PayrollRunStateEnum::Closed) {
+            throw ValidationException::withMessages([
+                'id' => ['Close the payroll run before exporting it.'],
+            ])
+                ->errorBag('exportPayrollRun');
+        }
 
         try {
             $files = app(PayrollTargetManager::class)

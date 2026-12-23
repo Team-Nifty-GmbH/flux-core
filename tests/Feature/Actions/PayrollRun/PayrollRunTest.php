@@ -997,3 +997,16 @@ test('an open run can not be reopened', function (): void {
     expect(fn () => ReopenPayrollRun::make(['id' => $run->getKey()])->validate()->execute())
         ->toThrow(ValidationException::class);
 });
+
+test('a run reopened after validation is not exported', function (): void {
+    payrollEmployee();
+    app(PayrollTargetManager::class)->register('fake', FakePayrollTarget::class);
+    $run = closePayrollRun(createPayrollRun());
+
+    $export = ExportPayrollRun::make(['id' => $run->getKey(), 'payroll_target' => 'fake'])->validate();
+    ReopenPayrollRun::make(['id' => $run->getKey()])->validate()->execute();
+
+    expect(fn () => $export->execute())->toThrow(ValidationException::class)
+        ->and($run->refresh()->exported_at)->toBeNull()
+        ->and($run->getMedia('exports'))->toBeEmpty();
+});
