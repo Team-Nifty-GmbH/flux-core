@@ -20,7 +20,7 @@ class WorkTimeSurcharges extends Component
 
     public function mount(): void
     {
-        $this->month ??= now()->format('Y-m');
+        $this->month ??= now(config('flux.display_timezone') ?? config('app.timezone'))->format('Y-m');
     }
 
     public function render(): View
@@ -31,11 +31,20 @@ class WorkTimeSurcharges extends Component
     #[Computed]
     public function summary(): array
     {
-        $month = rescue(fn () => Carbon::createFromFormat('Y-m', $this->month)->startOfMonth(), now()->startOfMonth(), false);
+        $month = rescue(
+            fn () => Carbon::createFromFormat('!Y-m', $this->month),
+            now(config('flux.display_timezone') ?? config('app.timezone'))->startOfMonth(),
+            false
+        );
 
         return resolve_static(WorkTimeSurcharge::class, 'query')
             ->where('employee_id', $this->employeeId)
-            ->whereBetween('date', [$month->toDateString(), $month->copy()->endOfMonth()->toDateString()])
+            ->whereBetween('date', [
+                $month->toDateString(),
+                $month->copy()
+                    ->endOfMonth()
+                    ->toDateString(),
+            ])
             ->join(
                 'work_time_surcharge_types',
                 'work_time_surcharge_types.id',

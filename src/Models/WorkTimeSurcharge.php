@@ -27,6 +27,7 @@ class WorkTimeSurcharge extends FluxModel
 
     public function workTimeSurchargeType(): BelongsTo
     {
-        return $this->belongsTo(WorkTimeSurchargeType::class);
+        return $this->belongsTo(WorkTimeSurchargeType::class)
+            ->withTrashed();
     }
 }
