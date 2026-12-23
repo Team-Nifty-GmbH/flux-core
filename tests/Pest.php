@@ -377,7 +377,9 @@ function makeForeignTransferRun(): FluxErp\Models\PaymentRun
         'tenant_id' => Tenant::default()->getKey(),
         'contact_id' => $contact->getKey(),
         'address_invoice_id' => $address->getKey(),
-        'order_type_id' => FluxErp\Models\OrderType::factory()->create()->getKey(),
+        'order_type_id' => FluxErp\Models\OrderType::factory()
+            ->create(['order_type_enum' => FluxErp\Enums\OrderTypeEnum::Purchase])
+            ->getKey(),
         'price_list_id' => PriceList::default()->getKey(),
         'payment_type_id' => PaymentType::default()->getKey(),
         'currency_id' => (Currency::query()->where('iso', 'USD')->first()
