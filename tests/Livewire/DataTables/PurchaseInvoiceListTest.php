@@ -248,3 +248,8 @@ test('an error on a field with input is not shown as toast', function (): void {
         ->assertHasErrors('purchaseInvoiceForm.system_delivery_date_end')
         ->assertNotDispatched('ts-ui:toast');
 });
+
+test('a positions sum that differs from the invoice total is named and not only coloured', function (): void {
+    Livewire::test(PurchaseInvoiceList::class)
+        ->assertSee('Differs from the invoice total');
+});

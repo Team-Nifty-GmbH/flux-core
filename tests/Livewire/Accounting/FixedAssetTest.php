@@ -6,6 +6,7 @@ use FluxErp\Livewire\Accounting\FixedAsset;
 use FluxErp\Livewire\Accounting\FixedAssetLedgerBookings;
 use FluxErp\Livewire\DataTables\FixedAssetDepreciationList;
 use FluxErp\Models\LedgerAccount;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -176,4 +177,15 @@ test('edits and clears the opening book value', function (): void {
 
     expect($this->fixedAsset->refresh()->opening_book_value)->toBeNull()
         ->and($this->fixedAsset->book_value)->toEqual(35000);
+});
+
+test('booking until today asks for confirmation first', function (): void {
+    $bookButton = Str::of(
+        Livewire::test(FixedAsset::class, ['id' => $this->fixedAsset->getKey()])->html()
+    )
+        ->explode('<button')
+        ->map(fn (string $button) => Str::before($button, '</button>'))
+        ->first(fn (string $button) => str_contains($button, 'wire:click="book()"'));
+
+    expect($bookButton)->toContain('wire:flux-confirm.type.warning=');
 });

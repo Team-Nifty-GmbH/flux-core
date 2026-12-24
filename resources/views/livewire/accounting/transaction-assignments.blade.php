@@ -538,6 +538,44 @@
                                             "
                                             x-bind:src="transaction?.avatar_url ?? '{{ route('icons', ['name' => 'user']) }}'"
                                         />
+                                        <span class="shrink-0">
+                                            <span
+                                                x-cloak
+                                                x-show="parseFloat(transaction.balance) === 0"
+                                                title="{{ __('Fully assigned') }}"
+                                            >
+                                                <x-icon
+                                                    name="check-circle"
+                                                    class="h-5 w-5 text-emerald-500"
+                                                />
+                                            </span>
+                                            <span
+                                                x-cloak
+                                                x-show="
+                                                    parseFloat(transaction.balance) !== 0 &&
+                                                    transaction.order_transactions_count > 0
+                                                "
+                                                title="{{ __('Partially assigned') }}"
+                                            >
+                                                <x-icon
+                                                    name="exclamation-triangle"
+                                                    class="h-5 w-5 text-amber-500"
+                                                />
+                                            </span>
+                                            <span
+                                                x-cloak
+                                                x-show="
+                                                    parseFloat(transaction.balance) !== 0 &&
+                                                    !(transaction.order_transactions_count > 0)
+                                                "
+                                                title="{{ __('Not assigned') }}"
+                                            >
+                                                <x-icon
+                                                    name="x-circle"
+                                                    class="h-5 w-5 text-red-500"
+                                                />
+                                            </span>
+                                        </span>
                                         <div
                                             class="flex min-w-0 flex-col justify-between"
                                         >

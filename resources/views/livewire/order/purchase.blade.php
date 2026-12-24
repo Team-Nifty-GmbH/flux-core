@@ -93,6 +93,7 @@
         <x-card class="space-y-3">
             <div>
                 <iframe
+                    title="{{ __('Preview') }}"
                     class="object-contain"
                     width="100%"
                     height="400px"

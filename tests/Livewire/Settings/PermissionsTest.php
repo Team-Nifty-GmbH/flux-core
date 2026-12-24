@@ -5,6 +5,7 @@ use FluxErp\Livewire\Settings\Permissions;
 use FluxErp\Models\Permission;
 use FluxErp\Models\Role;
 use Livewire\Livewire;
+use function Livewire\invade;
 
 test('renders successfully', function (): void {
     Livewire::test(Permissions::class)
@@ -86,4 +87,15 @@ test('creates a role from a template under the name given in the modal', functio
         ->and(Role::query()->where('name', 'Front Desk')->exists())->toBeFalse();
 
     RoleTemplate::unregister('front-desk');
+});
+
+test('row actions pass x-cloak as a named attribute', function (): void {
+    $actions = invade(Livewire::test(Permissions::class)->instance())->getRowActions();
+
+    foreach ($actions as $action) {
+        expect($action->attributes)->not->toContain('x-cloak');
+    }
+
+    expect(collect($actions)->filter(fn ($action) => data_get($action->attributes, 'x-cloak') === true))
+        ->toHaveCount(2);
 });

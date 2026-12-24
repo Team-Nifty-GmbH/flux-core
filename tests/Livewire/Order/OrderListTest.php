@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use function Livewire\invade;
 
 test('renders successfully', function (): void {
     Livewire::test(OrderList::class)
@@ -436,4 +437,15 @@ test('create dialog takes the payment type of the contact that matches the order
         ->assertSet('order.payment_type_id', $salesPaymentType->getKey())
         ->set('order.order_type_id', $createOrderType(OrderTypeEnum::PurchaseRefund))
         ->assertSet('order.payment_type_id', $purchasePaymentType->getKey());
+});
+
+test('selected actions pass x-cloak as a named attribute', function (): void {
+    $actions = invade(Livewire::test(OrderList::class)->instance())->getSelectedActions();
+
+    foreach ($actions as $action) {
+        expect($action->attributes)->not->toContain('x-cloak');
+    }
+
+    expect(collect($actions)->filter(fn ($action) => data_get($action->attributes, 'x-cloak') === true))
+        ->toHaveCount(1);
 });

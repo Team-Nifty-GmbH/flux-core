@@ -163,14 +163,14 @@ class UploadMedia extends FluxAction
             && $model->isReadOnlyMediaCollection($this->getData('collection_name'))
         ) {
             throw ValidationException::withMessages([
-                'collection_name' => ['The media collection is read-only and cannot be modified.'],
+                'collection_name' => [__('The media collection is read-only and cannot be modified.')],
             ])
                 ->errorBag('uploadMedia');
         }
 
         if ($model instanceof MediaFolder && $model->isReadOnly()) {
             throw ValidationException::withMessages([
-                'model_id' => ['Folder is read-only'],
+                'model_id' => [__('Folder is read-only')],
             ])
                 ->errorBag('uploadMedia');
         }

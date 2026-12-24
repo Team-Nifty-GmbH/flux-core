@@ -99,6 +99,19 @@ test('upload into a read-only folder is refused', function (string $target): voi
         ->and(Media::query()->count())->toBe(0);
 })->with(['folder', 'subfolder']);
 
+test('upload into a read-only folder is refused in the language of the user', function (): void {
+    app()->setLocale('de');
+    lockFolder($this->folder);
+
+    $errors = readOnlyErrors(fn () => UploadMedia::make([
+        'model_type' => morph_alias(MediaFolder::class),
+        'model_id' => $this->folder->getKey(),
+        'media' => UploadedFile::fake()->createWithContent('new.txt', 'new'),
+    ])->validate()->execute());
+
+    expect(data_get($errors, 'model_id.0'))->toBe('Ordner ist schreibgeschützt');
+});
+
 test('upload into a writable folder works', function (): void {
     $media = UploadMedia::make([
         'model_type' => morph_alias(MediaFolder::class),

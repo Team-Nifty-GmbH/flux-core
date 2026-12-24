@@ -40,6 +40,7 @@
                 @section('invoice-preview')
                     <div x-cloak x-show="$wire.purchaseInvoiceForm.id">
                         <iframe
+                            title="{{ __('Preview') }}"
                             width="100%"
                             height="100%"
                             lazy
@@ -470,6 +471,19 @@
                                         )
                                     "
                                 ></div>
+                                <div
+                                    class="text-xs text-red-500"
+                                    x-cloak
+                                    x-show="
+                                        Math.abs(
+                                            positionsSum -
+                                                ($wire.purchaseInvoiceForm
+                                                    .total_gross_price || 0),
+                                        ) > 0.01
+                                    "
+                                >
+                                    {{ __('Differs from the invoice total') }}
+                                </div>
                             </div>
                             <x-toggle
                                 x-bind:disabled="
