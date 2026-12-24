@@ -16,6 +16,7 @@ beforeEach(function (): void {
 
     $this->paymentTypes = PaymentType::factory()->count(3)->create([
         'is_active' => true,
+        'is_default' => false,
         'is_sales' => true,
     ]);
     $this->paymentTypes[0]->is_default = true;

@@ -57,7 +57,17 @@ class EmployeeWorkTimeModel extends FluxPivot
             return 0;
         }
 
+        $end->addDay();
+
+        $months = bcadd(
+            ($end->year - $start->year) * 12 + $end->month - $start->month,
+            bcsub(
+                bcdiv($end->day - 1, $end->daysInMonth),
+                bcdiv($start->day - 1, $start->daysInMonth)
+            )
+        );
+
         // Unrounded, the caller rounds once after adding up all assignments
-        return bcmul($start->diffInYears($end->addDay()), $annualVacationDays);
+        return bcdiv(bcmul($months, $annualVacationDays), 12);
     }
 }

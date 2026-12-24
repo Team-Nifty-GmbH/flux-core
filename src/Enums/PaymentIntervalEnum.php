@@ -18,6 +18,8 @@ enum PaymentIntervalEnum: string
 
     case Annual = 'annual';
 
+    case Once = 'once';
+
     public function paymentsPerYear(): int
     {
         return match ($this) {
@@ -26,6 +28,7 @@ enum PaymentIntervalEnum: string
             self::Monthly => 12,
             self::Quarterly => 4,
             self::Annual => 1,
+            self::Once => 0,
         };
     }
 }
