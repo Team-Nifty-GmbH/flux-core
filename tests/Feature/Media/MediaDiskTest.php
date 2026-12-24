@@ -66,7 +66,7 @@ function orderWithDocuments(): Order
     ]);
 }
 
-function documentPdf(string $name = 'document.pdf'): UploadedFile
+function mediaDiskPdf(string $name = 'document.pdf'): UploadedFile
 {
     return UploadedFile::fake()->createWithContent($name, "%PDF-1.4\n%%EOF\n");
 }
@@ -162,7 +162,7 @@ test('moving media to an order stores it on the private disk', function (): void
     $order = orderWithDocuments();
     $product = Product::factory()->create();
 
-    $media = $product->addMedia(documentPdf())->toMediaCollection();
+    $media = $product->addMedia(mediaDiskPdf())->toMediaCollection();
     expect($media->disk)->toBe('public');
 
     expect($media->move($order, 'invoice')->disk)->toBe('local');
