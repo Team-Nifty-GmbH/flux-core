@@ -544,7 +544,14 @@ const calendar = () => {
                         titleContainer.classList.add('line-through');
                     }
 
-                    titleContainer.innerHTML = info.event.title;
+                    titleContainer.textContent = info.event.title;
+
+                    if (info.event.extendedProps.titleIcon) {
+                        let titleIcon = document.createElement('i');
+                        titleIcon.className = `ph ph-${info.event.extendedProps.titleIcon} mr-1`;
+                        titleContainer.prepend(titleIcon);
+                    }
+
                     leftContent.appendChild(titleContainer);
 
                     eventContent.appendChild(leftContent);
@@ -561,6 +568,7 @@ const calendar = () => {
                         const appendTitle =
                             info.event.extendedProps.appendTitle;
                         if (typeof appendTitle === 'string') {
+                            // Markup rendered by the server, e.g. the state badge
                             statusBadges.innerHTML = appendTitle;
                         } else if (
                             typeof appendTitle === 'object' &&
@@ -587,7 +595,7 @@ const calendar = () => {
                             timeNode.classList.add('line-through');
                         }
 
-                        timeNode.innerHTML = info.timeText;
+                        timeNode.textContent = info.timeText;
                         rightContent.appendChild(timeNode);
                     }
 
