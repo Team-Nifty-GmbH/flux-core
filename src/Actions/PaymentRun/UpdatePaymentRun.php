@@ -68,6 +68,7 @@ class UpdatePaymentRun extends FluxAction
         }
 
         $paymentRun->orders()
+            ->whereIntegerNotInRaw('orders.id', $paymentRun->settledPositionOrderIds())
             ->each(function (Order $order) use ($targetState): void {
                 if ($order->payment_state->canTransitionTo($targetState)) {
                     $order->payment_state->transitionTo($targetState);
@@ -133,6 +134,7 @@ class UpdatePaymentRun extends FluxAction
 
         // Payments or other runs may have come up since the run was created, check before it is sent
         $invoiceNumbers = $paymentRun->orders()
+            ->whereIntegerNotInRaw('orders.id', $paymentRun->settledPositionOrderIds())
             ->withPivot('amount')
             ->withExists([
                 'paymentRuns as in_other_active_payment_run' => fn (Builder $query) => $query

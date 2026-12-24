@@ -12,7 +12,9 @@ use FluxErp\Models\LedgerAccount;
 use FluxErp\Models\Order;
 use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
+use FluxErp\Models\Pivots\OrderTransaction;
 use FluxErp\Models\PriceList;
+use FluxErp\Models\Transaction;
 use FluxErp\Models\Warehouse;
 use FluxErp\States\Order\PaymentState\Open;
 use FluxErp\States\Order\PaymentState\Paid;
@@ -98,6 +100,28 @@ test('a ledger booking settles the sales order it points at', function (): void 
         ->and($order->payment_state)->toBeInstanceOf(Paid::class);
 });
 
+test('a ledger booking settles the refund of an overpaid sales order', function (): void {
+    $order = ($this->createOrder)(OrderTypeEnum::Order, 1190);
+
+    OrderTransaction::query()->create([
+        'order_id' => $order->getKey(),
+        'transaction_id' => Transaction::factory()
+            ->create(['amount' => 2380, 'contact_bank_connection_id' => null])
+            ->getKey(),
+        'amount' => 2380,
+        'is_accepted' => true,
+    ]);
+
+    expect((float) $order->refresh()->balance)->toBe(-1190.0);
+
+    ($this->book)($order, 1190);
+
+    $order->refresh();
+
+    expect((float) $order->balance)->toBe(0.0)
+        ->and($order->payment_state)->toBeInstanceOf(Paid::class);
+});
+
 test('a partial ledger booking leaves the remainder open', function (): void {
     $order = ($this->createOrder)(OrderTypeEnum::Purchase, -52320);
 
@@ -156,6 +180,25 @@ test('moving the source recalculates the order it left and the one it reached', 
 
     expect((float) $from->refresh()->balance)->toBe(-52320.0)
         ->and($from->payment_state)->toBeInstanceOf(Open::class)
+        ->and((float) $to->refresh()->balance)->toBe(0.0)
+        ->and($to->payment_state)->toBeInstanceOf(Paid::class);
+});
+
+test('moving the source to an order of the other direction settles it towards its open balance', function (): void {
+    $from = ($this->createOrder)(OrderTypeEnum::Purchase, -1190);
+    $to = ($this->createOrder)(OrderTypeEnum::Order, 1190);
+
+    $booking = ($this->book)($from, 1190);
+
+    UpdateLedgerBooking::make([
+        'id' => $booking->getKey(),
+        'source_type' => $to->getMorphClass(),
+        'source_id' => $to->getKey(),
+    ])
+        ->validate()
+        ->execute();
+
+    expect((float) $from->refresh()->balance)->toBe(-1190.0)
         ->and((float) $to->refresh()->balance)->toBe(0.0)
         ->and($to->payment_state)->toBeInstanceOf(Paid::class);
 });

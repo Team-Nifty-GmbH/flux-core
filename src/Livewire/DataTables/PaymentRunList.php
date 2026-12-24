@@ -140,6 +140,14 @@ class PaymentRunList extends BaseDataTable
                 ->first()
             : null;
 
+        if ($position && bccomp((string) $position->amount, '0', 2) === 0) {
+            $this->toast()
+                ->error(__('This position was already offset and cannot be changed.'))
+                ->send();
+
+            return false;
+        }
+
         // The pivot takes the order out of its payment run state
         $paymentRun->orders()->detach($id);
 

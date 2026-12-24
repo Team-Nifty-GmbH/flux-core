@@ -27,6 +27,7 @@ class DeletePaymentRun extends FluxAction
             ->first();
 
         $paymentRun->orders()
+            ->whereIntegerNotInRaw('orders.id', $paymentRun->settledPositionOrderIds())
             ->each(function (Order $order): void {
                 if ($order->payment_state->canTransitionTo(Open::class)) {
                     $order->payment_state->transitionTo(Open::class);

@@ -63,4 +63,19 @@ class PaymentRun extends FluxModel
 
         return $this;
     }
+
+    public function settledPositionOrderIds(): array
+    {
+        return resolve_static(OrderPaymentRun::class, 'query')
+            ->join(
+                'payment_run_positions',
+                'payment_run_positions.id',
+                '=',
+                'order_payment_run.payment_run_position_id'
+            )
+            ->where('order_payment_run.payment_run_id', $this->getKey())
+            ->where('payment_run_positions.amount', 0)
+            ->pluck('order_payment_run.order_id')
+            ->all();
+    }
 }

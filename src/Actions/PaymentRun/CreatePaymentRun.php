@@ -3,11 +3,14 @@
 namespace FluxErp\Actions\PaymentRun;
 
 use FluxErp\Actions\FluxAction;
+use FluxErp\Actions\LedgerBooking\CreateLedgerBooking;
 use FluxErp\Enums\PaymentRunTypeEnum;
+use FluxErp\Models\Language;
 use FluxErp\Models\Order;
 use FluxErp\Models\PaymentRun;
 use FluxErp\Models\PaymentRunPosition;
 use FluxErp\Rulesets\PaymentRun\CreatePaymentRunRuleset;
+use FluxErp\Settings\AccountingSettings;
 use FluxErp\States\Order\PaymentState\InOpenPaymentRun;
 use FluxErp\States\PaymentRun\Open;
 use FluxErp\States\PaymentRun\Pending;
@@ -30,32 +33,18 @@ class CreatePaymentRun extends FluxAction
 
     public function performAction(): Model
     {
+        $this->validateData();
+
         $positions = Arr::pull($this->data, 'positions');
 
         $orderModels = resolve_static(Order::class, 'query')
             ->whereKey(data_get($positions, '*.orders.*.order_id'))
-            ->withExists([
-                'paymentRuns as in_active_payment_run' => fn (Builder $query) => $query
-                    ->whereIn('state', [Open::$name, Pending::$name])
-                    ->where('order_payment_run.is_settled', false),
-            ])
-            ->lockForUpdate()
             ->get();
-
-        // An order may have been added to another payment run since validation
-        if ($orderModels->contains(
-            fn (Order $order): bool => $order->in_active_payment_run
-                || ! $order->payment_state->canTransitionTo(InOpenPaymentRun::class)
-        )) {
-            throw ValidationException::withMessages([
-                'orders' => ['An order can no longer be added to a payment run.'],
-            ])
-                ->errorBag('createPaymentRun');
-        }
 
         $paymentRun = app(PaymentRun::class, ['attributes' => $this->data]);
         $paymentRun->save();
 
+        $orderIds = [];
         foreach ($positions as $positionData) {
             $orders = Arr::pull($positionData, 'orders');
 
@@ -78,13 +67,21 @@ class CreatePaymentRun extends FluxAction
 
             $position->end_to_end_id = 'PR' . $paymentRun->getKey() . '-' . $position->getKey();
             $position->refreshFromOrders();
+
+            if (bccomp((string) $position->amount, '0', 2) === 0) {
+                $this->settleByClearingAccount($position);
+
+                continue;
+            }
+
+            $orderIds = array_merge($orderIds, array_column($orders, 'order_id'));
         }
 
-        $orderModels->each(function (Order $order): void {
+        $orderModels->only($orderIds)->each(function (Order $order): void {
             $order->payment_state->transitionTo(InOpenPaymentRun::class);
         });
 
-        return $paymentRun->fresh();
+        return $paymentRun->refresh();
     }
 
     protected function prepareForValidation(): void
@@ -115,10 +112,40 @@ class CreatePaymentRun extends FluxAction
         }
     }
 
+    protected function settleByClearingAccount(PaymentRunPosition $position): void
+    {
+        $clearingLedgerAccountId = app(AccountingSettings::class)->clearing_ledger_account_id;
+
+        foreach ($position->orders()->with(['contact', 'language'])->get() as $order) {
+            $ledgerAccountId = $order->contact?->expense_ledger_account_id;
+
+            $isCredit = bccomp((string) $order->pivot->amount, '0', 2) === 1;
+
+            CreateLedgerBooking::make([
+                'credit_ledger_account_id' => $isCredit ? $ledgerAccountId : $clearingLedgerAccountId,
+                'debit_ledger_account_id' => $isCredit ? $clearingLedgerAccountId : $ledgerAccountId,
+                'tenant_id' => $order->tenant_id,
+                'source_type' => $order->getMorphClass(),
+                'source_id' => $order->getKey(),
+                'amount' => bcabs(bcround((string) $order->pivot->amount, 2)),
+                'booking_date' => now()->format('Y-m-d'),
+                'booking_text' => __(
+                    'Offset within payment run :run',
+                    ['run' => $position->payment_run_id],
+                    $order->language?->language_code
+                        ?? resolve_static(Language::class, 'default')?->language_code
+                ),
+            ])
+                ->validate()
+                ->execute();
+        }
+    }
+
     protected function validateData(): void
     {
         parent::validateData();
 
+        $clearingLedgerAccountId = app(AccountingSettings::class)->clearing_ledger_account_id;
         $paymentRunTypeEnum = $this->getData('payment_run_type_enum');
         $paymentRunTypeEnum = $paymentRunTypeEnum instanceof PaymentRunTypeEnum
             ? $paymentRunTypeEnum
@@ -132,6 +159,7 @@ class CreatePaymentRun extends FluxAction
                     ->whereIn('state', [Open::$name, Pending::$name])
                     ->where('order_payment_run.is_settled', false),
             ])
+            ->lockForUpdate()
             ->get(['id', 'contact_id', 'invoice_number', 'balance', 'payment_state'])
             ->keyBy(fn (Order $order) => $order->getKey());
 
@@ -153,7 +181,8 @@ class CreatePaymentRun extends FluxAction
                 }
 
                 if ($model->contact_id !== $contactId) {
-                    $errors[$key . '.order_id'][] = 'All orders of a payment run position must belong to the same contact.';
+                    $errors[$key . '.order_id'][] =
+                        'All orders of a payment run position must belong to the same contact.';
                 }
 
                 $balance = bcround((string) $model->balance, 2);
@@ -164,9 +193,33 @@ class CreatePaymentRun extends FluxAction
                 }
             }
 
-            if (bccomp($amount, '0', 2) !== $paymentRunTypeEnum->expectedSign()) {
+            if (bccomp($amount, '0', 2) !== 0) {
+                if (bccomp($amount, '0', 2) !== $paymentRunTypeEnum->expectedSign()) {
+                    $errors['positions.' . $index . '.orders'] = [
+                        'A payment run position must not point against the direction of the run.',
+                    ];
+                }
+
+                continue;
+            }
+
+            if (! $clearingLedgerAccountId) {
                 $errors['positions.' . $index . '.orders'] = [
-                    'A payment run position must not point against the direction of the run.',
+                    'Set a clearing ledger account before offsetting a credit note in full.',
+                ];
+
+                continue;
+            }
+
+            $orderIds = array_unique(array_column($orders, 'order_id'));
+            $ordersWithExpenseAccount = resolve_static(Order::class, 'query')
+                ->whereKey($orderIds)
+                ->whereHas('contact', fn ($query) => $query->whereNotNull('expense_ledger_account_id'))
+                ->count();
+
+            if ($ordersWithExpenseAccount !== count($orderIds)) {
+                $errors['positions.' . $index . '.orders'] = [
+                    'Set an expense ledger account on every contact of a fully offset position.',
                 ];
             }
         }
