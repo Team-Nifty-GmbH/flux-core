@@ -27,6 +27,7 @@ class ActiveDailyWorkTimes extends ValueList
             ->where('is_daily_work_time', true)
             ->where('is_locked', false)
             ->where('is_pause', false)
+            ->whereNull('ended_at')
             ->with([
                 'user:id,name',
                 'children' => fn ($query) => $query->where('is_pause', true),
@@ -37,6 +38,7 @@ class ActiveDailyWorkTimes extends ValueList
             ->where('is_daily_work_time', true)
             ->where('is_locked', false)
             ->where('is_pause', true)
+            ->whereNull('ended_at')
             ->whereIn('user_id', $workTimes->pluck('user_id'))
             ->pluck('user_id')
             ->flip();

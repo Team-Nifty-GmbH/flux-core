@@ -17,9 +17,11 @@ use Livewire\Component;
 
 class Navigation extends Component
 {
-    protected const string NOTIFICATION_INDICATOR_SQL = "IF(JSON_VALID(data), JSON_EXTRACT(data, '$.menu_indicator'), NULL)";
+    protected const string NOTIFICATION_INDICATOR_SQL = 'IF(JSON_VALID(data), '
+        . "JSON_EXTRACT(data, '$.menu_indicator'), NULL)";
 
-    protected const string NOTIFICATION_ROUTE_SQL = "IF(JSON_VALID(data), JSON_EXTRACT(data, '$.accept.route'), NULL)";
+    protected const string NOTIFICATION_ROUTE_SQL = 'IF(JSON_VALID(data), '
+        . "JSON_EXTRACT(data, '$.accept.route'), NULL)";
 
     public function mount(): void
     {

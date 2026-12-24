@@ -23,7 +23,7 @@ class CreateTransaction extends FluxAction
 
     public function performAction(): Transaction
     {
-        if ($this->getData('contact_bank_connection_id')) {
+        if (! is_null($this->getData('contact_bank_connection_id'))) {
             // Bookings on one credit account run one after another, so the balance sees all of them.
             resolve_static(ContactBankConnection::class, 'query')
                 ->whereKey($this->getData('contact_bank_connection_id'))
@@ -34,7 +34,7 @@ class CreateTransaction extends FluxAction
         $transaction = app(Transaction::class, ['attributes' => $this->data]);
         $transaction->save();
 
-        if ($transaction->contact_bank_connection_id) {
+        if (! is_null($transaction->contact_bank_connection_id)) {
             CalculateContactBankConnectionBalance::make([
                 'id' => $transaction->contact_bank_connection_id,
             ])

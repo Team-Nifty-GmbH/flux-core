@@ -1,6 +1,7 @@
 <?php
 
 use FluxErp\Models\MailAccount;
+use Illuminate\Support\Arr;
 
 function smtpStreamTimeout(): float
 {
@@ -17,8 +18,15 @@ function smtpStreamTimeout(): float
         ->getTimeout();
 }
 
-test('the smtp connection of a mail account gives up after ten seconds', function (): void {
-    expect(smtpStreamTimeout())->toBe(10.0);
+test('the smtp connection of a mail account gives up after thirty seconds', function (): void {
+    expect(config('flux.mail.smtp_timeout'))->toBe(30)
+        ->and(smtpStreamTimeout())->toBe(30.0);
+});
+
+test('the smtp connection of a mail account falls back to thirty seconds without a config value', function (): void {
+    config(['flux.mail' => Arr::except(config('flux.mail'), 'smtp_timeout')]);
+
+    expect(smtpStreamTimeout())->toBe(30.0);
 });
 
 test('the smtp timeout of a mail account can be configured', function (): void {

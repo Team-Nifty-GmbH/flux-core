@@ -100,6 +100,7 @@ class CreateWorkTime extends FluxAction
             ->where('is_daily_work_time', true)
             ->where('is_locked', false)
             ->where('is_pause', true)
+            ->whereNull('ended_at')
             ->exists();
 
         if ($hasOpenPause) {

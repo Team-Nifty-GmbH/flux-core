@@ -13,6 +13,10 @@ use FluxErp\Models\Loan;
 use FluxErp\Models\Pivots\LedgerAccountTransaction;
 use FluxErp\Models\Pivots\LoanInstallmentTransaction;
 use FluxErp\Models\Transaction;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 test('delete transaction removes its ledger account assignments', function (): void {
     $transaction = Transaction::factory()->create([
@@ -109,4 +113,80 @@ test('delete transaction recalculates the credit account balance', function (): 
     DeleteTransaction::make(['id' => $transactions[1]->getKey()])->validate()->execute();
 
     expect(bccomp($creditAccount->refresh()->balance, 50))->toBe(0);
+});
+
+test('delete transaction locks the credit account before it locks the booking', function (): void {
+    $creditAccount = ContactBankConnection::factory()->create([
+        'contact_id' => Contact::factory()->create()->getKey(),
+        'is_credit_account' => true,
+    ]);
+
+    $transaction = CreateTransaction::make([
+        'contact_bank_connection_id' => $creditAccount->getKey(),
+        'value_date' => '2026-04-01',
+        'booking_date' => '2026-04-01',
+        'amount' => 50,
+    ])->validate()->execute();
+
+    $queries = [];
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        $queries[] = Str::lower($query->sql);
+    });
+
+    DeleteTransaction::make(['id' => $transaction->getKey()])->validate()->execute();
+
+    $accountLock = array_search(
+        Arr::first($queries, fn (string $sql): bool => Str::contains($sql, 'from `contact_bank_connections`')
+            && Str::contains($sql, 'for update')),
+        $queries
+    );
+    $transactionLock = array_search(
+        Arr::first($queries, fn (string $sql): bool => Str::contains($sql, 'from `transactions`')
+            && Str::contains($sql, 'for update')),
+        $queries
+    );
+
+    expect($accountLock)->not->toBeFalse()
+        ->and($transactionLock)->not->toBeFalse()
+        ->and($accountLock)->toBeLessThan($transactionLock);
+});
+
+test('delete transaction removes a booking whose credit account was deleted', function (): void {
+    $creditAccount = ContactBankConnection::factory()->create([
+        'contact_id' => Contact::factory()->create()->getKey(),
+        'is_credit_account' => true,
+    ]);
+
+    $transaction = CreateTransaction::make([
+        'contact_bank_connection_id' => $creditAccount->getKey(),
+        'value_date' => '2026-04-01',
+        'booking_date' => '2026-04-01',
+        'amount' => 50,
+    ])->validate()->execute();
+
+    $creditAccount->delete();
+
+    DeleteTransaction::make(['id' => $transaction->getKey()])->validate()->execute();
+
+    expect(Transaction::query()->whereKey($transaction->getKey())->exists())->toBeFalse();
+});
+
+test('delete transaction removes a booking whose account is no credit account anymore', function (): void {
+    $creditAccount = ContactBankConnection::factory()->create([
+        'contact_id' => Contact::factory()->create()->getKey(),
+        'is_credit_account' => true,
+    ]);
+
+    $transaction = CreateTransaction::make([
+        'contact_bank_connection_id' => $creditAccount->getKey(),
+        'value_date' => '2026-04-01',
+        'booking_date' => '2026-04-01',
+        'amount' => 50,
+    ])->validate()->execute();
+
+    ContactBankConnection::query()->whereKey($creditAccount->getKey())->update(['is_credit_account' => false]);
+
+    DeleteTransaction::make(['id' => $transaction->getKey()])->validate()->execute();
+
+    expect(Transaction::query()->whereKey($transaction->getKey())->exists())->toBeFalse();
 });

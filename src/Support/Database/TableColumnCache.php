@@ -6,7 +6,8 @@ use Closure;
 
 /**
  * Keeps the column definitions of a table for the lifetime of the process.
- * The schema only changes through migrations, which flush this cache.
+ * Migrations flush the cache of the process that ran them only. Octane and
+ * queue workers keep their list until they restart.
  */
 class TableColumnCache
 {

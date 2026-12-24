@@ -210,3 +210,37 @@ test('updating a work time without the locked flag keeps it running', function (
         ->is_locked->toBeFalse()
         ->ended_at->toBeNull();
 });
+
+test('an ended but unlocked pause does not refuse a new pause', function (): void {
+    $workDay = CreateWorkTime::make([
+        'user_id' => $this->user->getKey(),
+        'is_daily_work_time' => true,
+    ])->validate()->execute();
+
+    app(WorkTime::class)->create([
+        'user_id' => $this->user->getKey(),
+        'parent_id' => $workDay->getKey(),
+        'started_at' => '2026-12-02 09:00:00',
+        'ended_at' => '2026-12-02 09:30:00',
+        'is_daily_work_time' => true,
+        'is_pause' => true,
+        'is_locked' => false,
+    ]);
+
+    $pause = CreateWorkTime::make([
+        'user_id' => $this->user->getKey(),
+        'parent_id' => $workDay->getKey(),
+        'is_daily_work_time' => true,
+        'is_pause' => true,
+    ])->validate()->execute();
+
+    expect($pause->ended_at)->toBeNull()
+        ->and($pause->is_pause)->toBeTrue();
+
+    expect(fn () => CreateWorkTime::make([
+        'user_id' => $this->user->getKey(),
+        'parent_id' => $workDay->getKey(),
+        'is_daily_work_time' => true,
+        'is_pause' => true,
+    ])->validate())->toThrow(ValidationException::class);
+});

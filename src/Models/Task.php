@@ -101,7 +101,7 @@ class Task extends FluxModel implements Calendarable, HasMedia, InteractsWithDat
 
         static::saved(function (Task $task): void {
             if (! $task->wasRecentlyCreated
-                && ! $task->wasChanged(['progress', 'total_cost', 'state', 'project_id'])
+                && ! $task->wasChanged(['project_id', 'state', 'progress', 'total_cost'])
             ) {
                 return;
             }

@@ -88,7 +88,7 @@ class UpdateWorkTime extends FluxAction
                 ->get()
                 ->each(function (WorkTime $workTime): void {
                     if ($workTime->is_daily_work_time && ! $workTime->is_pause) {
-                        // another open work day is closed here, the action would cascade back
+                        // Another open work day is closed here, the action would cascade back
                         $workTime->ended_at ??= now();
                         $workTime->is_locked = true;
                         $workTime->save();

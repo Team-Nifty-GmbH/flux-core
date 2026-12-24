@@ -6,12 +6,17 @@ use FluxErp\Actions\ContactBankConnection\CalculateContactBankConnectionBalance;
 use FluxErp\Actions\DispatchableFluxAction;
 use FluxErp\Contracts\SupportsBulkExecution;
 use FluxErp\Models\Order;
+use FluxErp\Models\Pivots\LedgerAccountTransaction;
+use FluxErp\Models\Pivots\LoanInstallmentTransaction;
 use FluxErp\Models\Transaction;
 use FluxErp\Rulesets\Transaction\DeleteTransactionRuleset;
+use FluxErp\Traits\Action\LocksCreditAccount;
 use Illuminate\Validation\ValidationException;
 
 class DeleteTransaction extends DispatchableFluxAction implements SupportsBulkExecution
 {
+    use LocksCreditAccount;
+
     public static function models(): array
     {
         return [Transaction::class];
@@ -24,6 +29,8 @@ class DeleteTransaction extends DispatchableFluxAction implements SupportsBulkEx
 
     public function performAction(): ?bool
     {
+        $creditAccountId = $this->lockCreditAccount($this->getData('id'));
+
         $transaction = resolve_static(Transaction::class, 'query')
             ->whereKey($this->getData('id'))
             ->lockForUpdate()
@@ -35,13 +42,17 @@ class DeleteTransaction extends DispatchableFluxAction implements SupportsBulkEx
 
         $transaction->orderTransactions()->delete();
         // Deleted one by one, their model events recalculate the installment and the loan.
-        $transaction->ledgerAccountTransactions()->get()->each->delete();
-        $transaction->loanInstallmentTransactions()->get()->each->delete();
+        $transaction->ledgerAccountTransactions()
+            ->get()
+            ->each(fn (LedgerAccountTransaction $assignment) => $assignment->delete());
+        $transaction->loanInstallmentTransactions()
+            ->get()
+            ->each(fn (LoanInstallmentTransaction $assignment) => $assignment->delete());
         $deleted = $transaction->delete();
 
-        if ($transaction->contact_bank_connection_id) {
+        if (! is_null($creditAccountId)) {
             CalculateContactBankConnectionBalance::make([
-                'id' => $transaction->contact_bank_connection_id,
+                'id' => $creditAccountId,
             ])
                 ->validate()
                 ->execute();

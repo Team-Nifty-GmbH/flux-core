@@ -45,7 +45,7 @@ beforeEach(function (): void {
 test('create payment run keeps single booking by default', function (): void {
     $run = CreatePaymentRun::make($this->data)->validate()->execute();
 
-    expect((bool) $run->fresh()->is_single_booking)->toBeTrue();
+    expect($run->fresh()->is_single_booking)->toBeTrue();
 });
 
 test('create payment run stores is_single_booking', function (): void {
@@ -53,7 +53,7 @@ test('create payment run stores is_single_booking', function (): void {
         ->validate()
         ->execute();
 
-    expect((bool) $run->fresh()->is_single_booking)->toBeFalse();
+    expect($run->fresh()->is_single_booking)->toBeFalse();
 });
 
 test('update payment run stores is_single_booking', function (): void {
@@ -63,7 +63,7 @@ test('update payment run stores is_single_booking', function (): void {
         ->validate()
         ->execute();
 
-    expect((bool) $run->fresh()->is_single_booking)->toBeFalse();
+    expect($run->fresh()->is_single_booking)->toBeFalse();
 });
 
 test('create payment run accepts a uuid', function (): void {
