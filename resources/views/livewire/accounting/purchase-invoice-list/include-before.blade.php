@@ -346,7 +346,11 @@
                                     <x-select.styled
                                         :label="__('Lay out user')"
                                         autocomplete="off"
-                                        x-on:select="$wire.fillFromLayOutUser($event.detail.select?.id)"
+                                        x-on:select="
+                                            $wire.fillFromLayOutUser(
+                                                $event.detail.select?.id,
+                                            )
+                                        "
                                         wire:model="purchaseInvoiceForm.lay_out_user_id"
                                         select="label:label|value:id"
                                         unfiltered
