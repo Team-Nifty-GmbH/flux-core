@@ -5,6 +5,7 @@ namespace FluxErp\Livewire\DataTables;
 use FluxErp\Actions\Media\UploadMedia;
 use FluxErp\Actions\PurchaseInvoice\BlockPurchaseInvoiceFile;
 use FluxErp\Actions\PurchaseInvoice\CreatePurchaseInvoice;
+use FluxErp\Actions\PurchaseInvoice\UpdatePurchaseInvoice;
 use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Livewire\Forms\ContactForm;
 use FluxErp\Livewire\Forms\MediaUploadForm;
@@ -15,6 +16,7 @@ use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PurchaseInvoice;
 use FluxErp\Models\Tenant;
+use FluxErp\Models\User;
 use FluxErp\Models\VatRate;
 use FluxErp\Support\Livewire\Attributes\DataTableForm;
 use FluxErp\Traits\Livewire\WithDocumentScanning;
@@ -218,6 +220,25 @@ class PurchaseInvoiceList extends BaseDataTable
         $this->purchaseInvoiceForm->findMostUsedLedgerAccountId();
 
         $this->refreshAssignableOrders();
+    }
+
+    #[Renderless]
+    public function fillFromLayOutUser(?int $userId = null): void
+    {
+        if (! resolve_static(CreatePurchaseInvoice::class, 'canPerformAction', [false])
+            && ! resolve_static(UpdatePurchaseInvoice::class, 'canPerformAction', [false])
+        ) {
+            return;
+        }
+
+        $user = resolve_static(User::class, 'query')
+            ->whereKey($userId)
+            ->first(['id', 'iban', 'account_holder', 'bank_name', 'bic']);
+
+        $this->purchaseInvoiceForm->iban = $user?->iban;
+        $this->purchaseInvoiceForm->account_holder = $user?->account_holder;
+        $this->purchaseInvoiceForm->bank_name = $user?->bank_name;
+        $this->purchaseInvoiceForm->bic = $user?->bic;
     }
 
     #[Renderless]

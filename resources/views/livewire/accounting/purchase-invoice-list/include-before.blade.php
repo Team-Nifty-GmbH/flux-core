@@ -346,16 +346,7 @@
                                     <x-select.styled
                                         :label="__('Lay out user')"
                                         autocomplete="off"
-                                        x-on:select="
-                                            $wire.purchaseInvoiceForm.iban =
-                                                $event.detail.select?.iban;
-                                            $wire.purchaseInvoiceForm.bic =
-                                                $event.detail.select?.bic;
-                                            $wire.purchaseInvoiceForm.bank_name =
-                                                $event.detail.select?.bank_name;
-                                            $wire.purchaseInvoiceForm.account_holder =
-                                                $event.detail.select?.account_holder;
-                                        "
+                                        x-on:select="$wire.fillFromLayOutUser($event.detail.select?.id)"
                                         wire:model="purchaseInvoiceForm.lay_out_user_id"
                                         select="label:label|value:id"
                                         unfiltered
@@ -364,7 +355,6 @@
                                             'method' => 'POST',
                                             'params' => [
                                                 'with' => 'media',
-                                                'fields' => ['id', 'name', 'email', 'iban', 'bic', 'bank_name', 'account_holder'],
                                             ],
                                         ]"
                                     />
