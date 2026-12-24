@@ -68,6 +68,7 @@ use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentReminder;
 use FluxErp\Models\PaymentReminderText;
 use FluxErp\Models\PaymentRun;
+use FluxErp\Models\PaymentRunPosition;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PayrollRun;
 use FluxErp\Models\PayrollRunAbsence;
@@ -248,6 +249,7 @@ class MorphMapServiceProvider extends ServiceProvider
             'payment_reminder' => PaymentReminder::class,
             'payment_reminder_text' => PaymentReminderText::class,
             'payment_run' => PaymentRun::class,
+            'payment_run_position' => PaymentRunPosition::class,
             'payment_type' => PaymentType::class,
             'payroll_run' => PayrollRun::class,
             'payroll_run_absence' => PayrollRunAbsence::class,

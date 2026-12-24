@@ -3,8 +3,10 @@
 namespace FluxErp\Actions\PaymentRun;
 
 use FluxErp\Actions\FluxAction;
+use FluxErp\Enums\PaymentRunTypeEnum;
 use FluxErp\Models\Order;
 use FluxErp\Models\PaymentRun;
+use FluxErp\Models\PaymentRunPosition;
 use FluxErp\Rulesets\PaymentRun\CreatePaymentRunRuleset;
 use FluxErp\States\Order\PaymentState\InOpenPaymentRun;
 use FluxErp\States\PaymentRun\Open;
@@ -28,10 +30,10 @@ class CreatePaymentRun extends FluxAction
 
     public function performAction(): Model
     {
-        $orders = Arr::pull($this->data, 'orders');
+        $positions = Arr::pull($this->data, 'positions');
 
         $orderModels = resolve_static(Order::class, 'query')
-            ->whereKey(array_column($orders, 'order_id'))
+            ->whereKey(data_get($positions, '*.orders.*.order_id'))
             ->withExists([
                 'paymentRuns as in_active_payment_run' => fn (Builder $query) => $query
                     ->whereIn('state', [Open::$name, Pending::$name])
@@ -51,65 +53,121 @@ class CreatePaymentRun extends FluxAction
                 ->errorBag('createPaymentRun');
         }
 
-        $payment = app(PaymentRun::class, ['attributes' => $this->data]);
-        $payment->save();
+        $paymentRun = app(PaymentRun::class, ['attributes' => $this->data]);
+        $paymentRun->save();
 
-        // Remember what was paid when the order entered the run, so a later payment
-        // can be told apart from a partial payment made before
-        $orders = array_map(
-            fn (array $item): array => array_merge($item, [
-                'total_paid_at_entry' => $orderModels->find($item['order_id'])->totalPaid(),
-            ]),
-            $orders
-        );
+        foreach ($positions as $positionData) {
+            $orders = Arr::pull($positionData, 'orders');
 
-        $payment->orders()->attach($orders);
+            $position = app(PaymentRunPosition::class, [
+                'attributes' => array_merge($positionData, [
+                    'payment_run_id' => $paymentRun->getKey(),
+                    'amount' => 0,
+                ]),
+            ]);
+            $position->save();
+
+            foreach ($orders as $order) {
+                $position->orders()->attach(data_get($order, 'order_id'), [
+                    'payment_run_id' => $paymentRun->getKey(),
+                    'amount' => data_get($order, 'amount'),
+                    // Tells a later payment apart from a partial payment made before the run
+                    'total_paid_at_entry' => $orderModels->find(data_get($order, 'order_id'))->totalPaid(),
+                ]);
+            }
+
+            $position->end_to_end_id = 'PR' . $paymentRun->getKey() . '-' . $position->getKey();
+            $position->refreshFromOrders();
+        }
 
         $orderModels->each(function (Order $order): void {
             $order->payment_state->transitionTo(InOpenPaymentRun::class);
         });
 
-        return $payment->fresh();
+        return $paymentRun->fresh();
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if (! data_get($this->data, 'positions') && data_get($this->data, 'orders')) {
+            $this->data['positions'] = array_map(
+                fn (array $order): array => ['orders' => [$order]],
+                Arr::pull($this->data, 'orders')
+            );
+        }
+
+        $positions = array_filter((array) data_get($this->data, 'positions'), 'is_array');
+
+        $models = resolve_static(Order::class, 'query')
+            ->whereKey(array_filter(data_get($positions, '*.orders.0.order_id') ?? []))
+            ->with(['contactBankConnection:id,iban,bic,account_holder', 'addressInvoice'])
+            ->get()
+            ->keyBy(fn (Order $order) => $order->getKey());
+
+        foreach ($positions as $index => $position) {
+            $model = $models->get(data_get($position, 'orders.0.order_id'));
+
+            $this->data['positions'][$index] = array_merge(
+                ['contact_id' => $model?->contact_id],
+                $model?->paymentRecipient() ?? [],
+                $position
+            );
+        }
     }
 
     protected function validateData(): void
     {
         parent::validateData();
 
-        $items = $this->getData('orders');
-        $orders = resolve_static(Order::class, 'query')
-            ->whereKey(array_column($items, 'order_id'))
+        $paymentRunTypeEnum = $this->getData('payment_run_type_enum');
+        $paymentRunTypeEnum = $paymentRunTypeEnum instanceof PaymentRunTypeEnum
+            ? $paymentRunTypeEnum
+            : PaymentRunTypeEnum::from($paymentRunTypeEnum);
+
+        $positions = $this->getData('positions') ?? [];
+        $models = resolve_static(Order::class, 'query')
+            ->whereKey(data_get($positions, '*.orders.*.order_id') ?? [])
             ->withExists([
                 'paymentRuns as in_active_payment_run' => fn (Builder $query) => $query
                     ->whereIn('state', [Open::$name, Pending::$name])
                     ->where('order_payment_run.is_settled', false),
             ])
-            ->get(['id', 'invoice_number', 'balance', 'payment_state'])
-            ->keyBy('id');
+            ->get(['id', 'contact_id', 'invoice_number', 'balance', 'payment_state'])
+            ->keyBy(fn (Order $order) => $order->getKey());
 
         $errors = [];
-        $seen = [];
-        foreach ($items as $index => $item) {
-            $order = $orders->get($item['order_id']);
+        foreach ($positions as $index => $position) {
+            $orders = data_get($position, 'orders') ?? [];
+            $amount = bcsum(array_column($orders, 'amount'));
 
-            if (in_array($item['order_id'], $seen)
-                || ! $order->invoice_number
-                || $order->in_active_payment_run
-                || ! $order->payment_state->canTransitionTo(InOpenPaymentRun::class)
-            ) {
-                $errors['orders.' . $index . '.order_id'] = ['The order cannot be added to a payment run.'];
+            $contactId = $models->get(data_get($orders, '0.order_id'))?->contact_id;
+            foreach ($orders as $orderIndex => $row) {
+                $key = 'positions.' . $index . '.orders.' . $orderIndex;
+                $model = $models->get(data_get($row, 'order_id'));
 
-                continue;
+                if (! $model->invoice_number
+                    || $model->in_active_payment_run
+                    || ! $model->payment_state->canTransitionTo(InOpenPaymentRun::class)
+                ) {
+                    $errors[$key . '.order_id'][] = 'The order cannot be added to a payment run.';
+                }
+
+                if ($model->contact_id !== $contactId) {
+                    $errors[$key . '.order_id'][] = 'All orders of a payment run position must belong to the same contact.';
+                }
+
+                $balance = bcround((string) $model->balance, 2);
+                if (bccomp((string) data_get($row, 'amount'), '0', 2) !== bccomp($balance, '0', 2)
+                    || bccomp(bcabs((string) data_get($row, 'amount')), bcabs($balance), 2) === 1
+                ) {
+                    $errors[$key . '.amount'][] = 'The amount must not exceed the open balance of the order.';
+                }
             }
 
-            $seen[] = $item['order_id'];
-
-            $balance = bcround($order->balance ?? 0, 2);
-
-            if (bccomp($item['amount'], 0, 2) !== bccomp($balance, 0, 2)
-                || bccomp(bcabs($item['amount']), bcabs($balance), 2) === 1
-            ) {
-                $errors['orders.' . $index . '.amount'] = ['The amount exceeds the open balance of the order.'];
+            if (bccomp($amount, '0', 2) !== $paymentRunTypeEnum->expectedSign()) {
+                $errors['positions.' . $index . '.orders'] = [
+                    'A payment run position must not point against the direction of the run.',
+                ];
             }
         }
 

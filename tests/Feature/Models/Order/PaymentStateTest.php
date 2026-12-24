@@ -407,7 +407,7 @@ test('an invoice in an active payment run cannot enter a second one', function (
         'orders' => [
             ['order_id' => $this->order->getKey(), 'amount' => 354.12],
         ],
-    ], 'orders.0.order_id');
+    ], 'positions.0.orders.0.order_id');
 });
 
 test('removing a partially paid invoice from a payment run keeps it partially paid', function (): void {
