@@ -7,6 +7,7 @@ use FluxErp\Models\Transaction;
 use FluxErp\Rulesets\Transaction\UpdateTransactionRuleset;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class UpdateTransaction extends FluxAction
 {
@@ -46,6 +47,41 @@ class UpdateTransaction extends FluxAction
                 ->upper()
                 ->remove(' ')
                 ->toString();
+        }
+    }
+
+    protected function validateData(): void
+    {
+        parent::validateData();
+
+        $transaction = resolve_static(Transaction::class, 'query')
+            ->whereKey($this->getData('id'))
+            ->whereRelation('bankConnection', 'is_cash_book', true)
+            ->first();
+
+        if (! $transaction) {
+            return;
+        }
+
+        // The form sends every field, only a changed one is refused.
+        $amount = $transaction->getRawOriginal('amount');
+        $transaction->fill($this->data);
+        $changed = array_keys(array_filter([
+            'currency_id' => $transaction->isDirty('currency_id'),
+            'value_date' => $transaction->isDirty('value_date'),
+            'booking_date' => $transaction->isDirty('booking_date'),
+            'amount' => bccomp($amount, $this->getData('amount') ?? $amount) !== 0,
+            'purpose' => $transaction->isDirty('purpose'),
+            // An ignored booking would leave the accounting.
+            'is_ignored' => $transaction->isDirty('is_ignored') && $transaction->is_ignored,
+        ]));
+
+        if ($changed) {
+            throw ValidationException::withMessages(array_fill_keys(
+                $changed,
+                ['A booking of a cash book cannot be changed. Correct it with a counter booking.']
+            ))
+                ->errorBag('updateTransaction');
         }
     }
 }

@@ -42,24 +42,32 @@ class EmployeeWorkTimeModel extends FluxPivot
     {
         $annualVacationDays = $this->annual_vacation_days ?? $this->workTimeModel->annual_vacation_days ?? 0;
 
-        $end ??= $this->valid_until ?? now()->endOfYear();
-        $start ??= $this->valid_from->copy();
+        $end = ($end ?? $this->valid_until ?? now()->endOfYear())->copy()->startOfDay();
+        $start = ($start ?? $this->valid_from)->copy()->startOfDay();
 
         if ($this->valid_from->isAfter($start)) {
-            $start = $this->valid_from->copy();
+            $start = $this->valid_from->copy()->startOfDay();
         }
 
         if ($this->valid_until && $this->valid_until->isBefore($end)) {
-            $end = $this->valid_until->copy();
+            $end = $this->valid_until->copy()->startOfDay();
         }
 
         if ($end->isBefore($start)) {
             return 0;
         }
 
-        $totalYearsValid = bcround($start->diffInYears($end->addDay()), 2);
-        $totalVacationDays = bcround(bcmul($totalYearsValid, $annualVacationDays));
+        $end->addDay();
 
-        return bcround($totalVacationDays);
+        $months = bcadd(
+            ($end->year - $start->year) * 12 + $end->month - $start->month,
+            bcsub(
+                bcdiv($end->day - 1, $end->daysInMonth),
+                bcdiv($start->day - 1, $start->daysInMonth)
+            )
+        );
+
+        // Unrounded, the caller rounds once after adding up all assignments
+        return bcdiv(bcmul($months, $annualVacationDays), 12);
     }
 }

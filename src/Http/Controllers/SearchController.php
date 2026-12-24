@@ -4,6 +4,7 @@ namespace FluxErp\Http\Controllers;
 
 use FluxErp\Contracts\ExcludedFromSearch;
 use FluxErp\Models\Activity;
+use FluxErp\Models\Category;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Enumerable;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Laravel\Scout\Searchable;
@@ -25,8 +27,12 @@ use TeamNiftyGmbH\DataTable\Contracts\InteractsWithDataTables;
 
 class SearchController extends Controller
 {
+    protected ?array $searchColumns = null;
+
     public function __invoke(Request $request, ?string $model = null)
     {
+        $this->searchColumns = $request->attributes->get('searchColumns');
+
         // check if $model is a morph alias
         $model = morphed_model($model) ?? $model;
         $model = qualify_model(str_replace('/', '\\', $model));
@@ -113,7 +119,10 @@ class SearchController extends Controller
         if ($request->has('limit')) {
             $query->limit($request->input('limit'));
         } else {
-            $query->limit(10);
+            // Categories are picked by browsing the open list, ten rows hide the rest.
+            $query->limit(
+                is_a(resolve_static($model, 'class'), resolve_static(Category::class, 'class'), true) ? 100 : 10
+            );
         }
 
         if ($request->has('orderBy')) {
@@ -287,9 +296,12 @@ class SearchController extends Controller
                 $mapping = Arr::wrap($request->input('mapping', []));
                 $avatarUrl = data_get($formatted, 'image');
 
-                // mapping sources are limited to keys already exposed above
+                // mapping sources are limited to what the response already exposes above
+                $this->hideEncrypted($formatted);
+                $exposed = collect($formatted)->toArray();
+
                 foreach ($mapping as $target => $source) {
-                    data_set($formatted, $target, data_get($formatted, $source));
+                    data_set($formatted, $target, data_get($exposed, $source));
                 }
 
                 $formatted = $this->toPlainText($formatted);
@@ -302,6 +314,8 @@ class SearchController extends Controller
                 return $formatted;
             });
         }
+
+        $this->hideEncrypted($result->all());
 
         Event::dispatch('tall-datatables-searched', [$request, $result]);
 
@@ -322,6 +336,10 @@ class SearchController extends Controller
                 $column = Str::afterLast(Str::before(Str::before(strtolower($column), ' as '), '->'), '.');
 
                 abort_if(in_array(trim($column), $hidden, true), 403);
+                abort_if(
+                    ! is_null($this->searchColumns) && ! in_array(trim($column), $this->searchColumns, true),
+                    403
+                );
             }
         }
     }
@@ -404,6 +422,26 @@ class SearchController extends Controller
             : $model->getHidden();
     }
 
+    // models without a label and relations are serialized as a whole, their encrypted values stay out
+    protected function hideEncrypted(mixed $value, array &$seen = []): void
+    {
+        if ($value instanceof Model) {
+            if (isset($seen[spl_object_id($value)])) {
+                return;
+            }
+
+            $seen[spl_object_id($value)] = true;
+            $value->makeHidden(encrypted_attributes($value));
+            $value = $value->getRelations();
+        }
+
+        if (is_array($value) || $value instanceof Enumerable) {
+            foreach ($value as $item) {
+                $this->hideEncrypted($item, $seen);
+            }
+        }
+    }
+
     protected function isRelation(Model $model, string $name): bool
     {
         if ($model->relationResolver($model::class, $name)) {
@@ -466,6 +504,7 @@ class SearchController extends Controller
 
             $relation = $model->{$name}();
             $model = $relation instanceof MorphTo ? null : $relation->getRelated();
+            abort_if($model instanceof ExcludedFromSearch, 403);
         }
 
         return $model;
@@ -498,7 +537,7 @@ class SearchController extends Controller
 
     protected function visibleOnly(Model $item, array $keys): array
     {
-        $hidden = array_map(strtolower(...), $item->getHidden());
+        $hidden = array_map(strtolower(...), array_merge($item->getHidden(), encrypted_attributes($item)));
         $keys = array_filter(
             $keys,
             fn (mixed $key): bool => is_string($key) && ! in_array(strtolower($key), $hidden, true)
