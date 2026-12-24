@@ -344,6 +344,46 @@ test('the order takes the position total of the invoice when the unit price does
         ->toBe('19.99');
 });
 
+test('a net invoice is finished whether its supplier rounds the tax per vat rate or once', function (float $gross): void {
+    $reducedVatRate = VatRate::factory()->create(['rate_percentage' => 0.07]);
+    $purchaseInvoice = ($this->createPurchaseInvoice)(440.93);
+    $purchaseInvoice->update(['is_net' => true, 'total_gross_price' => $gross]);
+    $purchaseInvoice->purchaseInvoicePositions()->update(['vat_rate_id' => $reducedVatRate->getKey()]);
+    $purchaseInvoice->purchaseInvoicePositions()->create([
+        'name' => 'Deposit returned',
+        'amount' => -3,
+        'unit_price' => 3.86,
+        'total_price' => -11.58,
+        'vat_rate_id' => $this->vatRate->getKey(),
+    ]);
+
+    $order = CreateOrderFromPurchaseInvoice::make(['id' => $purchaseInvoice->getKey()])
+        ->validate()
+        ->execute();
+
+    expect(bcround(bcmul($order->total_gross_price, -1), 2))->toBe('458.02');
+})->with([
+    'per vat rate' => 458.02,
+    'once' => 458.01,
+]);
+
+test('a net invoice whose gross matches neither rounding is refused', function (float $gross): void {
+    $reducedVatRate = VatRate::factory()->create(['rate_percentage' => 0.07]);
+    $purchaseInvoice = ($this->createPurchaseInvoice)(440.93);
+    $purchaseInvoice->update(['is_net' => true, 'total_gross_price' => $gross]);
+    $purchaseInvoice->purchaseInvoicePositions()->update(['vat_rate_id' => $reducedVatRate->getKey()]);
+    $purchaseInvoice->purchaseInvoicePositions()->create([
+        'name' => 'Deposit returned',
+        'amount' => -3,
+        'unit_price' => 3.86,
+        'total_price' => -11.58,
+        'vat_rate_id' => $this->vatRate->getKey(),
+    ]);
+
+    CreateOrderFromPurchaseInvoice::make(['id' => $purchaseInvoice->getKey()])
+        ->validate();
+})->with([458.00, 458.03])->throws(ValidationException::class, 'must match the sum');
+
 test('a manual transfer invoice with a foreign bank account creates the order and the bank connection', function (): void {
     $this->paymentType->update(['requires_manual_transfer' => true]);
     $us = Country::query()->where('iso_alpha2', 'US')->first()

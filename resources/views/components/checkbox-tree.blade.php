@@ -143,7 +143,7 @@
 
                     <div
                         class="min-w-0 truncate"
-                        x-html="node[nameAttribute]"
+                        x-text="node[nameAttribute]"
                     ></div>
                     {{ $suffix }}
                 </div>

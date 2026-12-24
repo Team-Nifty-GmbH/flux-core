@@ -244,10 +244,14 @@ class CreateOrderFromPurchaseInvoice extends FluxAction
                 'is_net',
             ]);
 
+        // the order rounds the tax per vat rate, some suppliers round it once over all rates
+        $totalPositionGross = bcround($purchaseInvoice->calculateTotalGrossPrice(roundPerVatRate: true), 2);
+
         if (
-            bccomp(
+            bccomp($this->getData('total_gross_price'), $totalPositionGross, 2) !== 0
+            && bccomp(
                 $this->getData('total_gross_price'),
-                $totalPositionGross = bcround($purchaseInvoice->calculateTotalGrossPrice(), 2),
+                bcround($purchaseInvoice->calculateTotalGrossPrice(), 2),
                 2
             ) !== 0
         ) {
