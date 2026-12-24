@@ -8,6 +8,7 @@ use FluxErp\Models\MailAccount;
 use FluxErp\Models\Tenant;
 use FluxErp\Tests\Fixtures\WakeupProbe;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\SerializableClosure\SerializableClosure;
 
@@ -925,3 +926,54 @@ test('a template subject wrapped by the editor still counts as unchanged', funct
         fn (GenericMail $mail): bool => $mail->envelope()->subject === 'Order John (known)'
     );
 });
+
+test('a template without text body renders conditions that touch a tag', function (bool $isPaid, string $expected): void {
+    Mail::fake();
+
+    $template = EmailTemplate::factory()->create([
+        'subject' => 'Order',
+        'html_body' => '<p>See <a href="#">order</a></p><p>@if($isPaid)Thank you.@else Please pay.@endif</p><p>Number: 1</p>'
+            . '<p>Total<strong>@if($isPaid) settled.@endif</strong>Regards</p>',
+        'text_body' => null,
+    ]);
+
+    $data = SendMail::make([
+        'to' => ['user@example.com'],
+        'template_id' => $template->getKey(),
+        'blade_parameters' => ['isPaid' => $isPaid],
+    ])
+        ->validate()
+        ->getData();
+
+    expect(Str::squish(data_get($data, 'text_body')))->toBe($expected);
+})->with([
+    'paid' => [true, 'See order Thank you. Number: 1Total settled. Regards'],
+    'unpaid' => [false, 'See order Please pay. Number: 1Total Regards'],
+]);
+
+test('a derived text body renders like the html body', function (string $htmlBody, string $expected): void {
+    Mail::fake();
+
+    $template = EmailTemplate::factory()->create([
+        'subject' => 'Order',
+        'html_body' => $htmlBody,
+        'text_body' => null,
+    ]);
+
+    $data = SendMail::make([
+        'to' => ['user@example.com'],
+        'template_id' => $template->getKey(),
+        'blade_parameters' => ['isPaid' => true],
+    ])
+        ->validate()
+        ->getData();
+
+    expect(Str::squish(data_get($data, 'text_body')))->toBe($expected);
+})->with([
+    'escaped directive' => ['<p>word</p><p>@@if</p><p>Next</p>', 'word @if Next'],
+    'parentheses after a directive' => [
+        '<p>@if(! $isPaid)Open.@else</p><p>(paid) Thanks</p><p>@endif</p>',
+        '(paid) Thanks',
+    ],
+    'no directive' => ['<p>Write to info@example.com</p>', 'Write to info@example.com'],
+]);

@@ -24,6 +24,7 @@ use FluxErp\Traits\Model\LogsActivity;
 use FluxErp\Traits\Model\Printable;
 use FluxErp\Traits\Model\SoftDeletes;
 use FluxErp\Traits\Scout\Searchable;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -64,7 +65,7 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
             }
 
             if ($employee->isDirty('iban') && ! is_null($employee->iban)) {
-                $employee->iban = str_replace(' ', '', strtoupper($employee->iban));
+                $employee->iban = static::normalizeIban($employee->iban);
             }
         });
 
@@ -86,6 +87,11 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
                 $employee->syncWorkTimes();
             }
         });
+    }
+
+    public static function normalizeIban(string $iban): string
+    {
+        return str_replace(' ', '', strtoupper($iban));
     }
 
     protected function casts(): array
@@ -129,6 +135,11 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
     public function employeeBalanceAdjustments(): HasMany
     {
         return $this->hasMany(EmployeeBalanceAdjustment::class);
+    }
+
+    public function employeeChangeRequests(): HasMany
+    {
+        return $this->hasMany(EmployeeChangeRequest::class);
     }
 
     public function employeeDays(): HasMany
@@ -485,6 +496,27 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
         return $workHours;
     }
 
+    public function getWorkedDates(Carbon $start, Carbon $end): array
+    {
+        $timezone = config('flux.display_timezone') ?? config('app.timezone');
+        $from = Carbon::parse($start->toDateString(), $timezone)->setTimezone(config('app.timezone'));
+        $until = Carbon::parse($end->toDateString(), $timezone)
+            ->addDay()
+            ->setTimezone(config('app.timezone'));
+
+        return $this->workTimes()
+            ->where('is_daily_work_time', true)
+            ->where('is_pause', false)
+            ->where('total_time_ms', '>', 0)
+            ->where('started_at', '>=', $from)
+            ->where('started_at', '<', $until)
+            ->pluck('started_at')
+            ->map(fn (CarbonInterface $startedAt) => $startedAt->copy()->setTimezone($timezone)->toDateString())
+            ->unique()
+            ->values()
+            ->all();
+    }
+
     public function getWorkTimeModel(?Carbon $date = null): ?WorkTimeModel
     {
         return $this->getWorkTimeModelAssignment($date)?->workTimeModel;
@@ -504,13 +536,18 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
                 ->first();
     }
 
+    public function isDocumentOwnedBy(?Authenticatable $user): bool
+    {
+        return $user instanceof User && $this->user_id === $user->getKey();
+    }
+
     public function isEmployed(CarbonInterface $date): bool
     {
         return (! $this->employment_date || $this->employment_date->lte($date))
             && (! $this->termination_date || $this->termination_date->gte($date));
     }
 
-    public function isWorkDay(Carbon $date): bool
+    public function isWorkDay(Carbon $date, bool $forAbsences = false): bool
     {
         $assignment = $this->getWorkTimeModelAssignment($date);
 
@@ -526,6 +563,15 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
 
         if ($holiday && ! $holiday->is_half_day) {
             return false;
+        }
+
+        if ($forAbsences && $assignment->workTimeModel->has_flexible_work_days) {
+            return true;
+        }
+
+        if ($forAbsences && ! $assignment->workTimeModel->has_fixed_hours) {
+            return $assignment->workTimeModel->work_days_per_week
+                && $date->dayOfWeekIso <= $assignment->workTimeModel->work_days_per_week;
         }
 
         return bccomp($assignment->workTimeModel->getDailyWorkHours($date, $assignment->valid_from), 0) === 1;

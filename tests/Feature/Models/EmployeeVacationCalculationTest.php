@@ -74,13 +74,110 @@ test('vacation entitlement keeps half days and rounds fractions up to the next h
     'whole days' => ['30', 30],
 ]);
 
-test('a pro rata fraction of a day is rounded up to a half day', function (): void {
-    // 1 July until the end of the year is 184 of 365 days: 15.12 days of 30
-    assignWorkTimeModel($this->employee, $this->workTimeModel, Carbon::create($this->year, 7));
+test('full months count as twelfths of the annual vacation entitlement', function (
+    int $annualVacationDays,
+    int $startMonth,
+    float $expected
+): void {
+    app(EmployeeWorkTimeModel::class)->create([
+        'employee_id' => $this->employee->getKey(),
+        'work_time_model_id' => $this->workTimeModel->getKey(),
+        'valid_from' => Carbon::create($this->year, $startMonth),
+        'annual_vacation_days' => $annualVacationDays,
+    ]);
 
     expect(
         $this->employee->getTotalVacationDays(Carbon::create($this->year), Carbon::create($this->year, 12, 31), false)
-    )->toEqual(15.5);
+    )->toEqual($expected);
+})->with([
+    'two months of 30 days' => [30, 11, 5],
+    'four months of 24 days' => [24, 9, 8],
+    'six months of 30 days' => [30, 7, 15],
+    'four months of 20 days are rounded up' => [20, 9, 7],
+    'full year of 30 days' => [30, 1, 30],
+    'full year of 25 days' => [25, 1, 25],
+]);
+
+test('a started month counts by its days', function (int $startDay, float $expected): void {
+    assignWorkTimeModel($this->employee, $this->workTimeModel, Carbon::create($this->year, 10, $startDay));
+
+    expect(
+        $this->employee->getTotalVacationDays(Carbon::create($this->year), Carbon::create($this->year, 12, 31), false)
+    )->toEqual($expected);
+})->with([
+    'last day of the month' => [31, 5.5],
+    '6 of 31 days are 0.48 days' => [26, 5.5],
+    '7 of 31 days are 0.56 days' => [25, 6],
+    'first day of the month' => [1, 7.5],
+]);
+
+test('vacation entitlement adds up over a change of the work time model', function (
+    int $month,
+    int $day,
+    float $firstDays,
+    float $secondDays,
+    float $expected
+): void {
+    $change = Carbon::create($this->year, $month, $day);
+
+    foreach ([
+        [Carbon::create($this->year), $change->copy()->subDay(), $firstDays],
+        [$change, null, $secondDays],
+    ] as [$from, $until, $annualVacationDays]) {
+        app(EmployeeWorkTimeModel::class)->create([
+            'employee_id' => $this->employee->getKey(),
+            'work_time_model_id' => $this->workTimeModel->getKey(),
+            'valid_from' => $from,
+            'valid_until' => $until,
+            'annual_vacation_days' => $annualVacationDays,
+        ]);
+    }
+
+    expect(
+        $this->employee->getTotalVacationDays(Carbon::create($this->year), Carbon::create($this->year, 12, 31), false)
+    )->toEqual($expected);
+})->with([
+    'different entitlement at the start of a month' => [7, 1, 24, 30, 27],
+    'same entitlement in the middle of a month' => [3, 16, 30, 30, 30],
+    'same entitlement in the middle of february' => [2, 10, 30, 30, 30],
+]);
+
+test('vacation entitlement ends with the termination date', function (int $month, int $day, float $expected): void {
+    $this->employee->update(['termination_date' => Carbon::create($this->year, $month, $day)]);
+    assignWorkTimeModel($this->employee, $this->workTimeModel, Carbon::create($this->year));
+
+    expect(
+        $this->employee->getTotalVacationDays(Carbon::create($this->year), Carbon::create($this->year, 12, 31), false)
+    )->toEqual($expected);
+})->with([
+    'end of february' => [2, 28, 5],
+    'end of august' => [8, 31, 20],
+    'middle of march' => [3, 15, 6.5],
+]);
+
+test('full months count as twelfths in a leap year', function (string $from, string $until, float $expected): void {
+    $this->employee->update(['employment_date' => '2024-01-01']);
+    assignWorkTimeModel($this->employee, $this->workTimeModel, Carbon::parse($from), Carbon::parse($until));
+
+    expect(
+        $this->employee->getTotalVacationDays(Carbon::create(2024), Carbon::create(2024, 12, 31), false)
+    )->toEqual($expected);
+})->with([
+    'full year' => ['2024-01-01', '2024-12-31', 30],
+    'january and february' => ['2024-01-01', '2024-02-29', 5],
+    'from march' => ['2024-03-01', '2024-12-31', 25],
+]);
+
+test('full months count as twelfths across the turn of the year', function (): void {
+    assignWorkTimeModel($this->employee, $this->workTimeModel, Carbon::create($this->year, 11));
+
+    expect(
+        $this->employee->getTotalVacationDays(
+            Carbon::create($this->year, 11),
+            Carbon::create($this->year + 1, 1, 31),
+            false
+        )
+    )->toEqual(7.5);
 });
 
 test('approving a vacation request checks the vacation balance', function (): void {
