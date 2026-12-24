@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Enumerable;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Laravel\Scout\Searchable;
@@ -295,9 +296,12 @@ class SearchController extends Controller
                 $mapping = Arr::wrap($request->input('mapping', []));
                 $avatarUrl = data_get($formatted, 'image');
 
-                // mapping sources are limited to keys already exposed above
+                // mapping sources are limited to what the response already exposes above
+                $this->hideEncrypted($formatted);
+                $exposed = collect($formatted)->toArray();
+
                 foreach ($mapping as $target => $source) {
-                    data_set($formatted, $target, data_get($formatted, $source));
+                    data_set($formatted, $target, data_get($exposed, $source));
                 }
 
                 $formatted = $this->toPlainText($formatted);
@@ -310,6 +314,8 @@ class SearchController extends Controller
                 return $formatted;
             });
         }
+
+        $this->hideEncrypted($result->all());
 
         Event::dispatch('tall-datatables-searched', [$request, $result]);
 
@@ -414,6 +420,26 @@ class SearchController extends Controller
         return $model instanceof Activity
             ? array_merge($model->getHidden(), ['attribute_changes', 'properties'])
             : $model->getHidden();
+    }
+
+    // models without a label and relations are serialized as a whole, their encrypted values stay out
+    protected function hideEncrypted(mixed $value, array &$seen = []): void
+    {
+        if ($value instanceof Model) {
+            if (isset($seen[spl_object_id($value)])) {
+                return;
+            }
+
+            $seen[spl_object_id($value)] = true;
+            $value->makeHidden(encrypted_attributes($value));
+            $value = $value->getRelations();
+        }
+
+        if (is_array($value) || $value instanceof Enumerable) {
+            foreach ($value as $item) {
+                $this->hideEncrypted($item, $seen);
+            }
+        }
     }
 
     protected function isRelation(Model $model, string $name): bool

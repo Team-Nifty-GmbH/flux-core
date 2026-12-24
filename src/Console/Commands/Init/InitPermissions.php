@@ -309,8 +309,10 @@ class InitPermissions extends Command
             return false;
         }
 
-        return str_starts_with($path, base_path('vendor'))
-            && ! str_starts_with($path, base_path('vendor/team-nifty-gmbh/flux-erp'));
+        $vendorPath = realpath(base_path('vendor')) ?: base_path('vendor');
+
+        return str_starts_with($path, $vendorPath . '/')
+            && ! str_starts_with($path, $vendorPath . '/team-nifty-gmbh/flux-erp/');
     }
 
     /**
