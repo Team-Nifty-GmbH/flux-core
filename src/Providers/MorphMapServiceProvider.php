@@ -173,6 +173,8 @@ use FluxErp\Models\Widget;
 use FluxErp\Models\WorkTime;
 use FluxErp\Models\WorkTimeModel;
 use FluxErp\Models\WorkTimeModelSchedule;
+use FluxErp\Models\WorkTimeSurcharge;
+use FluxErp\Models\WorkTimeSurchargeType;
 use FluxErp\Models\WorkTimeType;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
@@ -303,6 +305,8 @@ class MorphMapServiceProvider extends ServiceProvider
             'work_time' => WorkTime::class,
             'work_time_model' => WorkTimeModel::class,
             'work_time_model_schedule' => WorkTimeModelSchedule::class,
+            'work_time_surcharge' => WorkTimeSurcharge::class,
+            'work_time_surcharge_type' => WorkTimeSurchargeType::class,
             'work_time_type' => WorkTimeType::class,
 
             'absence_policy_absence_type' => AbsencePolicyAbsenceType::class,

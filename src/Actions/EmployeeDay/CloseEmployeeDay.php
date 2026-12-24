@@ -185,12 +185,21 @@ class CloseEmployeeDay extends FluxAction
             $actualHours
         );
 
-        if ($employee->salary_type === SalaryTypeEnum::Hourly && bccomp($plusMinusOvertimeHours, 0) === -1) {
+        if ($employee->salary_type === SalaryTypeEnum::Hourly
+            && ! $workTimeModel?->has_flexible_work_days
+            && bccomp($plusMinusOvertimeHours, 0) === -1
+        ) {
             $plusMinusOvertimeHours = 0;
         }
 
         if ($workTimeModel && ! $workTimeModel->has_fixed_hours) {
             $plusMinusOvertimeHours = 0;
+        }
+
+        if ($workTimeModel?->has_flexible_work_days) {
+            $isWorkDay = $wasPresent || $usedAbsenceRequests->contains(
+                fn (AbsenceRequest $absenceRequest) => $absenceRequest->getAffectedWorkDays($date, $date)->isNotEmpty()
+            );
         }
 
         $data = array_map(
@@ -246,6 +255,7 @@ class CloseEmployeeDay extends FluxAction
             ->whereDate('date', $date)
             ->first();
 
+        $wasPresent = bccomp($employeeDay?->actual_hours ?? 0, 0) === 1;
         $dayData = static::calculateDayData($employee, $date);
         $workTimes = $dayData->pull('work_times');
         $absenceRequests = $dayData->pull('absence_requests');
@@ -269,8 +279,18 @@ class CloseEmployeeDay extends FluxAction
 
         $employeeDay->save();
 
-        $employeeDay->workTimes()->sync($workTimes);
+        $workTimeChanges = $employeeDay->workTimes()->sync($workTimes);
         $employeeDay->absenceRequests()->sync($absenceRequests);
+
+        if (($wasPresent !== (bccomp($employeeDay->actual_hours, 0) === 1) || array_filter($workTimeChanges))
+            && $employee->getWorkTimeModel($date)?->has_flexible_work_days
+        ) {
+            resolve_static(AbsenceRequest::class, 'recalculateWeeks', [
+                'employeeId' => $employee->getKey(),
+                'start' => $date,
+                'end' => $date,
+            ]);
+        }
 
         return $employeeDay->withoutRelations()->fresh();
     }

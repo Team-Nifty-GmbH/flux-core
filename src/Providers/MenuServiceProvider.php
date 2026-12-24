@@ -6,6 +6,7 @@ use FluxErp\Facades\Menu;
 use FluxErp\FluxServiceProvider;
 use FluxErp\Menu\MenuManager;
 use FluxErp\Models\OrderType;
+use FluxErp\Models\User;
 use Illuminate\Support\ServiceProvider;
 
 class MenuServiceProvider extends ServiceProvider
@@ -111,13 +112,15 @@ class MenuServiceProvider extends ServiceProvider
             closure: function (): void {
                 Menu::register(
                     route: 'human-resources.my-employee-profile',
-                    when: fn () => auth()->user()?->employee()->exists(),
+                    when: fn (): bool => auth()->user() instanceof User
+                        && auth()->user()->employee()->exists(),
                 );
                 Menu::register(route: 'human-resources.dashboard');
                 Menu::register(route: 'human-resources.attendance-overview');
                 Menu::register(route: 'human-resources.employees');
                 Menu::register(route: 'human-resources.employee-days');
                 Menu::register(route: 'human-resources.work-times');
+                Menu::register(route: 'human-resources.work-time-surcharges');
                 Menu::register(route: 'human-resources.absence-requests');
                 Menu::register(route: 'human-resources.payroll-runs');
             }
@@ -199,6 +202,7 @@ class MenuServiceProvider extends ServiceProvider
                 Menu::register(route: 'settings.vacation-carryover-rules', path: 'settings.children.human-resources.children.vacation-carryover-rules');
                 Menu::register(route: 'settings.wage-types', path: 'settings.children.human-resources.children.wage-types');
                 Menu::register(route: 'settings.work-time-models', path: 'settings.children.human-resources.children.work-time-models');
+                Menu::register(route: 'settings.work-time-surcharge-types', path: 'settings.children.human-resources.children.work-time-surcharge-types');
                 Menu::register(route: 'settings.work-time-types', path: 'settings.children.human-resources.children.work-time-types');
 
                 // Accounting
