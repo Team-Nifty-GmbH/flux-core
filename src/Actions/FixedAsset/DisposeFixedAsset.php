@@ -62,7 +62,9 @@ class DisposeFixedAsset extends FluxAction
                 'source_type' => $fixedAsset->getMorphClass(),
                 'source_id' => $fixedAsset->getKey(),
                 'amount' => $fixedAsset->getRawOriginal('book_value'),
-                'booking_date' => $fixedAsset->disposed_at->toDateString(),
+                'booking_date' => $fixedAsset
+                    ->determineBookingDate($fixedAsset->disposed_at)
+                    ->toDateString(),
                 'booking_text' => Str::limit(
                     trim(__('Disposal') . ' ' . $fixedAsset->number . ' ' . $fixedAsset->name),
                     255,

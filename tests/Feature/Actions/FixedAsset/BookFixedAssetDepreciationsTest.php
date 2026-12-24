@@ -135,7 +135,7 @@ test('reversing adds counter bookings from the given month on and unlocks the sc
         ->and(depreciationBookings($this->fixedAsset))->toHaveCount(6);
 });
 
-test('reversed depreciations are booked again on the next run', function (): void {
+test('reversed depreciations are booked again with the date of the run', function (): void {
     bookDepreciations(['until' => '2026-04-30']);
 
     ReverseFixedAssetDepreciations::make([
@@ -145,10 +145,37 @@ test('reversed depreciations are booked again on the next run', function (): voi
         ->validate()
         ->execute();
 
-    expect(bookDepreciations(['until' => '2026-04-30']))->toBe(1)
+    $this->travelTo('2027-01-10');
+
+    expect(bookDepreciations(['until' => '2026-05-31']))->toBe(2)
         ->and(depreciationBookings($this->fixedAsset)->pluck('booking_date')->map->toDateString()->all())
-        ->toBe(['2026-03-31', '2026-04-30', '2026-12-15', '2026-04-30'])
-        ->and($this->fixedAsset->refresh()->book_value)->toEqual(35000);
+        ->toBe(['2026-03-31', '2026-04-30', '2026-12-15', '2027-01-10', '2026-05-31'])
+        ->and($this->fixedAsset->refresh()->book_value)->toEqual(34500);
+});
+
+test('a schedule changed after a reversal is not booked into the reversed months', function (): void {
+    bookDepreciations(['until' => '2026-04-30']);
+
+    ReverseFixedAssetDepreciations::make([
+        'fixed_asset_id' => $this->fixedAsset->getKey(),
+        'from' => '2026-03-01',
+    ])
+        ->validate()
+        ->execute();
+    UpdateFixedAsset::make(['id' => $this->fixedAsset->getKey(), 'useful_life_months' => 36])
+        ->validate()
+        ->execute();
+    ReverseFixedAssetDepreciations::make([
+        'fixed_asset_id' => $this->fixedAsset->getKey(),
+        'from' => '2026-03-01',
+    ])
+        ->validate()
+        ->execute();
+
+    bookDepreciations(['until' => '2026-05-31']);
+
+    expect(depreciationBookings($this->fixedAsset)->slice(4)->pluck('booking_date')->map->toDateString()->all())
+        ->toBe(['2026-12-15', '2026-12-15', '2026-05-31']);
 });
 
 test('depreciation bookings cannot be changed or deleted as ledger bookings', function (): void {

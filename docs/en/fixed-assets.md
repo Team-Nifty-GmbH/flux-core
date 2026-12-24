@@ -45,10 +45,10 @@ Once a depreciation is booked, amounts, useful life, depreciation start and acco
 2. Pick the date from which on the depreciations are reversed.
 3. Click **Reverse**.
 
-Booked depreciations are not deleted. nuxbe adds a counter booking dated today for each of them, past months stay unchanged. The months are **Due** again afterwards and are booked again with the next run unless you change the fixed asset before.
+Booked depreciations are not deleted. nuxbe adds a counter booking dated today for each of them, past months stay unchanged. The months are **Due** again afterwards and are booked again with the next run unless you change the fixed asset before. The new bookings are dated on the day of the run, not on the old end of the month, so a closed year stays unchanged as well.
 
 ## Disposing of a fixed asset
 
 If a fixed asset is sold, scrapped or withdrawn, click **Dispose** and enter the date and the disposal account. nuxbe books the depreciation up to and including the disposal month and the remaining book value on the disposal account.
 
-**Revert Disposal** reverses the remaining book value and the depreciation of the disposal month, if that was booked before the end of the month, with counter bookings. The depreciation schedule continues afterwards.
+**Revert Disposal** reverses the remaining book value and the depreciation of the disposal month, if that was booked before the end of the month, with counter bookings. The depreciation schedule continues afterwards. Whatever was due up to the day of the reversal is booked with the date of the run. The same applies to a new disposal that is not dated after the reversal: it is booked on the day it is entered.

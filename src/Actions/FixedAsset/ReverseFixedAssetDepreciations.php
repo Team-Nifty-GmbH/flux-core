@@ -43,6 +43,10 @@ class ReverseFixedAssetDepreciations extends FluxAction
             fn (FixedAssetDepreciation $depreciation): bool => $this->reverseDepreciation($depreciation)
         );
 
+        $fixedAsset->reversed_until = max(
+            $fixedAsset->reversed_until,
+            $depreciations->last()?->booking_date
+        );
         $fixedAsset->calculateBookValue()
             ->save();
 

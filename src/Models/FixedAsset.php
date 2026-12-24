@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Support\Carbon;
 use TeamNiftyGmbH\DataTable\Contracts\InteractsWithDataTables;
 
 class FixedAsset extends FluxModel implements InteractsWithDataTables
@@ -41,6 +42,7 @@ class FixedAsset extends FluxModel implements InteractsWithDataTables
             'depreciation_starts_at' => 'date',
             'externally_depreciated_until' => 'date',
             'disposed_at' => 'date',
+            'reversed_until' => 'date',
             'acquisition_cost' => Money::class,
             'residual_value' => Money::class,
             'book_value' => Money::class,
@@ -116,6 +118,11 @@ class FixedAsset extends FluxModel implements InteractsWithDataTables
         );
 
         return $this;
+    }
+
+    public function determineBookingDate(Carbon $date): Carbon
+    {
+        return $this->reversed_until?->gte($date) ? today() : $date;
     }
 
     public function getAvatarUrl(): ?string

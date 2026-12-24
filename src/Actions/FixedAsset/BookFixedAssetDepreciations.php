@@ -86,11 +86,12 @@ class BookFixedAssetDepreciations extends FluxAction
                 'source_type' => $fixedAsset->getMorphClass(),
                 'source_id' => $fixedAsset->getKey(),
                 'amount' => $depreciation->getRawOriginal('amount'),
-                'booking_date' => (
-                    $fixedAsset->disposed_at?->lt($depreciation->booking_date)
-                        ? $fixedAsset->disposed_at
-                        : $depreciation->booking_date
-                )
+                'booking_date' => $fixedAsset
+                    ->determineBookingDate(
+                        $fixedAsset->disposed_at?->lt($depreciation->booking_date)
+                            ? $fixedAsset->disposed_at
+                            : $depreciation->booking_date
+                    )
                     ->toDateString(),
                 'booking_text' => Str::limit(
                     trim($fixedAsset->number . ' ' . $fixedAsset->name),

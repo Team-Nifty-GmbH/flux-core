@@ -45,10 +45,10 @@ Sobald eine Abschreibung gebucht ist, lassen sich Beträge, Nutzungsdauer, Absch
 2. Wählen Sie das Datum, ab dem die Abschreibungen zurückgenommen werden.
 3. Klicken Sie auf **Zurücknehmen**.
 
-Gebuchte Abschreibungen werden nicht gelöscht. nuxbe bucht für jede eine Gegenbuchung mit heutigem Datum, vergangene Monate bleiben unverändert. Die Monate stehen danach wieder auf **Fällig** und werden beim nächsten Lauf erneut gebucht, wenn Sie das Anlagegut vorher nicht ändern.
+Gebuchte Abschreibungen werden nicht gelöscht. nuxbe bucht für jede eine Gegenbuchung mit heutigem Datum, vergangene Monate bleiben unverändert. Die Monate stehen danach wieder auf **Fällig** und werden beim nächsten Lauf erneut gebucht, wenn Sie das Anlagegut vorher nicht ändern. Die neuen Buchungen tragen das Datum des Laufs, nicht den alten Monatsletzten. So bleibt auch ein abgeschlossenes Jahr unverändert.
 
 ## Abgang buchen
 
 Wird ein Anlagegut verkauft, verschrottet oder entnommen, klicken Sie auf **Abgang buchen** und geben das Datum und das Abgangskonto an. nuxbe bucht die Abschreibung bis einschließlich des Abgangsmonats und den restlichen Buchwert auf das Abgangskonto.
 
-Mit **Abgang zurücknehmen** heben Gegenbuchungen den Restbuchwert und die Abschreibung des Abgangsmonats auf, wenn diese vor dem Monatsende gebucht wurde. Der Abschreibungsplan läuft danach weiter.
+Mit **Abgang zurücknehmen** heben Gegenbuchungen den Restbuchwert und die Abschreibung des Abgangsmonats auf, wenn diese vor dem Monatsende gebucht wurde. Der Abschreibungsplan läuft danach weiter. Was bis zum Tag der Rücknahme fällig war, wird mit dem Datum des Laufs gebucht. Dasselbe gilt für einen neuen Abgang, dessen Datum nicht nach der Rücknahme liegt: Er wird mit dem Tag der Erfassung gebucht.

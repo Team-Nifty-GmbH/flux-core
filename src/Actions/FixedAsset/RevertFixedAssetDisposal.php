@@ -56,6 +56,7 @@ class RevertFixedAssetDisposal extends FluxAction
             'disposal_ledger_account_id' => null,
             'disposal_ledger_booking_id' => null,
             'disposed_at' => null,
+            'reversed_until' => today(),
         ]);
         $fixedAsset->calculateBookValue()
             ->save();

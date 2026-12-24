@@ -130,7 +130,43 @@ test('reverting the disposal reverses its bookings and resumes the plan', functi
                 ->booking_date
                 ->toDateString()
         )
-        ->toBe('2026-07-31');
+        ->toBe('2026-12-15');
+});
+
+test('a disposal repeated after its reversal is booked today', function (): void {
+    disposeFixedAsset('2026-07-10');
+    RevertFixedAssetDisposal::make(['fixed_asset_id' => $this->fixedAsset->getKey()])
+        ->validate()
+        ->execute();
+
+    $this->travelTo('2027-01-10');
+    $fixedAsset = disposeFixedAsset('2026-07-10');
+
+    expect($fixedAsset->disposed_at->toDateString())->toBe('2026-07-10')
+        ->and($fixedAsset->book_value)->toEqual(0)
+        ->and($fixedAsset->disposalLedgerBooking->booking_date->toDateString())->toBe('2027-01-10')
+        ->and($fixedAsset->ledgerBookings()->whereDate('booking_date', '2027-01-10')->count())->toBe(2);
+});
+
+test('months ending after the reversal of a disposal keep their scheduled date', function (): void {
+    disposeFixedAsset('2026-12-05');
+    RevertFixedAssetDisposal::make(['fixed_asset_id' => $this->fixedAsset->getKey()])
+        ->validate()
+        ->execute();
+
+    $this->travelTo('2027-01-01');
+    BookFixedAssetDepreciations::make([])
+        ->validate()
+        ->execute();
+
+    expect(
+        $this->fixedAsset->depreciations()
+            ->firstWhere('sequence', 10)
+            ->ledgerBooking
+            ->booking_date
+            ->toDateString()
+    )
+        ->toBe('2026-12-31');
 });
 
 test('disposal bookings cannot be deleted as ledger bookings', function (): void {
