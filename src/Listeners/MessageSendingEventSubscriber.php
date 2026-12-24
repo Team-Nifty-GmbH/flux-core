@@ -6,6 +6,7 @@ use FluxErp\Actions\Communication\CreateCommunication;
 use FluxErp\Actions\Media\UploadMedia;
 use FluxErp\Enums\CommunicationTypeEnum;
 use FluxErp\Jobs\AppendMailToSentFolderJob;
+use FluxErp\Jobs\MarkMailMessageAnsweredJob;
 use FluxErp\Models\Communication;
 use FluxErp\Models\MailAccount;
 use Illuminate\Contracts\Support\Arrayable;
@@ -119,6 +120,16 @@ class MessageSendingEventSubscriber
                     AppendMailToSentFolderJob::class,
                     ['mailAccount' => $mailAccount, 'message' => $event->sent->toString()]
                 ));
+            }
+
+            $answered = ($answeredId = data_get($communicationForm, 'reply_to_communication_id'))
+                ? resolve_static(Communication::class, 'query')
+                    ->whereKey($answeredId)
+                    ->first()
+                : null;
+
+            if ($answered) {
+                dispatch(app(MarkMailMessageAnsweredJob::class, ['communication' => $answered]));
             }
         } catch (Throwable $e) {
             report($e);
