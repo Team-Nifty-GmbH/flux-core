@@ -137,6 +137,25 @@ test('leaves no purchase invoice behind when its file cannot be stored', functio
     expect(PurchaseInvoice::withTrashed()->exists())->toBeFalse();
 });
 
+test('names the reason when an attachment was already stored as a purchase invoice', function (): void {
+    attachInvoiceToMail($this->mail);
+    CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey()])->validate()->execute();
+
+    $secondMail = $this->mail->replicate(['uuid', 'message_id', 'message_uid']);
+    $secondMail->save();
+    attachInvoiceToMail($secondMail);
+
+    expect(fn () => CreatePurchaseInvoiceFromMail::make(['id' => $secondMail->getKey()])
+        ->validate()
+        ->execute()
+    )->toThrow(
+        ValidationException::class,
+        'invoice.pdf: ' . __('validation.unique', ['attribute' => 'hash'])
+    );
+
+    expect(PurchaseInvoice::query()->count())->toBe(1);
+});
+
 test('leaves the activity causer as it was after looking up the sender', function (): void {
     attachInvoiceToMail($this->mail);
     $agent = FluxErp\Models\User::factory()->create();

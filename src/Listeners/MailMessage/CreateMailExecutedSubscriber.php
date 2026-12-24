@@ -35,6 +35,9 @@ class CreateMailExecutedSubscriber
 {
     protected ?Address $address = null;
 
+    /** @var array<int, string> */
+    protected array $purchaseInvoiceErrors = [];
+
     public function createLead(Communication $communication): ?Lead
     {
         if (! $this->address) {
@@ -98,6 +101,7 @@ class CreateMailExecutedSubscriber
                 ->all()
         ));
 
+        $this->purchaseInvoiceErrors = [];
         $created = [];
         $createdPdfs = [];
         foreach ($attachments as $attachment) {
@@ -126,7 +130,16 @@ class CreateMailExecutedSubscriber
                     )
                     ->validate()
                     ->execute();
-            } catch (Throwable) {
+            } catch (ValidationException $e) {
+                $this->purchaseInvoiceErrors[] = $attachment->file_name . ': '
+                    . implode(' ', Arr::flatten($e->errors()));
+
+                continue;
+            } catch (Throwable $e) {
+                // The message can carry a query or a path, so only the log gets it.
+                report($e);
+                $this->purchaseInvoiceErrors[] = $attachment->file_name . ': ' . __('Unknown error');
+
                 continue;
             }
 
@@ -247,6 +260,16 @@ class CreateMailExecutedSubscriber
         }
 
         return $this;
+    }
+
+    /**
+     * Why attachments of the last createPurchaseInvoice() call were left out, one line per file.
+     *
+     * @return array<int, string>
+     */
+    public function getPurchaseInvoiceErrors(): array
+    {
+        return $this->purchaseInvoiceErrors;
     }
 
     public function handle(CreateMailMessage $event): void

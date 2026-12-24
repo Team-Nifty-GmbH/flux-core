@@ -30,14 +30,21 @@ class CreatePurchaseInvoiceFromMail extends FluxAction
             ->whereKey($this->getData('id'))
             ->first();
 
+        $subscriber = app(CreateMailExecutedSubscriber::class);
+
         return app(CauserResolver::class)->withCauser(
             null,
-            fn () => app(CreateMailExecutedSubscriber::class)
+            fn () => $subscriber
                 ->findAddress($message)
                 ->createPurchaseInvoice($message)
         )
             ?? throw ValidationException::withMessages([
-                'id' => ['No attachment of the mail could be stored as a purchase invoice.'],
+                'id' => [
+                    implode(' ', [
+                        'No attachment of the mail could be stored as a purchase invoice.',
+                        ...$subscriber->getPurchaseInvoiceErrors(),
+                    ]),
+                ],
             ])
                 ->errorBag('createPurchaseInvoiceFromMail');
     }
