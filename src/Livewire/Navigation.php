@@ -3,12 +3,12 @@
 namespace FluxErp\Livewire;
 
 use FluxErp\Facades\Menu;
-use FluxErp\Models\Notification;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\View\Factory;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Str;
@@ -17,6 +17,10 @@ use Livewire\Component;
 
 class Navigation extends Component
 {
+    protected const string NOTIFICATION_INDICATOR_SQL = "IF(JSON_VALID(data), JSON_EXTRACT(data, '$.menu_indicator'), NULL)";
+
+    protected const string NOTIFICATION_ROUTE_SQL = "IF(JSON_VALID(data), JSON_EXTRACT(data, '$.accept.route'), NULL)";
+
     public function mount(): void
     {
         $this->markAreaRead(Route::currentRouteName());
@@ -25,12 +29,13 @@ class Navigation extends Component
     public function render(): View|Factory|Application
     {
         $navigations = $this->getMenu();
+        $routeCounts = $this->getUnreadRouteCounts();
 
         return view('flux::livewire.navigation', [
             'navigations' => $navigations,
             'favorites' => $this->getFavorites(),
-            'notificationCounts' => $this->getNotificationCounts(),
-            'childNotificationCounts' => $this->getChildNotificationCounts($navigations),
+            'notificationCounts' => $this->getNotificationCounts($routeCounts),
+            'childNotificationCounts' => $this->getChildNotificationCounts($navigations, $routeCounts),
         ]);
     }
 
@@ -80,22 +85,28 @@ class Navigation extends Component
             return;
         }
 
-        $ids = $user->unreadNotifications
-            ->filter(fn (Notification $notification): bool => $notification->menuArea() === $area)
-            ->modelKeys();
+        $routes = array_filter(
+            array_map('strval', array_keys($this->getUnreadRouteCounts())),
+            fn (string $route): bool => Str::before($route, '.') === $area
+        );
 
-        if (blank($ids)) {
+        if (blank($routes)) {
             return;
         }
 
         $user->unreadNotifications()
-            ->whereKey($ids)
+            ->whereIn(DB::raw('JSON_UNQUOTE(' . static::NOTIFICATION_ROUTE_SQL . ')'), $routes)
+            ->whereRaw('NOT (' . static::NOTIFICATION_INDICATOR_SQL . " <=> CAST('false' AS JSON))")
             ->update(['read_at' => now()]);
 
         $this->dispatch('notifications-changed');
     }
 
-    protected function getNotificationCounts(): array
+    /**
+     * Unread notification count per menu route, grouped in the database.
+     * Mirrors Notification::menuRoute().
+     */
+    protected function getUnreadRouteCounts(): array
     {
         $user = auth()->user();
 
@@ -103,20 +114,44 @@ class Navigation extends Component
             return [];
         }
 
-        return $user->unreadNotifications
-            ->countBy(fn (Notification $notification): string => $notification->menuArea() ?? '')
-            ->forget('')
-            ->all();
+        $rows = $user->unreadNotifications()
+            ->toBase()
+            ->reorder()
+            ->selectRaw(
+                static::NOTIFICATION_ROUTE_SQL . ' as route, '
+                . static::NOTIFICATION_INDICATOR_SQL . ' as menu_indicator, '
+                . 'COUNT(*) as aggregate'
+            )
+            ->groupBy('route', 'menu_indicator')
+            ->get();
+
+        $counts = [];
+        foreach ($rows as $row) {
+            $route = json_decode($row->route ?? 'null', true);
+
+            if ($row->menu_indicator === 'false' || ! is_string($route) || ! $route) {
+                continue;
+            }
+
+            $counts[$route] = ($counts[$route] ?? 0) + (int) $row->aggregate;
+        }
+
+        return $counts;
     }
 
-    protected function getChildNotificationCounts(Collection $navigations): array
+    protected function getNotificationCounts(array $routeCounts): array
     {
-        $user = auth()->user();
-
-        if (! method_exists($user, 'unreadNotifications')) {
-            return [];
+        $counts = [];
+        foreach ($routeCounts as $route => $count) {
+            $area = Str::before((string) $route, '.');
+            $counts[$area] = ($counts[$area] ?? 0) + $count;
         }
 
+        return $counts;
+    }
+
+    protected function getChildNotificationCounts(Collection $navigations, array $routeCounts): array
+    {
         $childRouteNames = $navigations
             ->flatMap(fn (array $navigation): array => data_get($navigation, 'children') ?? [])
             ->pluck('route_name')
@@ -129,15 +164,9 @@ class Navigation extends Component
 
         $counts = [];
 
-        foreach ($user->unreadNotifications as $notification) {
-            $route = $notification->menuRoute();
-
-            if (blank($route)) {
-                continue;
-            }
-
-            if ($match = $this->matchClosestRoute($route, $childRouteNames)) {
-                $counts[$match] = ($counts[$match] ?? 0) + 1;
+        foreach ($routeCounts as $route => $count) {
+            if ($match = $this->matchClosestRoute((string) $route, $childRouteNames)) {
+                $counts[$match] = ($counts[$match] ?? 0) + $count;
             }
         }
 
