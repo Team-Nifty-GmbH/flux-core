@@ -15,6 +15,7 @@ use FluxErp\States\PaymentRun\Pending;
 use FluxErp\States\PaymentRun\Successful;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 
 class UpdatePaymentRun extends FluxAction
@@ -78,14 +79,18 @@ class UpdatePaymentRun extends FluxAction
     {
         parent::validateData();
 
+        $paymentRun = resolve_static(PaymentRun::class, 'query')
+            ->whereKey($this->getData('id'))
+            ->first();
+
+        if ($paymentRun->exported_at) {
+            $this->validateExportedFields($paymentRun);
+        }
+
         // A state change records the answer of the bank and is never refused
         if ($this->getData('state') && $this->getData('state') !== OpenPaymentRun::$name) {
             return;
         }
-
-        $paymentRun = resolve_static(PaymentRun::class, 'query')
-            ->whereKey($this->getData('id'))
-            ->first();
 
         // Sent runs wait for the bank, every other run may be sent (again)
         if ($paymentRun->state instanceof Pending || $paymentRun->state instanceof Successful) {
@@ -121,6 +126,27 @@ class UpdatePaymentRun extends FluxAction
                     ),
                 ],
             ])
+                ->errorBag('updatePaymentRun');
+        }
+    }
+
+    protected function validateExportedFields(PaymentRun $paymentRun): void
+    {
+        // the exported file carries these values, changing them would make the run differ from what the bank got
+        $locked = ['bank_connection_id', 'instructed_execution_date', 'is_instant_payment', 'sepa_mandate_type_enum'];
+        $changed = array_filter(
+            $locked,
+            fn (string $key) => array_key_exists($key, $this->data)
+                && $paymentRun->fill(Arr::only($this->data, $key))->isDirty($key)
+        );
+
+        if ($changed) {
+            throw ValidationException::withMessages(
+                array_fill_keys(
+                    $changed,
+                    [__('The file was already downloaded, the payment run can no longer be changed.')]
+                )
+            )
                 ->errorBag('updatePaymentRun');
         }
     }

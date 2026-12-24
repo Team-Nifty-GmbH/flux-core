@@ -16,6 +16,7 @@ class UpdateContactBankConnectionRuleset extends FluxRuleset
     {
         return array_merge(
             resolve_static(BankConnectionRuleset::class, 'getRules'),
+            resolve_static(ForeignBankAccountRuleset::class, 'getRules'),
             parent::getRules()
         );
     }
@@ -34,6 +35,7 @@ class UpdateContactBankConnectionRuleset extends FluxRuleset
                 app(ModelExists::class, ['model' => Contact::class, 'subject' => ContactBankConnection::class]),
             ],
             'iban' => [
+                'nullable',
                 'string',
                 app(Iban::class),
             ],

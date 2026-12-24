@@ -10,6 +10,7 @@ use FluxErp\Models\Order;
 use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
 use FluxErp\Rulesets\Order\UpdateOrderRuleset;
+use FluxErp\Traits\Action\ValidatesForeignBankAccount;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
@@ -18,6 +19,8 @@ use Illuminate\Validation\ValidationException;
 
 class UpdateOrder extends FluxAction
 {
+    use ValidatesForeignBankAccount;
+
     public static function models(): array
     {
         return [Order::class];
@@ -68,6 +71,11 @@ class UpdateOrder extends FluxAction
         return $order->withoutRelations()->fresh();
     }
 
+    protected function prepareForValidation(): void
+    {
+        $this->normalizeForeignBankAccount();
+    }
+
     protected function validateData(): void
     {
         parent::validateData();
@@ -82,6 +90,8 @@ class UpdateOrder extends FluxAction
             ])
                 ->errorBag('updateOrder');
         }
+
+        $this->validateForeignBankAccount($order);
 
         $errors = [];
         $hasTenants = [

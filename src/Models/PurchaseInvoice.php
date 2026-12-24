@@ -11,6 +11,7 @@ use FluxErp\Traits\Model\HasUserModification;
 use FluxErp\Traits\Model\HasUuid;
 use FluxErp\Traits\Model\InteractsWithMedia;
 use FluxErp\Traits\Model\LogsActivity;
+use FluxErp\Traits\Model\NormalizesBankAccount;
 use FluxErp\Traits\Model\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -20,7 +21,7 @@ use Spatie\MediaLibrary\HasMedia;
 class PurchaseInvoice extends FluxModel implements HasMedia, HasMediaForeignKey
 {
     use Commentable, Communicatable, HasPackageFactory, HasTags, HasUserModification, HasUuid, InteractsWithMedia,
-        LogsActivity, SoftDeletes;
+        LogsActivity, NormalizesBankAccount, SoftDeletes;
 
     protected static function booted(): void
     {
@@ -55,6 +56,11 @@ class PurchaseInvoice extends FluxModel implements HasMedia, HasMediaForeignKey
     }
 
     // Relations
+    public function bankCountry(): BelongsTo
+    {
+        return $this->belongsTo(Country::class, 'bank_country_id');
+    }
+
     public function contact(): BelongsTo
     {
         return $this->belongsTo(Contact::class);

@@ -34,12 +34,41 @@
             </x-slot:header>
             <template x-for="order in $wire.orders" :key="order.id">
                 <x-flux::table.row>
-                    <x-flux::table.cell
-                        x-text="order.invoice_number"
-                    ></x-flux::table.cell>
-                    <x-flux::table.cell
-                        x-text="order.contact_name || order.address_name || '-'"
-                    ></x-flux::table.cell>
+                    <x-flux::table.cell>
+                        <div class="flex flex-col gap-1">
+                            <span x-text="order.invoice_number"></span>
+                            @if ($this->paymentRunTypeEnum === \FluxErp\Enums\PaymentRunTypeEnum::MoneyTransfer->value)
+                                <div x-cloak x-show="order.is_foreign">
+                                    <x-badge
+                                        color="amber"
+                                        sm
+                                        :text="__('Foreign transfer')"
+                                    />
+                                </div>
+                            @endif
+                        </div>
+                    </x-flux::table.cell>
+                    <x-flux::table.cell>
+                        <div
+                            x-text="
+                                order.contact_name || order.address_name || '-'
+                            "
+                        ></div>
+                        <div
+                            class="text-xs text-gray-500"
+                            x-text="
+                                order.bank_details?.iban ||
+                                [
+                                    order.bank_details?.account_number,
+                                    order.bank_details?.bank_code,
+                                    order.bank_details?.bank_country_iso,
+                                    order.bank_details?.bic,
+                                ]
+                                    .filter(Boolean)
+                                    .join(' · ')
+                            "
+                        ></div>
+                    </x-flux::table.cell>
                     <x-flux::table.cell
                         x-html="
                             $nuxbe.format.money(order.total_gross_price, {
@@ -88,9 +117,17 @@
                         <div class="space-y-2">
                             <x-number
                                 x-model="order.amount"
+                                x-on:change="$wire.$commit()"
                                 step="0.01"
                                 class="w-24"
                             />
+                            <div
+                                x-cloak
+                                x-show="order.awv_hint"
+                                class="text-xs text-amber-600 dark:text-amber-400"
+                            >
+                                {{ __('Check AWV reporting obligation: single payment above 50,000') }}
+                            </div>
                             <div class="flex flex-col gap-1">
                                 <x-button
                                     x-show="
@@ -150,6 +187,25 @@
                 <x-flux::table.head-cell></x-flux::table.head-cell>
             </x-slot:footer>
         </x-flux::table>
+        @if ($ordersWithoutBankDetails)
+            <div class="mt-6 flex flex-col gap-2">
+                <div class="font-medium text-red-600 dark:text-red-400">
+                    {{ __('Bank details missing') }}
+                </div>
+                <div class="text-sm text-gray-500">
+                    {{ __('These orders have neither an IBAN nor an account number and are not part of the payment run.') }}
+                </div>
+                <ul class="text-sm">
+                    @foreach ($ordersWithoutBankDetails as $orderWithoutBankDetails)
+                        <li
+                            wire:key="missing-bank-details-{{ $orderWithoutBankDetails['id'] }}"
+                        >
+                            {{ implode(' - ', array_filter([data_get($orderWithoutBankDetails, 'invoice_number'), data_get($orderWithoutBankDetails, 'contact_name') ?? data_get($orderWithoutBankDetails, 'address_name')])) }}
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
         <x-slot:footer>
             <div class="flex justify-end gap-4">
                 <x-button
