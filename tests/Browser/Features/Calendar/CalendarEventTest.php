@@ -669,21 +669,23 @@ test('calendar entries show titles as text and keep state badges', function (): 
     ]);
     $task = Task::factory()->create([
         'name' => 'Task ' . $title,
-        'start_date' => $start,
-        'due_date' => $start,
+        'start_date' => $start->copy()->addDay(),
+        'due_date' => $start->copy()->addDay(),
     ]);
     $address = Address::factory()->create([
         'contact_id' => Contact::factory()->create()->getKey(),
         'company' => null,
         'firstname' => 'Jörg <u>',
         'lastname' => 'Groß & Klein',
-        'date_of_birth' => $start->copy()->subYears(40),
+        'date_of_birth' => $start->copy()->addDays(2)->subYears(40),
     ]);
+    $expectedTitles = json_encode([$title, $task->name, $address->name . ' (40)']);
 
     $page = visitCalendar();
 
-    $result = $page->script(<<<'JS'
+    $result = $page->script(<<<JS
         () => new Promise((resolve) => {
+            const expectedTitles = {$expectedTitles};
             const started = Date.now();
             const check = () => {
                 const entries = [
@@ -703,7 +705,11 @@ test('calendar entries show titles as text and keep state badges', function (): 
                     };
                 });
 
-                if (entries.length < 3 && Date.now() - started < 15000) {
+                const isComplete = expectedTitles.every((expected) =>
+                    entries.some((entry) => entry.title === expected),
+                );
+
+                if (!isComplete && Date.now() - started < 15000) {
                     setTimeout(check, 200);
 
                     return;
