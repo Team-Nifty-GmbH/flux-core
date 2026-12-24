@@ -35,6 +35,8 @@ class CreateStockPostingsFromOrder extends FluxAction
                         'lot_id',
                         'order_id',
                         'origin_position_id',
+                        'parent_id',
+                        'product_configuration_group_item_id',
                         'product_id',
                         'storage_area_id',
                         'warehouse_id',
@@ -59,6 +61,14 @@ class CreateStockPostingsFromOrder extends FluxAction
 
         foreach ($order->orderPositions as $orderPosition) {
             if ($orderPosition->product?->is_service) {
+                continue;
+            }
+
+            if ($order->orderPositions
+                ->where('parent_id', $orderPosition->getKey())
+                ->whereNotNull('product_configuration_group_item_id')
+                ->isNotEmpty()
+            ) {
                 continue;
             }
 
