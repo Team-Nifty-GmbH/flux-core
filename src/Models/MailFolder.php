@@ -56,6 +56,11 @@ class MailFolder extends FluxModel
         return $this->hasMany(Communication::class);
     }
 
+    public function purchaseInvoiceMailFolder(): BelongsTo
+    {
+        return $this->belongsTo(MailFolder::class, 'purchase_invoice_mail_folder_id');
+    }
+
     // Public methods
     public function messages(): ImapMessageBuilder
     {

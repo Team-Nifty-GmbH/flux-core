@@ -24,6 +24,8 @@ class MailFolderForm extends FluxForm
 
     public ?string $name = null;
 
+    public ?int $purchase_invoice_mail_folder_id = null;
+
     protected function getActions(): array
     {
         return [

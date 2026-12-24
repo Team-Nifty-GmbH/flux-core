@@ -3,7 +3,7 @@
 namespace FluxErp\Actions\MailMessage;
 
 use FluxErp\Actions\Communication\UpdateCommunication;
-use FluxErp\Actions\FluxAction;
+use FluxErp\Actions\DispatchableFluxAction;
 use FluxErp\Contracts\MovesMailMessages;
 use FluxErp\Enums\CommunicationTypeEnum;
 use FluxErp\Mail\MailDriverManager;
@@ -12,7 +12,7 @@ use FluxErp\Models\MailFolder;
 use FluxErp\Rulesets\MailMessage\MoveMailMessageRuleset;
 use Illuminate\Validation\ValidationException;
 
-class MoveMailMessage extends FluxAction
+class MoveMailMessage extends DispatchableFluxAction
 {
     protected ?Communication $message = null;
 

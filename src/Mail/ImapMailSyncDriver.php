@@ -14,6 +14,7 @@ use FluxErp\Contracts\ReportsSyncProgress;
 use FluxErp\Models\Communication;
 use FluxErp\Models\MailAccount;
 use FluxErp\Models\MailFolder;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -40,6 +41,14 @@ class ImapMailSyncDriver implements DeletesMailMessages, FlagsMailMessages, Mail
         )) {
             throw new RuntimeException('The mail server did not confirm moving mail ' . $message->getKey() . '.');
         }
+
+        resolve_static(MailFolder::class, 'query')
+            ->whereKey($message->mail_folder_id)
+            ->where(fn (Builder $query): Builder => $query
+                ->whereNull('last_skipped_uid')
+                ->orWhere('last_skipped_uid', '<', (int) $message->message_uid)
+            )
+            ->update(['last_skipped_uid' => (int) $message->message_uid]);
 
         return $matches[1];
     }

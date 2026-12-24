@@ -4,6 +4,7 @@ use FluxErp\Actions\MailFolder\CreateMailFolder;
 use FluxErp\Actions\MailFolder\DeleteMailFolder;
 use FluxErp\Actions\MailFolder\UpdateMailFolder;
 use FluxErp\Models\MailAccount;
+use FluxErp\Models\MailFolder;
 
 beforeEach(function (): void {
     $this->mailAccount = MailAccount::factory()->create();
@@ -92,3 +93,45 @@ test('a mail account has at most one trash and one junk folder', function (strin
         ->and($first->refresh()->{$flag})->toBeFalse()
         ->and($other->refresh()->{$flag})->toBeTrue();
 })->with(['is_trash', 'is_junk']);
+
+test('takes a folder of the same mail account as target after a purchase invoice', function (): void {
+    [$inbox, $done] = MailFolder::factory()->count(2)->for($this->mailAccount)->create();
+
+    $updated = UpdateMailFolder::make([
+        'id' => $inbox->getKey(),
+        'purchase_invoice_mail_folder_id' => $done->getKey(),
+    ])
+        ->validate()
+        ->execute();
+
+    expect($updated->purchaseInvoiceMailFolder->is($done))->toBeTrue();
+
+    DeleteMailFolder::make(['id' => $done->getKey()])->validate()->execute();
+
+    expect($inbox->fresh())->not->toBeNull()
+        ->purchase_invoice_mail_folder_id->toBeNull();
+});
+
+test('refuses the folder itself or a folder of another mail account as target after a purchase invoice', function (): void {
+    $inbox = MailFolder::factory()->for($this->mailAccount)->create();
+    $foreign = MailFolder::factory()->for(MailAccount::factory())->create();
+
+    foreach ([$inbox, $foreign] as $target) {
+        UpdateMailFolder::assertValidationErrors(
+            ['id' => $inbox->getKey(), 'purchase_invoice_mail_folder_id' => $target->getKey()],
+            'purchase_invoice_mail_folder_id'
+        );
+    }
+
+    CreateMailFolder::assertValidationErrors(
+        [
+            'mail_account_id' => $this->mailAccount->getKey(),
+            'purchase_invoice_mail_folder_id' => $foreign->getKey(),
+            'name' => 'Invoices',
+            'slug' => 'Invoices',
+        ],
+        'purchase_invoice_mail_folder_id'
+    );
+
+    expect($inbox->fresh()->purchase_invoice_mail_folder_id)->toBeNull();
+});
