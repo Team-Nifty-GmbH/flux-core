@@ -218,7 +218,13 @@ abstract class FluxAction
         // transaction counter — breaking RefreshDatabase rollback in tests and
         // risking inconsistent state on deadlock retry in production.
         if (DB::transactionLevel() === 0) {
-            DB::transaction(fn () => $this->bulkPerformAction($isBulk), 5);
+            // performAction() may consume $this->data, so every attempt starts
+            // from the data of the first one.
+            $data = $this->data;
+            DB::transaction(function () use ($data, $isBulk): void {
+                $this->data = $data;
+                $this->bulkPerformAction($isBulk);
+            }, 5);
         } else {
             $this->bulkPerformAction($isBulk);
         }

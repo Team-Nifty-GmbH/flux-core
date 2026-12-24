@@ -4,6 +4,7 @@ namespace FluxErp\Actions\Transaction;
 
 use FluxErp\Actions\ContactBankConnection\CalculateContactBankConnectionBalance;
 use FluxErp\Actions\FluxAction;
+use FluxErp\Models\ContactBankConnection;
 use FluxErp\Models\Transaction;
 use FluxErp\Rulesets\Transaction\CreateTransactionRuleset;
 use Illuminate\Support\Str;
@@ -22,6 +23,14 @@ class CreateTransaction extends FluxAction
 
     public function performAction(): Transaction
     {
+        if ($this->getData('contact_bank_connection_id')) {
+            // Bookings on one credit account run one after another, so the balance sees all of them.
+            resolve_static(ContactBankConnection::class, 'query')
+                ->whereKey($this->getData('contact_bank_connection_id'))
+                ->lockForUpdate()
+                ->first(['id']);
+        }
+
         $transaction = app(Transaction::class, ['attributes' => $this->data]);
         $transaction->save();
 

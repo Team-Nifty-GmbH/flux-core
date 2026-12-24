@@ -2,6 +2,7 @@
 
 namespace FluxErp\Actions\Transaction;
 
+use FluxErp\Actions\ContactBankConnection\CalculateContactBankConnectionBalance;
 use FluxErp\Actions\FluxAction;
 use FluxErp\Models\Transaction;
 use FluxErp\Rulesets\Transaction\UpdateTransactionRuleset;
@@ -27,8 +28,21 @@ class UpdateTransaction extends FluxAction
             ->whereKey($this->data['id'])
             ->first();
 
+        $amount = $transaction->getRawOriginal('amount');
         $transaction->fill($this->data);
         $transaction->save();
+
+        if (bccomp($amount, $transaction->amount, 9) !== 0) {
+            $transaction->calculateBalance()->save();
+
+            if ($transaction->contact_bank_connection_id) {
+                CalculateContactBankConnectionBalance::make([
+                    'id' => $transaction->contact_bank_connection_id,
+                ])
+                    ->validate()
+                    ->execute();
+            }
+        }
 
         return $transaction->withoutRelations()->fresh();
     }

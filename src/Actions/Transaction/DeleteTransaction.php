@@ -2,6 +2,7 @@
 
 namespace FluxErp\Actions\Transaction;
 
+use FluxErp\Actions\ContactBankConnection\CalculateContactBankConnectionBalance;
 use FluxErp\Actions\DispatchableFluxAction;
 use FluxErp\Contracts\SupportsBulkExecution;
 use FluxErp\Models\Order;
@@ -33,7 +34,18 @@ class DeleteTransaction extends DispatchableFluxAction implements SupportsBulkEx
             ->pluck('order_id');
 
         $transaction->orderTransactions()->delete();
+        // Deleted one by one, their model events recalculate the installment and the loan.
+        $transaction->ledgerAccountTransactions()->get()->each->delete();
+        $transaction->loanInstallmentTransactions()->get()->each->delete();
         $deleted = $transaction->delete();
+
+        if ($transaction->contact_bank_connection_id) {
+            CalculateContactBankConnectionBalance::make([
+                'id' => $transaction->contact_bank_connection_id,
+            ])
+                ->validate()
+                ->execute();
+        }
 
         resolve_static(Order::class, 'query')
             ->withTrashed()

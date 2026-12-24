@@ -100,6 +100,29 @@ class Task extends FluxModel implements Calendarable, HasMedia, InteractsWithDat
         });
 
         static::saved(function (Task $task): void {
+            if (! $task->wasRecentlyCreated
+                && ! $task->wasChanged(['progress', 'total_cost', 'state', 'project_id'])
+            ) {
+                return;
+            }
+
+            if ($task->wasChanged('project_id')) {
+                $task->unsetRelation('project');
+
+                resolve_static(Project::class, 'query')
+                    ->whereKey($task->getOriginal('project_id'))
+                    ->first()
+                    ?->calculateProgress();
+            }
+
+            $task->project?->calculateProgress();
+        });
+
+        static::deleted(function (Task $task): void {
+            $task->project?->calculateProgress();
+        });
+
+        static::restored(function (Task $task): void {
             $task->project?->calculateProgress();
         });
     }

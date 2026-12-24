@@ -79,6 +79,7 @@ class CreateWorkTime extends FluxAction
                 ->where('is_daily_work_time', true)
                 ->where('is_locked', false)
                 ->where('is_pause', false)
+                ->whereNull('ended_at')
                 ->exists()
         ) {
             throw ValidationException::withMessages([

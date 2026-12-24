@@ -6,6 +6,7 @@ use FluxErp\Livewire\WorkTime as WorkTimeComponent;
 use FluxErp\Models\Permission;
 use FluxErp\Models\WorkTime;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -133,4 +134,79 @@ test('starting a work time takes only the tracking fields', function (): void {
         ->assertSet('workTime.is_daily_work_time', false);
 
     expect(WorkTime::query()->count())->toBe(0);
+});
+
+test('stopping a work day closes a second open work day of the same user', function (): void {
+    [$first, $second] = collect(['2026-12-02 08:00:00', '2026-12-02 09:00:00'])
+        ->map(fn (string $startedAt) => WorkTime::query()->create([
+            'user_id' => $this->user->getKey(),
+            'started_at' => $startedAt,
+            'is_daily_work_time' => true,
+            'is_locked' => false,
+            'is_pause' => false,
+        ]));
+
+    $queries = 0;
+    DB::listen(function () use (&$queries): void {
+        if (++$queries > 500) {
+            throw new RuntimeException('Too many queries while stopping a work day.');
+        }
+    });
+
+    UpdateWorkTime::make([
+        'id' => $first->getKey(),
+        'ended_at' => '2026-12-02 10:00:00',
+        'is_locked' => true,
+    ])->validate()->execute();
+
+    expect($first->refresh())
+        ->is_locked->toBeTrue()
+        ->ended_at->toDateTimeString()->toBe('2026-12-02 10:00:00')
+        ->and($second->refresh())
+        ->is_locked->toBeTrue()
+        ->ended_at->toDateTimeString()->toBe('2026-12-02 10:00:00')
+        ->total_time_ms->toEqual(3600000);
+});
+
+test('stopping a work day keeps the end of a work day that has ended before', function (): void {
+    $ended = WorkTime::query()->create([
+        'user_id' => $this->user->getKey(),
+        'started_at' => '2026-12-01 08:00:00',
+        'ended_at' => '2026-12-01 16:00:00',
+        'is_daily_work_time' => true,
+        'is_locked' => false,
+        'is_pause' => false,
+    ]);
+
+    $running = CreateWorkTime::make([
+        'user_id' => $this->user->getKey(),
+        'is_daily_work_time' => true,
+    ])->validate()->execute();
+
+    UpdateWorkTime::make([
+        'id' => $running->getKey(),
+        'ended_at' => '2026-12-02 10:00:00',
+        'is_locked' => true,
+    ])->validate()->execute();
+
+    expect($ended->refresh())
+        ->is_locked->toBeTrue()
+        ->ended_at->toDateTimeString()->toBe('2026-12-01 16:00:00');
+});
+
+test('updating a work time without the locked flag keeps it running', function (): void {
+    $workTime = CreateWorkTime::make([
+        'user_id' => $this->user->getKey(),
+        'name' => 'Development',
+    ])->validate()->execute();
+
+    $updated = UpdateWorkTime::make([
+        'id' => $workTime->getKey(),
+        'description' => 'Updated description',
+    ])->validate()->execute();
+
+    expect($updated)
+        ->description->toBe('Updated description')
+        ->is_locked->toBeFalse()
+        ->ended_at->toBeNull();
 });
