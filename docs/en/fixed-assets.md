@@ -35,7 +35,7 @@ nuxbe depreciates linearly. The monthly rate is rounded down to the cent, the re
 
 On the first of each month nuxbe books all depreciations that are due, each on the last day of its month. **Book Until Today** does the same for a single fixed asset.
 
-> **Note:** If one of the accounts can no longer be booked on, for example because it was deleted, the monthly run skips the fixed asset. Its months stay **Due**.
+> **Note:** If one of the accounts can no longer be booked on, for example because its type was changed, the monthly run skips the fixed asset. Its months stay **Due**.
 
 Once a depreciation is booked, amounts, useful life, depreciation start and accounts can no longer be changed.
 

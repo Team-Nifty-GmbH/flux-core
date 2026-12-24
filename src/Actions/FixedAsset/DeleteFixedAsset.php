@@ -44,7 +44,10 @@ class DeleteFixedAsset extends FluxAction
 
     protected function ensureNothingBooked(FixedAsset $fixedAsset): void
     {
-        if ($fixedAsset->hasBookedDepreciations() || $fixedAsset->disposed_at) {
+        if ($fixedAsset->disposed_at
+            || $fixedAsset->ledgerBookings()
+                ->exists()
+        ) {
             throw ValidationException::withMessages([
                 'id' => ['A fixed asset with bookings or a disposal cannot be deleted.'],
             ])

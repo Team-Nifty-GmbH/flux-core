@@ -35,7 +35,7 @@ nuxbe schreibt linear ab. Die Monatsrate wird auf den Cent abgerundet, der Rest 
 
 Am Ersten jedes Monats bucht nuxbe alle fälligen Abschreibungen, jeweils auf den Monatsletzten. Mit **Bis heute buchen** stoßen Sie das für ein einzelnes Anlagegut selbst an.
 
-> **Hinweis:** Kann auf eines der Konten nicht mehr gebucht werden, zum Beispiel weil es gelöscht wurde, überspringt der monatliche Lauf das Anlagegut. Seine Monate bleiben auf **Fällig**.
+> **Hinweis:** Kann auf eines der Konten nicht mehr gebucht werden, zum Beispiel weil sein Typ geändert wurde, überspringt der monatliche Lauf das Anlagegut. Seine Monate bleiben auf **Fällig**.
 
 Sobald eine Abschreibung gebucht ist, lassen sich Beträge, Nutzungsdauer, Abschreibungsbeginn und Konten nicht mehr ändern.
 

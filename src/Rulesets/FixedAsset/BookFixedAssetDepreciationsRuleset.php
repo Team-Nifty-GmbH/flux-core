@@ -18,7 +18,7 @@ class BookFixedAssetDepreciationsRuleset extends FluxRuleset
                 'integer',
                 app(ModelExists::class, ['model' => FixedAsset::class]),
             ],
-            'until' => 'required|date',
+            'until' => 'required|date|before_or_equal:last day of this month',
         ];
     }
 }

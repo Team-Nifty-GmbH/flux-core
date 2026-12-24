@@ -34,6 +34,7 @@ class BookFixedAssetDepreciations extends FluxAction
                 $this->getData('fixed_asset_id'),
                 fn (Builder $query): Builder => $query->whereKey($this->getData('fixed_asset_id'))
             )
+            ->whereHas('tenant')
             ->whereHas('depreciations', fn (Builder $query): Builder => $this->due($query))
             ->orderBy('id')
             ->lockForUpdate()
@@ -74,6 +75,7 @@ class BookFixedAssetDepreciations extends FluxAction
 
         $depreciations = $this->due($fixedAsset->depreciations()->getQuery())
             ->orderBy('sequence')
+            ->lockForUpdate()
             ->get(['id', 'fixed_asset_id', 'booking_date', 'amount']);
 
         foreach ($depreciations as $depreciation) {

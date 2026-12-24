@@ -2,8 +2,10 @@
 
 use FluxErp\Actions\FixedAsset\BookFixedAssetDepreciations;
 use FluxErp\Actions\FixedAsset\CreateFixedAsset;
+use FluxErp\Actions\FixedAsset\DeleteFixedAsset;
 use FluxErp\Actions\FixedAsset\ReverseFixedAssetDepreciations;
 use FluxErp\Actions\FixedAsset\UpdateFixedAsset;
+use FluxErp\Actions\LedgerAccount\DeleteLedgerAccount;
 use FluxErp\Actions\LedgerBooking\DeleteLedgerBooking;
 use FluxErp\Actions\LedgerBooking\UpdateLedgerBooking;
 use FluxErp\Enums\LedgerAccountTypeEnum;
@@ -237,3 +239,38 @@ test('the repeatable job books everything due until today', function (): void {
 
     expect(depreciationBookings($this->fixedAsset))->toHaveCount(3);
 });
+
+test('a deleted tenant does not stop the run for the others', function (): void {
+    $otherTenant = Tenant::factory()->create();
+    $orphanedAsset = createDepreciableAsset($otherTenant);
+    $otherTenant->delete();
+
+    expect(bookDepreciations(['until' => '2026-05-31']))->toBe(3)
+        ->and(depreciationBookings($orphanedAsset))->toHaveCount(0);
+});
+
+test('refuses to book months that have not begun', function (): void {
+    bookDepreciations(['until' => '2027-01-31']);
+})->throws(ValidationException::class);
+
+test('an asset with reversed bookings cannot be deleted', function (): void {
+    bookDepreciations(['until' => '2026-03-31']);
+    ReverseFixedAssetDepreciations::make([
+        'fixed_asset_id' => $this->fixedAsset->getKey(),
+        'from' => '2026-03-01',
+    ])
+        ->validate()
+        ->execute();
+
+    DeleteFixedAsset::make(['id' => $this->fixedAsset->getKey()])
+        ->validate()
+        ->execute();
+})->throws(ValidationException::class);
+
+test('a ledger account used by a fixed asset cannot be deleted', function (string $attribute): void {
+    DeleteLedgerAccount::make(['id' => $this->fixedAsset->getAttribute($attribute)])
+        ->validate()
+        ->execute();
+})
+    ->with(['ledger_account_id', 'depreciation_ledger_account_id'])
+    ->throws(ValidationException::class);

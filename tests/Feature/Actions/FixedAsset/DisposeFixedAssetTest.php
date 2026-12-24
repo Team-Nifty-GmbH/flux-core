@@ -97,7 +97,7 @@ test('a disposed asset is not depreciated after the disposal month', function ()
     disposeFixedAsset('2026-07-10');
 
     expect(
-        BookFixedAssetDepreciations::make(['until' => '2027-12-31'])
+        BookFixedAssetDepreciations::make(['until' => '2026-12-31'])
             ->validate()
             ->execute()
     )
