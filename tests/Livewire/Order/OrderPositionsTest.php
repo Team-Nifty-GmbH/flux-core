@@ -780,6 +780,38 @@ test('requesting the slot a position already holds renumbers the slug positions'
     )->toEqual([1, 2, 3]);
 });
 
+test('rebuilding the slug positions looks up children by their parent', function (): void {
+    $attributes = [
+        'order_id' => $this->order->id,
+        'tenant_id' => $this->dbTenant->getKey(),
+        'is_free_text' => true,
+        'is_alternative' => false,
+    ];
+    $group = OrderPosition::factory()->create($attributes);
+    $child = OrderPosition::factory()->create(array_merge($attributes, ['parent_id' => $group->id]));
+    $grandchild = OrderPosition::factory()->create(array_merge($attributes, ['parent_id' => $child->id]));
+    DB::table('order_positions')->where('order_id', $this->order->id)->update(['slug_position' => null]);
+
+    $rebuild = null;
+    DB::listen(function ($query) use (&$rebuild): void {
+        if (str_contains($query->sql, 'position_hierarchy') && ! str_contains($query->sql, 'EXPLAIN')) {
+            $rebuild = $query;
+        }
+    });
+    $this->order->recalculateOrderPositionSlugPositions();
+
+    // through the order it would read every position once per position, whatever the size of the test table suggests
+    $children = collect(DB::select('EXPLAIN ' . trim($rebuild->sql), $rebuild->bindings))->firstWhere('table', 'c');
+
+    expect($children->possible_keys)->toBe('order_positions_parent_id_foreign')
+        ->and(DB::table('order_positions')->where('id', $grandchild->id)->value('slug_position'))
+        ->toBe(
+            collect([$group, $child, $grandchild])
+                ->map(fn (OrderPosition $position): string => str_pad($position->fresh()->sort_number, 8, '0', STR_PAD_LEFT))
+                ->implode('.')
+        );
+});
+
 test('moving into another group lands at the slot equal to the old sort number', function (): void {
     $attributes = [
         'order_id' => $this->order->id,

@@ -3,6 +3,9 @@
 use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Facades\Menu;
 use FluxErp\Livewire\Navigation;
+use FluxErp\Models\Address;
+use FluxErp\Models\Contact;
+use FluxErp\Models\Employee;
 use FluxErp\Models\Notification;
 use FluxErp\Models\OrderType;
 use FluxErp\Models\Permission;
@@ -24,6 +27,37 @@ function createNavigationNotification(?string $route): Notification
 test('renders successfully', function (): void {
     Livewire::test(Navigation::class)
         ->assertOk();
+});
+
+test('renders for a logged in address', function (): void {
+    $address = Address::factory()->create([
+        'contact_id' => Contact::factory()->create()->getKey(),
+        'can_login' => true,
+        'is_active' => true,
+    ]);
+
+    Livewire::actingAs($address, 'web')
+        ->test(Navigation::class)
+        ->assertOk()
+        ->assertDontSee('My Employee Profile');
+});
+
+test('shows the employee profile entry only to users with an employee', function (): void {
+    Livewire::actingAs($this->user)
+        ->test(Navigation::class)
+        ->assertDontSee('My Employee Profile');
+
+    app(Employee::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'user_id' => $this->user->getKey(),
+        'firstname' => 'Test',
+        'lastname' => 'Employee',
+        'is_active' => true,
+    ]);
+
+    Livewire::actingAs($this->user)
+        ->test(Navigation::class)
+        ->assertSee('My Employee Profile');
 });
 
 test('passes unread notification counts per menu area to the view', function (): void {
@@ -97,6 +131,30 @@ test('navigation cache is invalidated when user permissions change', function ()
     Livewire::actingAs($this->user)
         ->test(Navigation::class)
         ->assertSee('Cache Probe Page');
+});
+
+test('navigation cache is invalidated when a menu condition changes', function (): void {
+    Menu::clear();
+    Route::middleware('auth:web')->get('condition-cache-probe', fn () => null)
+        ->name('condition-cache-probe');
+    $isShown = false;
+    Menu::register(
+        route: 'condition-cache-probe',
+        label: 'Condition Probe Page',
+        when: function () use (&$isShown): bool {
+            return $isShown;
+        }
+    );
+
+    Livewire::actingAs($this->user)
+        ->test(Navigation::class)
+        ->assertDontSee('Condition Probe Page');
+
+    $isShown = true;
+
+    Livewire::actingAs($this->user)
+        ->test(Navigation::class)
+        ->assertSee('Condition Probe Page');
 });
 
 test('renders the sub menu notification badge for dotted route names', function (): void {

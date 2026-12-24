@@ -48,6 +48,7 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
                     'start_time',
                     'end_time',
                 ])
+                || ($absenceRequest->isDirty(['absence_type_id', 'state']) && $absenceRequest->hasFlexibleWorkDays())
             ) {
                 $absenceRequest->days_requested = $absenceRequest->start_date
                     ->diffInDays($absenceRequest->end_date, absolute: true) + 1;
@@ -76,7 +77,7 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
                 $current = $absenceRequest->start_date->copy();
                 while ($current->lte($absenceRequest->end_date)) {
                     if ($employeeDays->doesntContain($current)
-                        && $absenceRequest->employee->isWorkDay($current)
+                        && $absenceRequest->employee->isWorkDay($current, true)
                     ) {
                         CloseEmployeeDay::make([
                             'employee_id' => $absenceRequest->employee_id,
@@ -91,9 +92,47 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
             }
         });
 
+        static::saved(function (AbsenceRequest $absenceRequest): void {
+            $wasApproved = $absenceRequest->getOriginal('state') === AbsenceRequestStateEnum::Approved;
+            $isApproved = $absenceRequest->state === AbsenceRequestStateEnum::Approved;
+
+            if ($wasApproved !== $isApproved
+                || (
+                    $isApproved
+                    && $absenceRequest->wasChanged(['absence_type_id', 'day_part', 'start_date', 'end_date'])
+                )
+            ) {
+                $absenceRequest->recalculateFlexibleWeeks();
+            }
+        });
+
         static::deleted(function (AbsenceRequest $absenceRequest): void {
             $absenceRequest->recloseEmployeeDays();
+
+            if ($absenceRequest->state === AbsenceRequestStateEnum::Approved) {
+                $absenceRequest->recalculateFlexibleWeeks();
+            }
         });
+    }
+
+    public static function recalculateWeeks(int $employeeId, Carbon $start, Carbon $end, ?int $exceptId = null): void
+    {
+        $start = $start->copy()->startOfWeek(Carbon::MONDAY);
+        $end = $end->copy()->endOfWeek(Carbon::SUNDAY);
+
+        resolve_static(AbsenceRequest::class, 'query')
+            ->whereKeyNot($exceptId)
+            ->where('employee_id', $employeeId)
+            ->where('state', AbsenceRequestStateEnum::Approved)
+            ->whereDate('start_date', '<=', $end)
+            ->whereDate('end_date', '>=', $start)
+            ->get()
+            ->each(function (AbsenceRequest $absenceRequest) use ($start, $end): void {
+                $absenceRequest->work_hours_affected = $absenceRequest->calculateWorkHoursAffected();
+                $absenceRequest->work_days_affected = $absenceRequest->calculateWorkDaysAffected();
+                $absenceRequest->saveQuietly();
+                $absenceRequest->recloseEmployeeDays($start, $end);
+            });
     }
 
     protected function casts(): array
@@ -144,9 +183,11 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
     }
 
     // Public methods
-    public function calculateWorkDaysAffected(?Carbon $date = null): string|float
-    {
-        $deductionRate = $this->absenceType->percentage_deduction ?? 1;
+    public function calculateWorkDaysAffected(
+        ?Carbon $date = null,
+        bool $applyDeduction = true
+    ): string|float {
+        $deductionRate = $applyDeduction ? ($this->absenceType->percentage_deduction ?? 1) : 1;
         $dayPartFraction = match ($this->day_part?->value) {
             DayPartEnum::FullDay => 1,
             DayPartEnum::FirstHalf, DayPartEnum::SecondHalf, => 0.5,
@@ -154,30 +195,28 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
         };
 
         $totalDays = 0;
-        $current = ($date ?? $this->start_date)->copy();
-        while ($current->lte($date ?? $this->end_date)) {
-            if ($this->employee->isWorkDay($current)) {
-                $fraction = $this->withoutHalfDayHoliday(
-                    $current,
-                    $this->getDayPartFractionByTime($current) ?? $dayPartFraction
-                );
 
-                // Apply the deduction rate to get the actual days affected
-                $totalDays = bcadd(
-                    $totalDays,
-                    bcround(bcmul($fraction, $deductionRate), 2)
-                );
-            }
+        foreach ($this->getAffectedWorkDays($date ?? $this->start_date, $date ?? $this->end_date) as $current) {
+            $fraction = $this->withoutHalfDayHoliday(
+                $current,
+                $this->getDayPartFractionByTime($current) ?? $dayPartFraction
+            );
 
-            $current->addDay();
+            // Apply the deduction rate to get the actual days affected
+            $totalDays = bcadd(
+                $totalDays,
+                bcround(bcmul($fraction, $deductionRate), 2)
+            );
         }
 
         return $totalDays;
     }
 
-    public function calculateWorkHoursAffected(?Carbon $date = null): string|int|float
-    {
-        $deductionRate = $this->absenceType->percentage_deduction ?? 1;
+    public function calculateWorkHoursAffected(
+        ?Carbon $date = null,
+        bool $applyDeduction = true
+    ): string|int|float {
+        $deductionRate = $applyDeduction ? ($this->absenceType->percentage_deduction ?? 1) : 1;
         $dayPartFraction = match ($this->day_part?->value) {
             DayPartEnum::FullDay => 1,
             DayPartEnum::FirstHalf, DayPartEnum::SecondHalf, => 0.5,
@@ -185,26 +224,20 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
         };
 
         $totalHours = 0;
-        $current = ($date ?? $this->start_date)->copy();
 
-        while ($current->lte($date ?? $this->end_date)) {
-            if ($this->employee->isWorkDay($current)) {
-                $dailyHours = $this->employee->getDailyWorkHours($current);
-                $fraction = $this->withoutHalfDayHoliday(
-                    $current,
-                    $this->getDayPartFractionByTime($current) ?? $dayPartFraction
-                );
+        foreach ($this->getAffectedWorkDays($date ?? $this->start_date, $date ?? $this->end_date) as $current) {
+            $fraction = $this->withoutHalfDayHoliday(
+                $current,
+                $this->getDayPartFractionByTime($current) ?? $dayPartFraction
+            );
 
-                $totalHours = bcadd(
-                    $totalHours,
-                    bcmul(
-                        bcmul($dailyHours, $fraction),
-                        $deductionRate
-                    )
-                );
-            }
-
-            $current->addDay();
+            $totalHours = bcadd(
+                $totalHours,
+                bcmul(
+                    bcmul($this->getDailyWorkHours($current), $fraction),
+                    $deductionRate
+                )
+            );
         }
 
         return $totalHours;
@@ -217,6 +250,33 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
             ->map(fn (AbsencePolicy $policy) => $policy->validateRequest($this))
             ->filter()
             ->toArray();
+    }
+
+    public function getAffectedWorkDays(Carbon $start, Carbon $end): Collection
+    {
+        $workDays = collect();
+        $weeks = [];
+
+        for ($current = $start->copy(); $current->lte($end); $current->addDay()) {
+            $workTimeModel = $this->employee->getWorkTimeModel($current);
+
+            if ($workTimeModel?->has_flexible_work_days) {
+                $monday = $current->copy()->startOfWeek(Carbon::MONDAY);
+                $weeks[$monday->toDateString()] ??= $this->getCountedDatesOfWeek(
+                    $monday,
+                    $workTimeModel->work_days_per_week ?? 0
+                );
+                $isAffected = in_array($current->toDateString(), $weeks[$monday->toDateString()]);
+            } else {
+                $isAffected = $this->employee->isWorkDay($current, true);
+            }
+
+            if ($isAffected) {
+                $workDays->push($current->copy());
+            }
+        }
+
+        return $workDays;
     }
 
     public function getAvatarUrl(): ?string
@@ -295,9 +355,13 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
             ->exists();
     }
 
-    public function recloseEmployeeDays(): Collection
+    public function recloseEmployeeDays(?Carbon $start = null, ?Carbon $end = null): Collection
     {
-        $employeeDays = $this->employeeDays()->pluck('date', 'id');
+        $employeeDays = $this->employeeDays()
+            ->when($start, fn (Builder $query) => $query->whereDate('date', '>=', $start))
+            ->when($end, fn (Builder $query) => $query->whereDate('date', '<=', $end))
+            ->pluck('date', 'id');
+
         if ($employeeDays->isEmpty()) {
             return $employeeDays;
         }
@@ -350,10 +414,76 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
         return $employeeDays;
     }
 
-    // Protected methods
     public function storesMediaPrivately(): bool
     {
         return true;
+    }
+
+    // Protected methods
+    protected function getCountedDatesOfWeek(Carbon $monday, int $workDaysPerWeek): array
+    {
+        $absences = resolve_static(AbsenceRequest::class, 'query')
+            ->whereKeyNot($this->getKey())
+            ->where('employee_id', $this->employee_id)
+            ->where('state', AbsenceRequestStateEnum::Approved)
+            ->whereDate('start_date', '<=', $monday->copy()->addDays(6))
+            ->whereDate('end_date', '>=', $monday)
+            ->with('absenceType:id,affects_sick_leave')
+            ->get(['id', 'absence_type_id', 'day_part', 'start_date', 'end_date'])
+            ->push($this);
+
+        $workedDates = $this->employee->getWorkedDates($monday, $monday->copy()->addDays(6));
+        $places = 0;
+        $worked = [];
+        $sick = [];
+        $absent = [];
+
+        for ($offset = 0; $offset < 7; $offset++) {
+            $day = $monday->copy()->addDays($offset);
+            $date = $day->toDateString();
+            $isWorkDay = $this->employee->isWorkDay($day, true);
+
+            if ($isWorkDay && $offset < $workDaysPerWeek) {
+                $places++;
+            }
+
+            $absencesOfDay = $absences->filter(fn (AbsenceRequest $absenceRequest) => $day->betweenIncluded(
+                $absenceRequest->start_date->copy()->startOfDay(),
+                $absenceRequest->end_date->copy()->startOfDay()
+            ));
+            $sickLeave = $absencesOfDay->filter(
+                fn (AbsenceRequest $absenceRequest) => $absenceRequest->absenceType?->affects_sick_leave
+            );
+
+            if ($isWorkDay
+                && in_array($date, $workedDates)
+                && $sickLeave->doesntContain(
+                    fn (AbsenceRequest $absenceRequest) => $absenceRequest->day_part?->value
+                        === AbsenceRequestDayPartEnum::FullDay
+                )
+            ) {
+                $worked[] = $date;
+            } elseif ($isWorkDay && $sickLeave->isNotEmpty()) {
+                $sick[] = $date;
+            } elseif ($isWorkDay && $absencesOfDay->isNotEmpty()) {
+                $absent[] = $date;
+            }
+        }
+
+        $counted = array_slice(array_merge($sick, $absent), 0, max(0, $places - count($worked)));
+
+        return $this->day_part?->value === AbsenceRequestDayPartEnum::FullDay
+            ? $counted
+            : array_merge($counted, $worked);
+    }
+
+    protected function getDailyWorkHours(Carbon $date): string|int|float
+    {
+        $workTimeModel = $this->employee->getWorkTimeModel($date);
+
+        return $workTimeModel?->has_flexible_work_days
+            ? $workTimeModel->getDailyWorkHours()
+            : $this->employee->getDailyWorkHours($date);
     }
 
     protected function getDayPartFractionByTime(Carbon $date): ?string
@@ -364,7 +494,7 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
 
             $startTime = max($this->start_time, $workDay->start_time ?? '00:00:00');
             $endTime = min($this->end_time, $workDay->end_time ?? '23:59:59');
-            $workHours = $workDay->work_hours ?? $this->employee->getDailyWorkHours($date);
+            $workHours = $workDay->work_hours ?? $this->getDailyWorkHours($date);
 
             if (bccomp($workHours, 0) === 1) {
                 $absenceHours = bcround(Carbon::parse($startTime)->diffInHours(Carbon::parse($endTime)), 2);
@@ -374,6 +504,26 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
         }
 
         return null;
+    }
+
+    protected function hasFlexibleWorkDays(): bool
+    {
+        return $this->employee?->getWorkTimeModel($this->start_date)?->has_flexible_work_days
+            || $this->employee?->getWorkTimeModel($this->end_date)?->has_flexible_work_days;
+    }
+
+    protected function recalculateFlexibleWeeks(): void
+    {
+        if (! $this->hasFlexibleWorkDays()) {
+            return;
+        }
+
+        resolve_static(AbsenceRequest::class, 'recalculateWeeks', [
+            'employeeId' => $this->employee_id,
+            'start' => min($this->start_date, $this->getOriginal('start_date') ?? $this->start_date),
+            'end' => max($this->end_date, $this->getOriginal('end_date') ?? $this->end_date),
+            'exceptId' => $this->getKey(),
+        ]);
     }
 
     protected function withoutHalfDayHoliday(Carbon $date, string|int|float $fraction): string|int|float

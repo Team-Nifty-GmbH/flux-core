@@ -42,7 +42,20 @@ class UpdateWorkTimeModelRuleset extends FluxRuleset
                 Rule::enum(OvertimeCompensationEnum::class),
             ],
             'has_fixed_hours' => 'boolean',
+            'has_flexible_work_days' => 'boolean',
             'is_active' => 'boolean',
+
+            'break_rules' => 'nullable|array',
+            'break_rules.*.after_hours' => [
+                'required',
+                'distinct',
+                app(Numeric::class, ['min' => 0, 'max' => 24]),
+            ],
+            'break_rules.*.value' => [
+                'required',
+                app(Numeric::class, ['min' => 0, 'max' => 1440]),
+            ],
+            'break_rules.*.is_percentage' => 'boolean',
 
             'schedules' => 'nullable|array',
             'schedules.*.week_number' => 'required|integer|min:1|max:52',
