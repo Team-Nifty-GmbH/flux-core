@@ -45,9 +45,11 @@ class FixedAsset extends FluxModel implements InteractsWithDataTables
             'reversed_until' => 'date',
             'acquisition_cost' => Money::class,
             'residual_value' => Money::class,
+            'opening_book_value' => Money::class,
             'book_value' => Money::class,
             'depreciation_method_enum' => DepreciationMethodEnum::class,
             'useful_life_months' => 'integer',
+            'is_rounded_yearly' => 'boolean',
         ];
     }
 
@@ -107,7 +109,10 @@ class FixedAsset extends FluxModel implements InteractsWithDataTables
     {
         $this->book_value = bcsub(
             bcsub(
-                (string) data_get($this->getAttributes(), 'acquisition_cost'),
+                (string) (
+                    data_get($this->getAttributes(), 'opening_book_value')
+                    ?? data_get($this->getAttributes(), 'acquisition_cost')
+                ),
                 (string) $this->depreciations()
                     ->depreciated()
                     ->sum('amount'),

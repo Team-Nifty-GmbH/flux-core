@@ -84,12 +84,18 @@ class UpdateFixedAssetRuleset extends FluxRuleset
                 'decimal:0,2',
                 app(Numeric::class, ['min' => 0]),
             ],
+            'opening_book_value' => [
+                'nullable',
+                'decimal:0,2',
+                app(Numeric::class, ['min' => 0]),
+            ],
             'depreciation_method_enum' => [
                 'sometimes',
                 'required',
                 app(EnumRule::class, ['type' => DepreciationMethodEnum::class]),
             ],
             'useful_life_months' => 'sometimes|required|integer|min:1|max:600',
+            'is_rounded_yearly' => 'boolean',
         ];
     }
 }

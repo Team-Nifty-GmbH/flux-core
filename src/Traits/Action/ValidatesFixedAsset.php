@@ -146,6 +146,30 @@ trait ValidatesFixedAsset
             $errors['residual_value'] = ['The residual value must be lower than the acquisition cost.'];
         }
 
+        $openingBookValue = data_get($attributes, 'opening_book_value');
+
+        if (! is_null($openingBookValue)) {
+            if (is_null($fixedAsset->externally_depreciated_until)) {
+                $errors['opening_book_value'][] = 'The opening book value requires the date the asset has been depreciated elsewhere until.';
+            }
+
+            if (bccomp(
+                (string) $openingBookValue,
+                (string) data_get($attributes, 'acquisition_cost'),
+                2
+            ) === 1) {
+                $errors['opening_book_value'][] = 'The opening book value cannot be higher than the acquisition cost.';
+            }
+
+            if (bccomp(
+                (string) $openingBookValue,
+                (string) data_get($attributes, 'residual_value'),
+                2
+            ) === -1) {
+                $errors['opening_book_value'][] = 'The opening book value cannot be lower than the residual value.';
+            }
+        }
+
         if ($fixedAsset->depreciation_starts_at->lt($fixedAsset->acquired_at)) {
             $errors['depreciation_starts_at'] = ['The depreciation cannot start before the acquisition.'];
         }
@@ -162,6 +186,9 @@ trait ValidatesFixedAsset
                 $fixedAsset->useful_life_months,
                 $fixedAsset->depreciation_method_enum->value,
                 $fixedAsset->depreciation_starts_at,
+                $openingBookValue,
+                $fixedAsset->externally_depreciated_until,
+                (bool) $fixedAsset->is_rounded_yearly,
             );
         } catch (InvalidArgumentException $e) {
             throw ValidationException::withMessages([

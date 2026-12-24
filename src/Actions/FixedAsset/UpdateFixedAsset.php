@@ -104,6 +104,18 @@ class UpdateFixedAsset extends FluxAction
             !== $fixedAsset->externally_depreciated_until?->toDateString();
     }
 
+    protected function changesOpeningBookValue(FixedAsset $fixedAsset): bool
+    {
+        $original = $fixedAsset->getRawOriginal('opening_book_value');
+        $openingBookValue = data_get($fixedAsset->getAttributes(), 'opening_book_value');
+
+        if (is_null($original) || is_null($openingBookValue)) {
+            return $original !== $openingBookValue;
+        }
+
+        return bccomp((string) $original, (string) $openingBookValue, 2) !== 0;
+    }
+
     protected function changesSchedule(FixedAsset $fixedAsset): bool
     {
         foreach (['acquisition_cost', 'residual_value'] as $attribute) {
@@ -116,8 +128,12 @@ class UpdateFixedAsset extends FluxAction
             }
         }
 
-        return (int) $fixedAsset->getRawOriginal('useful_life_months')
+        return $this->changesOpeningBookValue($fixedAsset)
+            || (! is_null($fixedAsset->opening_book_value) && $this->changesExternalDepreciation($fixedAsset))
+            || (int) $fixedAsset->getRawOriginal('useful_life_months')
                 !== $fixedAsset->useful_life_months
+            || (bool) $fixedAsset->getRawOriginal('is_rounded_yearly')
+                !== $fixedAsset->is_rounded_yearly
             || $fixedAsset->getRawOriginal('depreciation_method_enum')
                 !== $fixedAsset->depreciation_method_enum->value
             || $this->changesDepreciationStart($fixedAsset);
