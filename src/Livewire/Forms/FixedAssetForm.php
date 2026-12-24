@@ -32,11 +32,15 @@ class FixedAssetForm extends FluxForm
     #[Locked]
     public ?int $id = null;
 
+    public bool $is_rounded_yearly = false;
+
     public ?int $ledger_account_id = null;
 
     public ?string $name = null;
 
     public ?string $number = null;
+
+    public ?float $opening_book_value = null;
 
     public ?int $order_id = null;
 

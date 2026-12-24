@@ -80,7 +80,7 @@
             'method' => 'POST',
         ]"
     />
-    <div class="grid grid-cols-1 gap-1.5 md:grid-cols-3">
+    <div class="grid grid-cols-1 gap-1.5 md:grid-cols-2">
         <x-date
             wire:model="fixedAsset.acquired_at"
             :label="__('Acquired At')"
@@ -94,6 +94,14 @@
             wire:model="fixedAsset.externally_depreciated_until"
             :label="__('Depreciated Elsewhere Until')"
             :hint="__('Months up to and including this one are not booked by nuxbe. Required if the depreciation started before the current year.')"
+        />
+        <x-number
+            wire:model="fixedAsset.opening_book_value"
+            :label="__('Opening Book Value')"
+            step="0.01"
+            min="0"
+            placeholder="0.00"
+            :hint="__('Book value at the end of the last month depreciated elsewhere. Leave empty to calculate it.')"
         />
     </div>
     <div class="grid grid-cols-1 gap-1.5 md:grid-cols-3">
@@ -121,4 +129,8 @@
             required
         />
     </div>
+    <x-toggle
+        wire:model="fixedAsset.is_rounded_yearly"
+        :label="__('Round Yearly Depreciation To Whole Amounts')"
+    />
 </div>

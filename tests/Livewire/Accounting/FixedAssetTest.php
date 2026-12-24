@@ -152,3 +152,28 @@ test('knows whether depreciations are booked so delete and reverse are shown acc
         ->call('reverse')
         ->assertSet('hasBookedDepreciations', false);
 });
+
+test('edits and clears the opening book value', function (): void {
+    Livewire::test(FixedAsset::class, ['id' => $this->fixedAsset->getKey()])
+        ->set('fixedAsset.opening_book_value', 34000)
+        ->call('save')
+        ->assertHasErrors('fixedAsset.opening_book_value');
+
+    expect($this->fixedAsset->refresh()->opening_book_value)->toBeNull();
+
+    $component = Livewire::test(FixedAsset::class, ['id' => $this->fixedAsset->getKey()])
+        ->set('fixedAsset.opening_book_value', 34000)
+        ->set('fixedAsset.externally_depreciated_until', '2026-04-30')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($this->fixedAsset->refresh()->opening_book_value)->toEqual(34000)
+        ->and($this->fixedAsset->book_value)->toEqual(34000);
+
+    $component->set('fixedAsset.opening_book_value', '')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($this->fixedAsset->refresh()->opening_book_value)->toBeNull()
+        ->and($this->fixedAsset->book_value)->toEqual(35000);
+});

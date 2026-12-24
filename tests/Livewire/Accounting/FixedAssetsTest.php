@@ -197,3 +197,28 @@ test('marks assets with booked depreciations so delete is hidden', function (): 
     expect(data_get($rows, $bookedAsset->getKey() . '.has_booked_depreciations'))->toBeTruthy()
         ->and(data_get($rows, $openAsset->getKey() . '.has_booked_depreciations'))->toBeFalsy();
 });
+
+test('can take over a fixed asset with its opening book value', function (): void {
+    Livewire::test(FixedAssets::class)
+        ->call('edit')
+        ->assertSeeHtml('fixedAsset.opening_book_value')
+        ->assertSeeHtml('fixedAsset.is_rounded_yearly')
+        ->set('fixedAsset.name', 'Delivery van')
+        ->set('fixedAsset.ledger_account_id', $this->assetAccount->getKey())
+        ->set('fixedAsset.depreciation_ledger_account_id', $this->expenseAccount->getKey())
+        ->set('fixedAsset.acquired_at', '2025-01-10')
+        ->set('fixedAsset.externally_depreciated_until', '2025-12-31')
+        ->set('fixedAsset.acquisition_cost', 36000)
+        ->set('fixedAsset.opening_book_value', 29999)
+        ->set('fixedAsset.useful_life_months', 72)
+        ->set('fixedAsset.is_rounded_yearly', true)
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertRedirect();
+
+    $fixedAsset = FixedAsset::query()->sole();
+
+    expect($fixedAsset->book_value)->toEqual(29999)
+        ->and($fixedAsset->is_rounded_yearly)->toBeTrue()
+        ->and($fixedAsset->depreciations()->count())->toBe(60);
+});

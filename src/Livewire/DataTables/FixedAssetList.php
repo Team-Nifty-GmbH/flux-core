@@ -20,6 +20,7 @@ class FixedAssetList extends BaseDataTable
         'acquired_at' => 'date',
         'acquisition_cost' => 'money',
         'residual_value' => 'money',
+        'opening_book_value' => 'money',
         'book_value' => 'money',
         'depreciation_starts_at' => 'date',
         'disposed_at' => 'date',
