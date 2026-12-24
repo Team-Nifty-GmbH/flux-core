@@ -66,6 +66,12 @@ class CreateFixedAssetRuleset extends FluxRuleset
             'number' => 'string|max:255|nullable',
             'acquired_at' => 'required|date',
             'depreciation_starts_at' => 'required|date',
+            'externally_depreciated_until' => [
+                'nullable',
+                'date',
+                'after_or_equal:depreciation_starts_at',
+                'before_or_equal:last day of this month',
+            ],
             'acquisition_cost' => [
                 'required',
                 'decimal:0,2',
@@ -80,7 +86,6 @@ class CreateFixedAssetRuleset extends FluxRuleset
                 'required',
                 app(EnumRule::class, ['type' => DepreciationMethodEnum::class]),
             ],
-            'externally_depreciated_until' => 'nullable|date|before_or_equal:today',
             'useful_life_months' => 'required|integer|min:1|max:600',
         ];
     }

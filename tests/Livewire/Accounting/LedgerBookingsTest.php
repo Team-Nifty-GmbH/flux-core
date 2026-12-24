@@ -67,6 +67,8 @@ test('can delete a ledger booking', function (): void {
 });
 
 test('depreciation bookings are marked and cannot be deleted from the page', function (): void {
+    $this->travelTo('2026-12-15');
+
     $fixedAsset = CreateFixedAsset::make([
         'ledger_account_id' => $this->debitAccount->getKey(),
         'depreciation_ledger_account_id' => LedgerAccount::factory()->create([

@@ -1,1 +1,3 @@
-<livewire:accounting.fixed-asset-depreciations wire:model="fixedAsset.id" />
+<livewire:data-tables.fixed-asset-depreciation-list
+    wire:model="fixedAsset.id"
+/>

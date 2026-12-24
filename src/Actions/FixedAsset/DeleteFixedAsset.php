@@ -38,7 +38,7 @@ class DeleteFixedAsset extends FluxAction
         $this->ensureNothingBooked(
             resolve_static(FixedAsset::class, 'query')
                 ->whereKey($this->getData('id'))
-                ->firstOrFail(['id'])
+                ->firstOrFail(['id', 'disposed_at'])
         );
     }
 
@@ -46,8 +46,9 @@ class DeleteFixedAsset extends FluxAction
     {
         if ($fixedAsset->hasBookedDepreciations() || $fixedAsset->disposed_at) {
             throw ValidationException::withMessages([
-                'id' => [__('A fixed asset with bookings or a disposal cannot be deleted.')],
-            ]);
+                'id' => ['A fixed asset with bookings or a disposal cannot be deleted.'],
+            ])
+                ->errorBag('deleteFixedAsset');
         }
     }
 }

@@ -60,8 +60,9 @@ class UpdateLedgerBooking extends FluxAction
             )
         ) {
             throw ValidationException::withMessages([
-                'source_type' => [__('Fixed asset bookings are managed by their fixed asset.')],
-            ]);
+                'source_type' => ['Fixed asset bookings are managed by their fixed asset.'],
+            ])
+                ->errorBag('updateLedgerBooking');
         }
 
         $debit = $this->getData('debit_ledger_account_id') ?? $ledgerBooking->debit_ledger_account_id;

@@ -99,6 +99,23 @@ class FixedAsset extends Component
         return true;
     }
 
+    #[Renderless]
+    public function delete(): void
+    {
+        try {
+            DeleteFixedAsset::make(['id' => $this->fixedAsset->id])
+                ->checkPermission()
+                ->validate()
+                ->execute();
+        } catch (ValidationException|UnauthorizedException $e) {
+            exception_to_notifications($e, $this, form: $this->fixedAsset);
+
+            return;
+        }
+
+        $this->redirect(route('accounting.fixed-assets'), navigate: true);
+    }
+
     public function dispose(): bool
     {
         try {
@@ -125,46 +142,6 @@ class FixedAsset extends Component
             ->send();
 
         return true;
-    }
-
-    public function revertDisposal(): bool
-    {
-        try {
-            RevertFixedAssetDisposal::make(['fixed_asset_id' => $this->fixedAsset->id])
-                ->checkPermission()
-                ->validate()
-                ->execute();
-        } catch (ValidationException|UnauthorizedException $e) {
-            exception_to_notifications($e, $this);
-
-            return false;
-        }
-
-        $this->resetForm();
-        $this->reloadTables();
-
-        $this->toast()
-            ->success(__('Disposal reverted'))
-            ->send();
-
-        return true;
-    }
-
-    #[Renderless]
-    public function delete(): void
-    {
-        try {
-            DeleteFixedAsset::make(['id' => $this->fixedAsset->id])
-                ->checkPermission()
-                ->validate()
-                ->execute();
-        } catch (ValidationException|UnauthorizedException $e) {
-            exception_to_notifications($e, $this, form: $this->fixedAsset);
-
-            return;
-        }
-
-        $this->redirect(route('accounting.fixed-assets'), navigate: true);
     }
 
     public function resetForm(): void
@@ -203,6 +180,29 @@ class FixedAsset extends Component
         return true;
     }
 
+    public function revertDisposal(): bool
+    {
+        try {
+            RevertFixedAssetDisposal::make(['fixed_asset_id' => $this->fixedAsset->id])
+                ->checkPermission()
+                ->validate()
+                ->execute();
+        } catch (ValidationException|UnauthorizedException $e) {
+            exception_to_notifications($e, $this);
+
+            return false;
+        }
+
+        $this->resetForm();
+        $this->reloadTables();
+
+        $this->toast()
+            ->success(__('Disposal reverted'))
+            ->send();
+
+        return true;
+    }
+
     #[Renderless]
     public function save(): bool
     {
@@ -221,12 +221,6 @@ class FixedAsset extends Component
         return true;
     }
 
-    protected function reloadTables(): void
-    {
-        $this->dispatch('loadData')->to('accounting.fixed-asset-depreciations');
-        $this->dispatch('loadData')->to('accounting.fixed-asset-ledger-bookings');
-    }
-
     protected function loadFixedAsset(int|string $id): FixedAssetModel
     {
         return resolve_static(FixedAssetModel::class, 'query')
@@ -236,5 +230,11 @@ class FixedAsset extends Component
                     ->booked(),
             ])
             ->firstOrFail();
+    }
+
+    protected function reloadTables(): void
+    {
+        $this->dispatch('loadData')->to('data-tables.fixed-asset-depreciation-list');
+        $this->dispatch('loadData')->to('accounting.fixed-asset-ledger-bookings');
     }
 }

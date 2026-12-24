@@ -3,10 +3,11 @@
 namespace FluxErp\Enums;
 
 use FluxErp\Enums\Traits\EnumTrait;
+use FluxErp\Support\Enums\FluxEnum;
 
-enum DepreciationMethodEnum: string
+class DepreciationMethodEnum extends FluxEnum
 {
     use EnumTrait;
 
-    case Linear = 'linear';
+    final public const string Linear = 'linear';
 }

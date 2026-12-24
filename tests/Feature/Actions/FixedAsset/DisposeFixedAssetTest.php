@@ -16,6 +16,8 @@ use FluxErp\Models\LedgerBooking;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
+    $this->travelTo('2026-12-15');
+
     $account = fn (LedgerAccountTypeEnum $type): int => LedgerAccount::factory()
         ->create(['tenant_id' => $this->dbTenant->getKey(), 'ledger_account_type_enum' => $type])
         ->getKey();
@@ -47,7 +49,7 @@ function disposeFixedAsset(string $disposedAt, array $overrides = []): FixedAsse
 test('disposal depreciates through the disposal month and books the remaining book value', function (): void {
     $fixedAsset = disposeFixedAsset('2026-07-10');
 
-    $disposalBooking = $fixedAsset->ledgerBookings()->sole();
+    $disposalBooking = $fixedAsset->disposalLedgerBooking;
 
     expect($fixedAsset->book_value)->toEqual(0)
         ->and($fixedAsset->depreciations()->booked()->count())->toBe(5)
@@ -61,12 +63,15 @@ test('disposal depreciates through the disposal month and books the remaining bo
 test('the depreciation of the disposal month is booked on the disposal date', function (): void {
     $fixedAsset = disposeFixedAsset('2026-07-10');
 
-    $bookingDates = LedgerBooking::query()
-        ->where('source_type', morph_alias(FixedAssetDepreciation::class))
-        ->whereIntegerInRaw('source_id', $fixedAsset->depreciations()->pluck('id'))
-        ->orderBy('booking_date')
-        ->pluck('booking_date')
-        ->map(fn ($date): string => $date->toDateString())
+    $bookingDates = $fixedAsset->depreciations()
+        ->with('ledgerBooking')
+        ->booked()
+        ->orderBy('sequence')
+        ->get()
+        ->map(fn (FixedAssetDepreciation $depreciation): string => $depreciation->ledgerBooking
+            ->booking_date
+            ->toDateString()
+        )
         ->all();
 
     expect($bookingDates)->toBe([
@@ -84,7 +89,7 @@ test('disposal within the last month depreciated elsewhere only books the remain
     $fixedAsset = disposeFixedAsset('2026-06-15');
 
     expect($fixedAsset->depreciations()->booked()->count())->toBe(0)
-        ->and($fixedAsset->ledgerBookings()->sole()->amount)->toEqual(34000)
+        ->and($fixedAsset->disposalLedgerBooking->amount)->toEqual(34000)
         ->and($fixedAsset->book_value)->toEqual(0);
 });
 
@@ -99,7 +104,7 @@ test('a disposed asset is not depreciated after the disposal month', function ()
         ->toBe(0);
 });
 
-test('reverting the disposal removes the disposal booking and resumes the plan', function (): void {
+test('reverting the disposal reverses its bookings and resumes the plan', function (): void {
     disposeFixedAsset('2026-07-10');
 
     $fixedAsset = RevertFixedAssetDisposal::make(['fixed_asset_id' => $this->fixedAsset->getKey()])
@@ -107,18 +112,29 @@ test('reverting the disposal removes the disposal booking and resumes the plan',
         ->execute();
 
     expect($fixedAsset->disposed_at)->toBeNull()
-        ->and($fixedAsset->ledgerBookings()->count())->toBe(0)
-        ->and($fixedAsset->book_value)->toEqual(33500)
+        ->and($fixedAsset->disposal_ledger_booking_id)->toBeNull()
+        ->and($fixedAsset->depreciations()->booked()->count())->toBe(4)
+        ->and($fixedAsset->ledgerBookings()->whereDate('booking_date', '2026-12-15')->count())->toBe(2)
+        ->and($fixedAsset->book_value)->toEqual(34000)
         ->and(
             BookFixedAssetDepreciations::make(['until' => '2026-08-31'])
                 ->validate()
                 ->execute()
         )
-        ->toBe(1);
+        ->toBe(2)
+        ->and($fixedAsset->refresh()->book_value)->toEqual(33000)
+        ->and(
+            $fixedAsset->depreciations()
+                ->firstWhere('sequence', 5)
+                ->ledgerBooking
+                ->booking_date
+                ->toDateString()
+        )
+        ->toBe('2026-07-31');
 });
 
 test('disposal bookings cannot be deleted as ledger bookings', function (): void {
-    $booking = disposeFixedAsset('2026-07-10')->ledgerBookings()->sole();
+    $booking = disposeFixedAsset('2026-07-10')->disposalLedgerBooking;
 
     expect(fn () => DeleteLedgerBooking::make(['id' => $booking->getKey()])
         ->validate()
@@ -173,7 +189,8 @@ test('a disposal between validating and executing an update or reversal stops bo
 
     expect(fn () => $update->execute())->toThrow(ValidationException::class)
         ->and(fn () => $reversal->execute())->toThrow(ValidationException::class)
-        ->and($this->fixedAsset->ledgerBookings()->count())->toBe(1);
+        ->and($this->fixedAsset->refresh()->disposal_ledger_booking_id)->not->toBeNull()
+        ->and($this->fixedAsset->ledgerBookings()->count())->toBe(6);
 });
 
 test('disposal of a fully depreciated asset books nothing', function (): void {

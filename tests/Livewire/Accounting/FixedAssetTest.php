@@ -3,12 +3,14 @@
 use FluxErp\Actions\FixedAsset\CreateFixedAsset;
 use FluxErp\Enums\LedgerAccountTypeEnum;
 use FluxErp\Livewire\Accounting\FixedAsset;
-use FluxErp\Livewire\Accounting\FixedAssetDepreciations;
 use FluxErp\Livewire\Accounting\FixedAssetLedgerBookings;
+use FluxErp\Livewire\DataTables\FixedAssetDepreciationList;
 use FluxErp\Models\LedgerAccount;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
+    $this->travelTo('2026-12-15');
+
     $this->fixedAsset = CreateFixedAsset::make([
         'ledger_account_id' => LedgerAccount::factory()->create([
             'tenant_id' => $this->dbTenant->getKey(),
@@ -51,7 +53,7 @@ test('books, reverses and lists the depreciations', function (): void {
         ->instance()
         ->getDataForTesting();
     $depreciations = Livewire::test(
-        FixedAssetDepreciations::class,
+        FixedAssetDepreciationList::class,
         ['fixedAssetId' => $this->fixedAsset->getKey()]
     )
         ->call('loadData')
@@ -87,14 +89,14 @@ test('marks the months depreciated elsewhere in the schedule', function (): void
         ->assertHasNoErrors();
 
     $depreciations = Livewire::test(
-        FixedAssetDepreciations::class,
+        FixedAssetDepreciationList::class,
         ['fixedAssetId' => $this->fixedAsset->getKey()]
     )
         ->call('loadData')
         ->instance()
         ->getDataForTesting();
 
-    expect(data_get($depreciations, 'data.1.status.raw'))->toBe('Booked Elsewhere')
+    expect(data_get($depreciations, 'data.1.status.raw'))->toBe('Depreciated Elsewhere')
         ->and($this->fixedAsset->refresh()->book_value)->toEqual(35000);
 });
 
@@ -123,7 +125,7 @@ test('disposes the fixed asset and reverts the disposal', function (): void {
         ->instance()
         ->getDataForTesting();
     $depreciations = Livewire::test(
-        FixedAssetDepreciations::class,
+        FixedAssetDepreciationList::class,
         ['fixedAssetId' => $this->fixedAsset->getKey()]
     )
         ->call('loadData')
@@ -136,7 +138,7 @@ test('disposes the fixed asset and reverts the disposal', function (): void {
     $component->call('revertDisposal')
         ->assertHasNoErrors()
         ->assertSet('fixedAsset.disposed_at', null)
-        ->assertSet('fixedAsset.book_value', 35000.0);
+        ->assertSet('fixedAsset.book_value', 35500.0);
 });
 
 test('knows whether depreciations are booked so delete and reverse are shown accordingly', function (): void {

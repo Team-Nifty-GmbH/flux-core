@@ -11,6 +11,7 @@ use FluxErp\Traits\Model\HasTenantAssignment;
 use FluxErp\Traits\Model\HasUserModification;
 use FluxErp\Traits\Model\HasUuid;
 use FluxErp\Traits\Model\SoftDeletes;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
@@ -26,9 +27,10 @@ class FixedAsset extends FluxModel implements InteractsWithDataTables
     public static function ownsLedgerBookingSource(?string $type): bool
     {
         return filled($type)
-            && (
-                is_a(morphed_model($type) ?? $type, FixedAsset::class, true)
-                || resolve_static(FixedAssetDepreciation::class, 'isMorphType', [$type])
+            && is_a(
+                morphed_model($type) ?? $type,
+                resolve_static(FixedAsset::class, 'class'),
+                true
             );
     }
 
@@ -68,6 +70,11 @@ class FixedAsset extends FluxModel implements InteractsWithDataTables
         return $this->belongsTo(LedgerAccount::class, 'disposal_ledger_account_id');
     }
 
+    public function disposalLedgerBooking(): BelongsTo
+    {
+        return $this->belongsTo(LedgerBooking::class, 'disposal_ledger_booking_id');
+    }
+
     public function ledgerAccount(): BelongsTo
     {
         return $this->belongsTo(LedgerAccount::class);
@@ -104,7 +111,7 @@ class FixedAsset extends FluxModel implements InteractsWithDataTables
                     ->sum('amount'),
                 2
             ),
-            (string) $this->ledgerBookings()->sum('amount'),
+            (string) $this->disposalLedgerBooking()->sum('amount'),
             2
         );
 
@@ -138,9 +145,18 @@ class FixedAsset extends FluxModel implements InteractsWithDataTables
             ->exists();
     }
 
-    public function recalculateBookValue(): void
+    // Scopes
+    protected function scopeDisposedBefore(Builder $query, string $column): void
     {
-        $this->calculateBookValue()
-            ->save();
+        $query->whereRaw(sprintf(
+            'LAST_DAY(%s) < %s',
+            $query->getGrammar()->wrap($this->qualifyColumn('disposed_at')),
+            $query->getGrammar()->wrap($column)
+        ));
+    }
+
+    protected function scopeExternallyDepreciatedAt(Builder $query, string $column): void
+    {
+        $query->whereColumn($this->qualifyColumn('externally_depreciated_until'), '>=', $column);
     }
 }

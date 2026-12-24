@@ -4,17 +4,17 @@ use FluxErp\Actions\FixedAsset\BookFixedAssetDepreciations;
 use FluxErp\Actions\FixedAsset\CreateFixedAsset;
 use FluxErp\Actions\FixedAsset\ReverseFixedAssetDepreciations;
 use FluxErp\Actions\FixedAsset\UpdateFixedAsset;
-use FluxErp\Actions\LedgerBooking\CreateLedgerBooking;
 use FluxErp\Actions\LedgerBooking\DeleteLedgerBooking;
 use FluxErp\Actions\LedgerBooking\UpdateLedgerBooking;
 use FluxErp\Enums\LedgerAccountTypeEnum;
+use FluxErp\Facades\Repeatable;
 use FluxErp\Jobs\Accounting\BookFixedAssetDepreciationsJob;
 use FluxErp\Models\FixedAsset;
-use FluxErp\Models\FixedAssetDepreciation;
 use FluxErp\Models\LedgerAccount;
 use FluxErp\Models\LedgerBooking;
 use FluxErp\Models\Tenant;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 function createDepreciableAsset(Tenant $tenant, array $overrides = []): FixedAsset
@@ -49,13 +49,14 @@ function bookDepreciations(array $data): int
 function depreciationBookings(FixedAsset $fixedAsset): Collection
 {
     return LedgerBooking::query()
-        ->where('source_type', morph_alias(FixedAssetDepreciation::class))
-        ->whereIntegerInRaw('source_id', $fixedAsset->depreciations()->pluck('id'))
-        ->orderBy('booking_date')
+        ->where('source_type', morph_alias(FixedAsset::class))
+        ->where('source_id', $fixedAsset->getKey())
+        ->orderBy('id')
         ->get();
 }
 
 beforeEach(function (): void {
+    $this->travelTo('2026-12-15');
     $this->fixedAsset = createDepreciableAsset($this->dbTenant);
 });
 
@@ -96,7 +97,7 @@ test('books on the tenant and accounts of the fixed asset', function (): void {
         ->credit_ledger_account_id->toBe($foreignAsset->ledger_account_id);
 });
 
-test('reversing removes the bookings from the given month on and unlocks the schedule', function (): void {
+test('reversing adds counter bookings from the given month on and unlocks the schedule', function (): void {
     bookDepreciations(['until' => '2026-05-31']);
 
     expect(ReverseFixedAssetDepreciations::make([
@@ -105,8 +106,17 @@ test('reversing removes the bookings from the given month on and unlocks the sch
     ])
         ->validate()
         ->execute())->toBe(2)
-        ->and(depreciationBookings($this->fixedAsset))->toHaveCount(1)
+        ->and($this->fixedAsset->depreciations()->booked()->count())->toBe(1)
         ->and($this->fixedAsset->refresh()->book_value)->toEqual(35500);
+
+    $bookings = depreciationBookings($this->fixedAsset);
+
+    expect($bookings)->toHaveCount(5)
+        ->and($bookings->last())
+        ->debit_ledger_account_id->toBe($this->fixedAsset->ledger_account_id)
+        ->credit_ledger_account_id->toBe($this->fixedAsset->depreciation_ledger_account_id)
+        ->amount->toEqual(500)
+        ->and($bookings->last()->booking_date->toDateString())->toBe('2026-12-15');
 
     ReverseFixedAssetDepreciations::make([
         'fixed_asset_id' => $this->fixedAsset->getKey(),
@@ -119,12 +129,12 @@ test('reversing removes the bookings from the given month on and unlocks the sch
         ->validate()
         ->execute();
 
-    expect($this->fixedAsset->depreciations()->count())->toBe(36);
+    expect($this->fixedAsset->depreciations()->count())->toBe(36)
+        ->and(depreciationBookings($this->fixedAsset))->toHaveCount(6);
 });
 
 test('reversed depreciations are booked again on the next run', function (): void {
     bookDepreciations(['until' => '2026-04-30']);
-    $reversed = depreciationBookings($this->fixedAsset)->last();
 
     ReverseFixedAssetDepreciations::make([
         'fixed_asset_id' => $this->fixedAsset->getKey(),
@@ -134,9 +144,8 @@ test('reversed depreciations are booked again on the next run', function (): voi
         ->execute();
 
     expect(bookDepreciations(['until' => '2026-04-30']))->toBe(1)
-        ->and(depreciationBookings($this->fixedAsset))->toHaveCount(2)
-        ->and(depreciationBookings($this->fixedAsset)->last()->getKey())
-        ->not->toBe($reversed->getKey())
+        ->and(depreciationBookings($this->fixedAsset)->pluck('booking_date')->map->toDateString()->all())
+        ->toBe(['2026-03-31', '2026-04-30', '2026-12-15', '2026-04-30'])
         ->and($this->fixedAsset->refresh()->book_value)->toEqual(35000);
 });
 
@@ -152,19 +161,10 @@ test('depreciation bookings cannot be changed or deleted as ledger bookings', fu
             ->validate()
             ->execute())
         ->toThrow(ValidationException::class)
-        ->and(fn () => CreateLedgerBooking::make([
-            'debit_ledger_account_id' => $booking->debit_ledger_account_id,
-            'credit_ledger_account_id' => $booking->credit_ledger_account_id,
-            'source_type' => morph_alias(FixedAssetDepreciation::class),
-            'source_id' => $this->fixedAsset->depreciations()->orderByDesc('sequence')->value('id'),
-            'amount' => 1,
-            'booking_date' => '2026-04-30',
-        ])->validate()->execute())
-        ->toThrow(ValidationException::class)
         ->and($booking->refresh()->amount)->toEqual(500);
 });
 
-test('skips the depreciations booked outside of flux', function (): void {
+test('skips the depreciations booked elsewhere', function (): void {
     UpdateFixedAsset::make([
         'id' => $this->fixedAsset->getKey(),
         'externally_depreciated_until' => '2026-04-30',
@@ -198,27 +198,36 @@ test('the run skips an asset whose ledger account is no longer usable and books 
         ->whereKey($this->fixedAsset->depreciation_ledger_account_id)
         ->first()
         ->delete();
+    Log::spy();
 
     expect(bookDepreciations(['until' => '2026-05-31']))->toBe(3)
         ->and(depreciationBookings($this->fixedAsset))->toHaveCount(0)
         ->and(depreciationBookings($otherAsset))->toHaveCount(3);
+
+    Log::shouldHaveReceived('warning')
+        ->withArgs(
+            fn (string $message, array $context): bool => data_get($context, 'fixed_asset_id')
+                === $this->fixedAsset->getKey()
+        )
+        ->once();
 });
 
 test('the class name does not get around the depreciation booking guard', function (): void {
-    CreateLedgerBooking::make([
-        'debit_ledger_account_id' => $this->fixedAsset->depreciation_ledger_account_id,
-        'credit_ledger_account_id' => $this->fixedAsset->ledger_account_id,
-        'source_type' => FixedAssetDepreciation::class,
-        'source_id' => $this->fixedAsset->depreciations()->value('id'),
-        'amount' => 1,
-        'booking_date' => '2026-04-30',
-    ])
+    bookDepreciations(['until' => '2026-03-31']);
+    $booking = depreciationBookings($this->fixedAsset)->sole();
+    LedgerBooking::query()
+        ->whereKey($booking->getKey())
+        ->update(['source_type' => FixedAsset::class]);
+
+    DeleteLedgerBooking::make(['id' => $booking->getKey()])
         ->validate()
         ->execute();
 })->throws(ValidationException::class);
 
 test('the repeatable job runs on the first of each month', function (): void {
-    expect(BookFixedAssetDepreciationsJob::defaultCron()?->getExpression())->toBe('0 2 1 * *');
+    expect(BookFixedAssetDepreciationsJob::defaultCron()?->getExpression())->toBe('0 2 1 * *')
+        ->and(data_get(Repeatable::get(BookFixedAssetDepreciationsJob::name()), 'class'))
+        ->toBe(BookFixedAssetDepreciationsJob::class);
 });
 
 test('the repeatable job books everything due until today', function (): void {

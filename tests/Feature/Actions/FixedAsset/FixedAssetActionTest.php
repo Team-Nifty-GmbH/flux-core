@@ -10,10 +10,8 @@ use FluxErp\Models\Address;
 use FluxErp\Models\Contact;
 use FluxErp\Models\Currency;
 use FluxErp\Models\FixedAsset;
-use FluxErp\Models\FixedAssetDepreciation;
 use FluxErp\Models\Language;
 use FluxErp\Models\LedgerAccount;
-use FluxErp\Models\LedgerBooking;
 use FluxErp\Models\Order;
 use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
@@ -22,6 +20,8 @@ use FluxErp\Models\Tenant;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
+    $this->travelTo('2026-12-15');
+
     $this->assetAccount = LedgerAccount::factory()->create([
         'tenant_id' => $this->dbTenant->getKey(),
         'ledger_account_type_enum' => LedgerAccountTypeEnum::Asset,
@@ -205,13 +205,6 @@ test('the stored book value follows the depreciation bookings', function (): voi
     bookFirstDepreciation($fixedAsset);
 
     expect($fixedAsset->refresh()->book_value)->toEqual(35500);
-
-    LedgerBooking::query()
-        ->where('source_type', morph_alias(FixedAssetDepreciation::class))
-        ->first()
-        ->delete();
-
-    expect($fixedAsset->refresh()->book_value)->toEqual(36000);
 });
 
 test('depreciations up to the externally depreciated month count towards the book value', function (): void {
@@ -243,6 +236,8 @@ test('create fixed asset rejects invalid input', function (array $overrides): vo
         'more than two decimals' => [['acquisition_cost' => '1000.009']],
         'useful life above 50 years' => [['useful_life_months' => 601]],
         'order position without order' => [['order_position_id' => 1]],
+        'externally depreciated before the depreciation starts' => [['externally_depreciated_until' => '2026-02-28']],
+        'started in a previous year without external depreciation' => [['acquired_at' => '2025-11-20']],
         'externally depreciated in the future' => [['externally_depreciated_until' => '2099-12-31']],
     ])
     ->throws(ValidationException::class);
@@ -327,7 +322,7 @@ test('update fixed asset leaves no stale schedule rows behind', function (): voi
         ->validate()
         ->execute();
 
-    expect($fixedAsset->depreciations()->withTrashed()->count())->toBe(36);
+    expect($fixedAsset->depreciations()->count())->toBe(36);
 });
 
 test('update fixed asset only checks the relations it changes', function (): void {
@@ -340,3 +335,97 @@ test('update fixed asset only checks the relations it changes', function (): voi
 
     expect($updated->name)->toBe('Renamed van');
 });
+
+test('the externally depreciated month counts as a whole', function (): void {
+    $fixedAsset = CreateFixedAsset::make(
+        baseFixedAssetData(['externally_depreciated_until' => '2026-05-15'])
+    )
+        ->validate()
+        ->execute();
+
+    expect($fixedAsset->externally_depreciated_until->toDateString())->toBe('2026-05-31')
+        ->and($fixedAsset->book_value)->toEqual(34500);
+});
+
+test('the current month can be depreciated elsewhere before it has ended', function (): void {
+    $fixedAsset = CreateFixedAsset::make(
+        baseFixedAssetData(['externally_depreciated_until' => '2026-12-10'])
+    )
+        ->validate()
+        ->execute();
+
+    expect($fixedAsset->externally_depreciated_until->toDateString())->toBe('2026-12-31');
+});
+
+test('an asset from a previous year is only booked after the months depreciated elsewhere', function (): void {
+    $fixedAsset = CreateFixedAsset::make(baseFixedAssetData([
+        'acquired_at' => '2024-01-10',
+        'externally_depreciated_until' => '2025-12-31',
+    ]))
+        ->validate()
+        ->execute();
+
+    BookFixedAssetDepreciations::make(['until' => '2026-02-28'])
+        ->validate()
+        ->execute();
+
+    expect($fixedAsset->depreciations()->booked()->orderBy('sequence')->pluck('booking_date')->map->toDateString()->all())
+        ->toBe(['2026-01-31', '2026-02-28']);
+});
+
+test('an asset stays editable after the turn of the year', function (): void {
+    $fixedAsset = CreateFixedAsset::make(baseFixedAssetData())->validate()->execute();
+    bookFirstDepreciation($fixedAsset);
+
+    $this->travelTo('2027-02-10');
+
+    $updated = UpdateFixedAsset::make(array_merge(baseFixedAssetData(['name' => 'Renamed van']), [
+        'id' => $fixedAsset->getKey(),
+        'depreciation_starts_at' => '2026-03-20',
+        'externally_depreciated_until' => null,
+    ]))
+        ->validate()
+        ->execute();
+
+    expect($updated->name)->toBe('Renamed van')
+        ->and(fn () => UpdateFixedAsset::make([
+            'id' => CreateFixedAsset::make(baseFixedAssetData(['acquired_at' => '2027-01-05']))
+                ->validate()
+                ->execute()
+                ->getKey(),
+            'acquired_at' => '2026-03-20',
+            'depreciation_starts_at' => '2026-03-20',
+        ])
+            ->validate()
+            ->execute())
+        ->toThrow(ValidationException::class);
+});
+
+test('update fixed asset locks the ledger accounts once a depreciation is booked', function (string $attribute): void {
+    $fixedAsset = CreateFixedAsset::make(baseFixedAssetData())->validate()->execute();
+    $otherAccount = LedgerAccount::factory()->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'ledger_account_type_enum' => LedgerAccount::query()
+            ->whereKey($fixedAsset->getAttribute($attribute))
+            ->first()
+            ->ledger_account_type_enum,
+    ]);
+    $update = fn () => UpdateFixedAsset::make([
+        'id' => $fixedAsset->getKey(),
+        $attribute => $otherAccount->getKey(),
+    ])
+        ->validate()
+        ->execute();
+
+    expect($update()->getAttribute($attribute))->toBe($otherAccount->getKey());
+
+    UpdateFixedAsset::make([
+        'id' => $fixedAsset->getKey(),
+        $attribute => $fixedAsset->getAttribute($attribute),
+    ])
+        ->validate()
+        ->execute();
+    bookFirstDepreciation($fixedAsset);
+
+    expect($update)->toThrow(ValidationException::class);
+})->with(['ledger_account_id', 'depreciation_ledger_account_id']);

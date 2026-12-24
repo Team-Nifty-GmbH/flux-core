@@ -17,10 +17,18 @@ return new class() extends Migration
                 ->nullOnDelete();
             $table->foreignId('depreciation_ledger_account_id')
                 ->constrained('ledger_accounts')
-                ->cascadeOnDelete();
+                ->restrictOnDelete();
+            $table->foreignId('disposal_ledger_account_id')
+                ->nullable()
+                ->constrained('ledger_accounts')
+                ->restrictOnDelete();
+            $table->foreignId('disposal_ledger_booking_id')
+                ->nullable()
+                ->constrained('ledger_bookings')
+                ->nullOnDelete();
             $table->foreignId('ledger_account_id')
                 ->constrained('ledger_accounts')
-                ->cascadeOnDelete();
+                ->restrictOnDelete();
             $table->foreignId('order_id')
                 ->nullable()
                 ->constrained('orders')
@@ -37,6 +45,7 @@ return new class() extends Migration
             $table->date('acquired_at');
             $table->date('depreciation_starts_at');
             $table->date('externally_depreciated_until')->nullable();
+            $table->date('disposed_at')->nullable();
             $table->decimal('acquisition_cost', 40, 10);
             $table->decimal('residual_value', 40, 10)->default(0);
             $table->decimal('book_value', 40, 10)->default(0);

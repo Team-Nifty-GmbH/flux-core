@@ -1,41 +1,75 @@
-<div class="flex flex-col gap-1.5">
+<div
+    class="flex flex-col gap-1.5"
+    x-init="
+        $watch('$wire.fixedAsset.tenant_id', (tenantId) => {
+            $tallstackuiSelect('fixed-asset-ledger-account').mergeRequestParams({
+                where: [
+                    [
+                        'ledger_account_type_enum',
+                        '=',
+                        '{{ \FluxErp\Enums\LedgerAccountTypeEnum::Asset->value }}',
+                    ],
+                    ['tenant_id', '=', tenantId],
+                ],
+            });
+            $tallstackuiSelect(
+                'fixed-asset-depreciation-ledger-account',
+            ).mergeRequestParams({
+                where: [
+                    [
+                        'ledger_account_type_enum',
+                        '=',
+                        '{{ \FluxErp\Enums\LedgerAccountTypeEnum::Expense->value }}',
+                    ],
+                    ['tenant_id', '=', tenantId],
+                ],
+            });
+        })
+    "
+>
     <div class="grid grid-cols-1 gap-1.5 md:grid-cols-2">
         <x-input wire:model="fixedAsset.name" :label="__('Name')" required />
         <x-input wire:model="fixedAsset.number" :label="__('Number')" />
     </div>
     <div class="grid grid-cols-1 gap-1.5 md:grid-cols-2">
-        <x-select.styled
-            :label="__('Fixed Asset Account')"
-            wire:model.number="fixedAsset.ledger_account_id"
-            select="label:name|value:id|description:number"
-            required
-            unfiltered
-            :request="[
-                'url' => route('search', \FluxErp\Models\LedgerAccount::class),
-                'method' => 'POST',
-                'params' => [
-                    'where' => [
-                        ['ledger_account_type_enum', '=', \FluxErp\Enums\LedgerAccountTypeEnum::Asset->value],
+        <div id="fixed-asset-ledger-account">
+            <x-select.styled
+                :label="__('Fixed Asset Account')"
+                wire:model.number="fixedAsset.ledger_account_id"
+                select="label:name|value:id|description:number"
+                required
+                unfiltered
+                :request="[
+                    'url' => route('search', \FluxErp\Models\LedgerAccount::class),
+                    'method' => 'POST',
+                    'params' => [
+                        'where' => [
+                            ['ledger_account_type_enum', '=', \FluxErp\Enums\LedgerAccountTypeEnum::Asset->value],
+                            ['tenant_id', '=', $this->fixedAsset->tenant_id],
+                        ],
                     ],
-                ],
-            ]"
-        />
-        <x-select.styled
-            :label="__('Depreciation Account')"
-            wire:model.number="fixedAsset.depreciation_ledger_account_id"
-            select="label:name|value:id|description:number"
-            required
-            unfiltered
-            :request="[
-                'url' => route('search', \FluxErp\Models\LedgerAccount::class),
-                'method' => 'POST',
-                'params' => [
-                    'where' => [
-                        ['ledger_account_type_enum', '=', \FluxErp\Enums\LedgerAccountTypeEnum::Expense->value],
+                ]"
+            />
+        </div>
+        <div id="fixed-asset-depreciation-ledger-account">
+            <x-select.styled
+                :label="__('Depreciation Account')"
+                wire:model.number="fixedAsset.depreciation_ledger_account_id"
+                select="label:name|value:id|description:number"
+                required
+                unfiltered
+                :request="[
+                    'url' => route('search', \FluxErp\Models\LedgerAccount::class),
+                    'method' => 'POST',
+                    'params' => [
+                        'where' => [
+                            ['ledger_account_type_enum', '=', \FluxErp\Enums\LedgerAccountTypeEnum::Expense->value],
+                            ['tenant_id', '=', $this->fixedAsset->tenant_id],
+                        ],
                     ],
-                ],
-            ]"
-        />
+                ]"
+            />
+        </div>
     </div>
     <x-select.styled
         :label="__('Supplier')"
@@ -59,7 +93,7 @@
         <x-date
             wire:model="fixedAsset.externally_depreciated_until"
             :label="__('Depreciated Elsewhere Until')"
-            :hint="__('Months up to this date are not booked by Flux')"
+            :hint="__('Months up to and including this one are not booked by nuxbe. Required if the depreciation started before the current year.')"
         />
     </div>
     <div class="grid grid-cols-1 gap-1.5 md:grid-cols-3">

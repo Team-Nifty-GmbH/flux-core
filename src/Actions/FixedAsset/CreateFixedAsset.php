@@ -41,19 +41,22 @@ class CreateFixedAsset extends FluxAction
 
     protected function prepareForValidation(): void
     {
-        $this->data['tenant_id'] ??= resolve_static(Tenant::class, 'default')->getKey();
-        $this->data['depreciation_method_enum'] ??= DepreciationMethodEnum::Linear->value;
+        $this->data['tenant_id'] ??= resolve_static(Tenant::class, 'default')?->getKey();
+        $this->data['depreciation_method_enum'] ??= DepreciationMethodEnum::Linear;
         $this->data['depreciation_starts_at'] ??= $this->getData('acquired_at');
         $this->data['residual_value'] ??= 0;
+        $this->normalizeExternalDepreciation();
     }
 
     protected function validateData(): void
     {
         parent::validateData();
 
+        $fixedAsset = app(FixedAsset::class, ['attributes' => $this->getData()]);
         $this->schedule = $this->validateFixedAsset(
-            app(FixedAsset::class, ['attributes' => $this->getData()]),
+            $fixedAsset,
             array_keys($this->getData())
         );
+        $this->ensureExternalDepreciationStated($fixedAsset);
     }
 }

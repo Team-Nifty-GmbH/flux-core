@@ -8,40 +8,16 @@ use FluxErp\Traits\Model\Filterable;
 use FluxErp\Traits\Model\HasPackageFactory;
 use FluxErp\Traits\Model\HasUserModification;
 use FluxErp\Traits\Model\HasUuid;
-use FluxErp\Traits\Model\SoftDeletes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class FixedAssetDepreciation extends FluxModel
 {
-    use Filterable, HasPackageFactory, HasUserModification, HasUuid, SoftDeletes;
+    use Filterable, HasPackageFactory, HasUserModification, HasUuid;
 
     protected static function booted(): void
     {
         static::addGlobalScope(app(FixedAssetDepreciationInheritsFixedAssetTenantScope::class));
-    }
-
-    public static function isMorphType(?string $type): bool
-    {
-        return filled($type)
-            && is_a(morphed_model($type) ?? $type, FixedAssetDepreciation::class, true);
-    }
-
-    public static function afterDisposal(Builder $query): Builder
-    {
-        return $query->whereRaw(
-            'fixed_asset_depreciations.booking_date > LAST_DAY(fixed_assets.disposed_at)'
-        );
-    }
-
-    public static function externallyDepreciated(Builder $query): Builder
-    {
-        return $query->whereColumn(
-            'fixed_assets.externally_depreciated_until',
-            '>=',
-            'fixed_asset_depreciations.booking_date'
-        );
     }
 
     protected function casts(): array
@@ -59,9 +35,9 @@ class FixedAssetDepreciation extends FluxModel
         return $this->belongsTo(FixedAsset::class);
     }
 
-    public function ledgerBookings(): MorphMany
+    public function ledgerBooking(): BelongsTo
     {
-        return $this->morphMany(LedgerBooking::class, 'source');
+        return $this->belongsTo(LedgerBooking::class);
     }
 
     // Scopes
@@ -69,32 +45,36 @@ class FixedAssetDepreciation extends FluxModel
     {
         $query->whereDoesntHave(
             'fixedAsset',
-            fn (Builder $query): Builder => static::afterDisposal($query)
+            fn (Builder $query): Builder => $query->disposedBefore($this->qualifyColumn('booking_date'))
         );
     }
 
     protected function scopeBooked(Builder $query): void
     {
-        $query->whereHas('ledgerBookings');
+        $query->whereNotNull($this->qualifyColumn('ledger_booking_id'));
     }
 
     protected function scopeDepreciated(Builder $query): void
     {
-        $query->where(function (Builder $query): void {
-            $query->whereHas('ledgerBookings')
-                ->orWhereHas(
-                    'fixedAsset',
-                    fn (Builder $query): Builder => static::externallyDepreciated($query)
-                );
-        });
+        $query->where(fn (Builder $query): Builder => $query
+            ->booked()
+            ->orWhereHas(
+                'fixedAsset',
+                fn (Builder $query): Builder => $query->externallyDepreciatedAt(
+                    $this->qualifyColumn('booking_date')
+                )
+            )
+        );
     }
 
     protected function scopeUndepreciated(Builder $query): void
     {
-        $query->whereDoesntHave('ledgerBookings')
+        $query->whereNull($this->qualifyColumn('ledger_booking_id'))
             ->whereDoesntHave(
                 'fixedAsset',
-                fn (Builder $query): Builder => static::externallyDepreciated($query)
+                fn (Builder $query): Builder => $query->externallyDepreciatedAt(
+                    $this->qualifyColumn('booking_date')
+                )
             );
     }
 }

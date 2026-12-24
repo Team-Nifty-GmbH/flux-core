@@ -14,6 +14,10 @@ return new class() extends Migration
             $table->foreignId('fixed_asset_id')
                 ->constrained('fixed_assets')
                 ->cascadeOnDelete();
+            $table->foreignId('ledger_booking_id')
+                ->nullable()
+                ->constrained('ledger_bookings')
+                ->nullOnDelete();
             $table->unsignedInteger('sequence');
             $table->date('booking_date');
             $table->decimal('amount', 40, 10);
@@ -22,8 +26,8 @@ return new class() extends Migration
             $table->string('created_by')->nullable();
             $table->timestamp('updated_at')->nullable();
             $table->string('updated_by')->nullable();
-            $table->timestamp('deleted_at')->nullable();
-            $table->string('deleted_by')->nullable();
+
+            $table->unique(['fixed_asset_id', 'sequence']);
         });
     }
 

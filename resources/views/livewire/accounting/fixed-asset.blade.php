@@ -103,7 +103,7 @@
                     x-show="!isEditing && $wire.fixedAsset.disposed_at"
                     class="w-full"
                     wire:click="revertDisposal()"
-                    wire:flux-confirm.type.warning="{{ __('Revert the disposal and remove its booking?') }}"
+                    wire:flux-confirm.type.warning="{{ __('Revert the disposal and reverse its bookings?') }}"
                 />
             @endcanAction
             @canAction(\FluxErp\Actions\FixedAsset\DeleteFixedAsset::class)
@@ -177,7 +177,7 @@
         <x-date
             wire:model="reverseFrom"
             :label="__('From')"
-            :hint="__('Removes the depreciation bookings from this date on.')"
+            :hint="__('Reverses the depreciations booked from this date on with counter bookings dated today.')"
         />
         <x-slot:footer>
             <x-button

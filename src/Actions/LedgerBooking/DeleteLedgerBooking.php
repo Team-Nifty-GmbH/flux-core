@@ -38,8 +38,9 @@ class DeleteLedgerBooking extends FluxAction
 
         if (resolve_static(FixedAsset::class, 'ownsLedgerBookingSource', [$sourceType])) {
             throw ValidationException::withMessages([
-                'id' => [__('Fixed asset bookings are managed by their fixed asset.')],
-            ]);
+                'id' => ['Fixed asset bookings are managed by their fixed asset.'],
+            ])
+                ->errorBag('deleteLedgerBooking');
         }
     }
 }

@@ -8,13 +8,54 @@ use FluxErp\Models\FixedAsset;
 use FluxErp\Models\LedgerAccount;
 use FluxErp\Models\Order;
 use FluxErp\Models\OrderPosition;
+use FluxErp\Models\Scopes\UserTenantScope;
 use FluxErp\Support\Calculation\DepreciationScheduleGenerator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 trait ValidatesFixedAsset
 {
+    protected function ensureExternalDepreciationStated(FixedAsset $fixedAsset): void
+    {
+        if (! $fixedAsset->externally_depreciated_until
+            && $fixedAsset->depreciation_starts_at->lt(now()->startOfYear())
+        ) {
+            throw ValidationException::withMessages([
+                'externally_depreciated_until' => [
+                    'State until when the fixed asset was depreciated elsewhere if its depreciation started before the current year.',
+                ],
+            ])
+                ->errorBag(Str::camel(class_basename($this)));
+        }
+    }
+
+    protected function ledgerAccountExists(
+        int|string|null $ledgerAccountId,
+        LedgerAccountTypeEnum $type,
+        int|string|null $tenantId
+    ): bool {
+        return resolve_static(LedgerAccount::class, 'query')
+            ->withoutGlobalScope(UserTenantScope::class)
+            ->whereKey($ledgerAccountId)
+            ->where('tenant_id', $tenantId)
+            ->where('ledger_account_type_enum', $type)
+            ->exists();
+    }
+
+    protected function normalizeExternalDepreciation(): void
+    {
+        $externallyDepreciatedUntil = $this->getData('externally_depreciated_until');
+
+        if ($externallyDepreciatedUntil && strtotime($externallyDepreciatedUntil) !== false) {
+            $this->data['externally_depreciated_until'] = Carbon::parse($externallyDepreciatedUntil)
+                ->endOfMonth()
+                ->toDateString();
+        }
+    }
+
     protected function validateFixedAsset(FixedAsset $fixedAsset, array $keys): array
     {
         $attributes = $fixedAsset->getAttributes();
@@ -44,12 +85,7 @@ trait ValidatesFixedAsset
             ],
         ] as $attribute => [$type, $label]) {
             if (in_array($attribute, $keys)
-                && resolve_static(LedgerAccount::class, 'query')
-                    ->withoutGlobalScopes()
-                    ->whereKey(data_get($attributes, $attribute))
-                    ->where('tenant_id', $tenantId)
-                    ->where('ledger_account_type_enum', $type)
-                    ->doesntExist()
+                && ! $this->ledgerAccountExists(data_get($attributes, $attribute), $type, $tenantId)
             ) {
                 $errors[$attribute] = [
                     __(
@@ -66,7 +102,7 @@ trait ValidatesFixedAsset
         if (in_array('order_id', $keys)
             && ! is_null(data_get($attributes, 'order_id'))
             && resolve_static(Order::class, 'query')
-                ->withoutGlobalScopes()
+                ->withoutGlobalScope(UserTenantScope::class)
                 ->whereKey(data_get($attributes, 'order_id'))
                 ->where('tenant_id', $tenantId)
                 ->doesntExist()
@@ -82,7 +118,7 @@ trait ValidatesFixedAsset
         if (array_intersect(['order_id', 'order_position_id'], $keys)
             && ! is_null(data_get($attributes, 'order_position_id'))
             && resolve_static(OrderPosition::class, 'query')
-                ->withoutGlobalScopes()
+                ->withoutGlobalScope(UserTenantScope::class)
                 ->whereKey(data_get($attributes, 'order_position_id'))
                 ->where('tenant_id', $tenantId)
                 ->when(
@@ -107,19 +143,16 @@ trait ValidatesFixedAsset
             (string) data_get($attributes, 'acquisition_cost'),
             2
         ) !== -1) {
-            $errors['residual_value'] = [
-                __('The residual value must be lower than the acquisition cost.'),
-            ];
+            $errors['residual_value'] = ['The residual value must be lower than the acquisition cost.'];
         }
 
         if ($fixedAsset->depreciation_starts_at->lt($fixedAsset->acquired_at)) {
-            $errors['depreciation_starts_at'] = [
-                __('The depreciation cannot start before the acquisition.'),
-            ];
+            $errors['depreciation_starts_at'] = ['The depreciation cannot start before the acquisition.'];
         }
 
         if ($errors) {
-            throw ValidationException::withMessages($errors);
+            throw ValidationException::withMessages($errors)
+                ->errorBag(Str::camel(class_basename($this)));
         }
 
         try {
@@ -127,13 +160,14 @@ trait ValidatesFixedAsset
                 data_get($attributes, 'acquisition_cost'),
                 data_get($attributes, 'residual_value'),
                 $fixedAsset->useful_life_months,
-                $fixedAsset->depreciation_method_enum,
+                $fixedAsset->depreciation_method_enum->value,
                 $fixedAsset->depreciation_starts_at,
             );
         } catch (InvalidArgumentException $e) {
             throw ValidationException::withMessages([
-                'useful_life_months' => [__($e->getMessage())],
-            ]);
+                'useful_life_months' => [$e->getMessage()],
+            ])
+                ->errorBag(Str::camel(class_basename($this)));
         }
     }
 }

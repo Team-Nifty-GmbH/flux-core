@@ -5,12 +5,14 @@ namespace FluxErp\Actions\FixedAsset;
 use FluxErp\Actions\FluxAction;
 use FluxErp\Models\FixedAsset;
 use FluxErp\Models\FixedAssetDepreciation;
-use FluxErp\Models\LedgerBooking;
 use FluxErp\Rulesets\FixedAsset\ReverseFixedAssetDepreciationsRuleset;
+use FluxErp\Traits\Action\ReversesFixedAssetBookings;
 use Illuminate\Validation\ValidationException;
 
 class ReverseFixedAssetDepreciations extends FluxAction
 {
+    use ReversesFixedAssetBookings;
+
     public static function models(): array
     {
         return [FixedAsset::class];
@@ -30,28 +32,21 @@ class ReverseFixedAssetDepreciations extends FluxAction
 
         $this->ensureNotDisposed($fixedAsset);
 
-        $ledgerBookings = resolve_static(LedgerBooking::class, 'query')
-            ->where('source_type', morph_alias(FixedAssetDepreciation::class))
-            ->whereIn(
-                'source_id',
-                $fixedAsset->depreciations()
-                    ->whereDate('booking_date', '>=', $this->getData('from'))
-                    ->select('id')
-            )
+        $depreciations = $fixedAsset->depreciations()
+            ->booked()
+            ->whereDate('booking_date', '>=', $this->getData('from'))
+            ->with('ledgerBooking')
+            ->orderBy('sequence')
             ->get();
 
-        $ledgerBookings->each(fn (LedgerBooking $ledgerBooking): ?bool => $ledgerBooking->delete());
+        $depreciations->each(
+            fn (FixedAssetDepreciation $depreciation): bool => $this->reverseDepreciation($depreciation)
+        );
 
-        return $ledgerBookings->count();
-    }
+        $fixedAsset->calculateBookValue()
+            ->save();
 
-    protected function ensureNotDisposed(FixedAsset $fixedAsset): void
-    {
-        if ($fixedAsset->disposed_at) {
-            throw ValidationException::withMessages([
-                'fixed_asset_id' => [__('Revert the disposal before reversing depreciations.')],
-            ]);
-        }
+        return $depreciations->count();
     }
 
     protected function validateData(): void
@@ -63,5 +58,15 @@ class ReverseFixedAssetDepreciations extends FluxAction
                 ->whereKey($this->getData('fixed_asset_id'))
                 ->firstOrFail(['id', 'disposed_at'])
         );
+    }
+
+    protected function ensureNotDisposed(FixedAsset $fixedAsset): void
+    {
+        if ($fixedAsset->disposed_at) {
+            throw ValidationException::withMessages([
+                'fixed_asset_id' => ['Revert the disposal before reversing depreciations.'],
+            ])
+                ->errorBag('reverseFixedAssetDepreciations');
+        }
     }
 }

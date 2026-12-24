@@ -14,7 +14,7 @@ class DepreciationScheduleGenerator
         string|float|int $acquisitionCost,
         string|float|int $residualValue,
         int $usefulLifeMonths,
-        DepreciationMethodEnum $method,
+        string $method,
         Carbon $startsAt,
     ): array {
         $acquisitionCost = $this->normalize($acquisitionCost);
@@ -22,6 +22,7 @@ class DepreciationScheduleGenerator
 
         $amounts = match ($method) {
             DepreciationMethodEnum::Linear => $this->linearAmounts($depreciable, $usefulLifeMonths),
+            default => throw new InvalidArgumentException('The depreciation method is not supported.'),
         };
 
         $firstMonth = $startsAt->copy()->startOfMonth();
@@ -47,7 +48,7 @@ class DepreciationScheduleGenerator
 
     protected function linearAmounts(string $depreciable, int $months): array
     {
-        $monthly = bcround(bcdiv($depreciable, (string) $months, $this->scale + 1), $this->scale);
+        $monthly = bcdiv($depreciable, (string) $months, $this->scale);
 
         if (bccomp($monthly, '0', $this->scale) !== 1) {
             throw new InvalidArgumentException(
@@ -55,17 +56,12 @@ class DepreciationScheduleGenerator
             );
         }
 
-        $amounts = [];
-        $remaining = $depreciable;
-
-        for ($i = 0; $i < $months && bccomp($remaining, '0', $this->scale) === 1; $i++) {
-            $amount = $i === $months - 1 || bccomp($monthly, $remaining, $this->scale) === 1
-                ? $remaining
-                : $monthly;
-
-            $amounts[] = $amount;
-            $remaining = bcsub($remaining, $amount, $this->scale);
-        }
+        $amounts = array_fill(0, $months, $monthly);
+        $amounts[$months - 1] = bcsub(
+            $depreciable,
+            bcmul($monthly, (string) ($months - 1), $this->scale),
+            $this->scale
+        );
 
         return $amounts;
     }

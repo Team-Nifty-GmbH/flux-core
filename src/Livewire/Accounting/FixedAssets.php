@@ -9,6 +9,7 @@ use FluxErp\Livewire\DataTables\FixedAssetList;
 use FluxErp\Livewire\Forms\FixedAssetForm;
 use FluxErp\Models\FixedAsset;
 use FluxErp\Models\OrderPosition;
+use FluxErp\Models\Tenant;
 use FluxErp\Rulesets\FixedAsset\CreateFixedAssetRuleset;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Validator;
@@ -63,11 +64,11 @@ class FixedAssets extends FixedAssetList
     public function changedOrderPosition(int $orderPositionId): void
     {
         $orderPosition = resolve_static(OrderPosition::class, 'query')
+            ->whereKey($orderPositionId)
             ->with([
                 'order:id,contact_id,invoice_date,system_delivery_date',
                 'ledgerAccount:id,ledger_account_type_enum',
             ])
-            ->whereKey($orderPositionId)
             ->first([
                 'id',
                 'order_id',
@@ -149,6 +150,7 @@ class FixedAssets extends FixedAssetList
     public function edit(): void
     {
         $this->fixedAsset->reset();
+        $this->fixedAsset->tenant_id = resolve_static(Tenant::class, 'default')?->getKey();
         $this->reset('existingFixedAssets');
 
         $this->modalOpen('edit-fixed-asset-modal');

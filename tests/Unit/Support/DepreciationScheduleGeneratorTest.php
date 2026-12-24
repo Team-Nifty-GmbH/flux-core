@@ -32,12 +32,12 @@ function sumDepreciations(array $schedule): string
     );
 }
 
-test('linear depreciation rounds half up and puts the remainder on the last month', function (): void {
+test('linear depreciation rounds down and puts the remainder on the last month', function (): void {
     $schedule = generateDepreciations(1000, 0, 36);
 
     expect($schedule)->toHaveCount(36)
-        ->and(array_unique(array_column(array_slice($schedule, 0, 35), 'amount')))->toBe(['27.78'])
-        ->and(array_last($schedule)['amount'])->toBe('27.70')
+        ->and(array_unique(array_column(array_slice($schedule, 0, 35), 'amount')))->toBe(['27.77'])
+        ->and(array_last($schedule)['amount'])->toBe('28.05')
         ->and(sumDepreciations($schedule))->toBe('1000.00')
         ->and(array_last($schedule)['book_value_after'])->toBe('0.00');
 });
@@ -69,10 +69,11 @@ test('depreciation starts with the full month of a mid year acquisition and book
         ]);
 });
 
-test('rounding up never depreciates below the residual value', function (): void {
+test('a small amount is spread over the whole useful life', function (): void {
     $schedule = generateDepreciations(1, 0, 40);
 
-    expect(sumDepreciations($schedule))->toBe('1.00')
+    expect($schedule)->toHaveCount(40)
+        ->and(sumDepreciations($schedule))->toBe('1.00')
         ->and(array_last($schedule)['book_value_after'])->toBe('0.00');
 
     foreach ($schedule as $depreciation) {
@@ -82,4 +83,8 @@ test('rounding up never depreciates below the residual value', function (): void
 
 test('a depreciable amount below one cent per month is rejected', function (): void {
     generateDepreciations('0.10', 0, 36);
+})->throws(InvalidArgumentException::class);
+
+test('an unknown depreciation method is rejected', function (): void {
+    app(DepreciationScheduleGenerator::class)->generate(1000, 0, 12, 'unknown', Carbon::parse('2026-01-01'));
 })->throws(InvalidArgumentException::class);

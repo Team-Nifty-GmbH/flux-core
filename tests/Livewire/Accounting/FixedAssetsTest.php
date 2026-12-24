@@ -18,6 +18,8 @@ use FluxErp\Models\PriceList;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
+    $this->travelTo('2026-12-15');
+
     $this->contact = Contact::factory()
         ->hasAttached($this->dbTenant, relationship: 'tenants')
         ->create();

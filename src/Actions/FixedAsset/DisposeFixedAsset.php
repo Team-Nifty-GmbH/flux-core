@@ -4,16 +4,18 @@ namespace FluxErp\Actions\FixedAsset;
 
 use Carbon\Carbon;
 use FluxErp\Actions\FluxAction;
+use FluxErp\Actions\LedgerBooking\CreateLedgerBooking;
 use FluxErp\Enums\LedgerAccountTypeEnum;
 use FluxErp\Models\FixedAsset;
-use FluxErp\Models\LedgerAccount;
-use FluxErp\Models\LedgerBooking;
 use FluxErp\Rulesets\FixedAsset\DisposeFixedAssetRuleset;
+use FluxErp\Traits\Action\ValidatesFixedAsset;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class DisposeFixedAsset extends FluxAction
 {
+    use ValidatesFixedAsset;
+
     public static function models(): array
     {
         return [FixedAsset::class];
@@ -49,30 +51,45 @@ class DisposeFixedAsset extends FluxAction
             ->execute();
 
         $fixedAsset->refresh()
-            ->recalculateBookValue();
-        $bookValue = $fixedAsset->book_value;
+            ->calculateBookValue()
+            ->save();
 
-        if (bccomp((string) $bookValue, '0', 2) === 1) {
-            app(LedgerBooking::class, [
-                'attributes' => [
-                    'tenant_id' => $fixedAsset->tenant_id,
-                    'debit_ledger_account_id' => $fixedAsset->disposal_ledger_account_id,
-                    'credit_ledger_account_id' => $fixedAsset->ledger_account_id,
-                    'source_type' => morph_alias(FixedAsset::class),
-                    'source_id' => $fixedAsset->getKey(),
-                    'amount' => bcround((string) $bookValue, 2),
-                    'booking_date' => $fixedAsset->disposed_at,
-                    'booking_text' => Str::limit(
-                        trim(__('Disposal') . ' ' . $fixedAsset->number . ' ' . $fixedAsset->name),
-                        255,
-                        ''
-                    ),
-                ],
+        if (bccomp($fixedAsset->getRawOriginal('book_value'), '0', 2) === 1) {
+            $ledgerBooking = CreateLedgerBooking::make([
+                'tenant_id' => $fixedAsset->tenant_id,
+                'credit_ledger_account_id' => $fixedAsset->ledger_account_id,
+                'debit_ledger_account_id' => $fixedAsset->disposal_ledger_account_id,
+                'source_type' => $fixedAsset->getMorphClass(),
+                'source_id' => $fixedAsset->getKey(),
+                'amount' => $fixedAsset->getRawOriginal('book_value'),
+                'booking_date' => $fixedAsset->disposed_at->toDateString(),
+                'booking_text' => Str::limit(
+                    trim(__('Disposal') . ' ' . $fixedAsset->number . ' ' . $fixedAsset->name),
+                    255,
+                    ''
+                ),
             ])
+                ->validate()
+                ->execute();
+
+            $fixedAsset->disposalLedgerBooking()
+                ->associate($ledgerBooking);
+            $fixedAsset->calculateBookValue()
                 ->save();
         }
 
         return $fixedAsset->refresh();
+    }
+
+    protected function validateData(): void
+    {
+        parent::validateData();
+
+        $this->ensureDisposable(
+            resolve_static(FixedAsset::class, 'query')
+                ->whereKey($this->getData('fixed_asset_id'))
+                ->firstOrFail()
+        );
     }
 
     protected function ensureDisposable(FixedAsset $fixedAsset): void
@@ -80,13 +97,13 @@ class DisposeFixedAsset extends FluxAction
         $errors = [];
 
         if ($fixedAsset->disposed_at) {
-            $errors['fixed_asset_id'][] = __('The fixed asset has already been disposed of.');
+            $errors['fixed_asset_id'][] = 'The fixed asset has already been disposed of.';
         }
 
         $disposedAt = Carbon::parse($this->getData('disposed_at'));
 
         if ($disposedAt->lt($fixedAsset->acquired_at)) {
-            $errors['disposed_at'][] = __('The disposal cannot be before the acquisition.');
+            $errors['disposed_at'][] = 'The disposal cannot be before the acquisition.';
         }
 
         if ($fixedAsset->externally_depreciated_until
@@ -94,7 +111,7 @@ class DisposeFixedAsset extends FluxAction
                 ->endOfMonth()
                 ->lt($fixedAsset->externally_depreciated_until)
         ) {
-            $errors['disposed_at'][] = __('The disposal cannot be before the months depreciated elsewhere.');
+            $errors['disposed_at'][] = 'The disposal cannot be before the months depreciated elsewhere.';
         }
 
         if ($fixedAsset->depreciations()
@@ -102,7 +119,7 @@ class DisposeFixedAsset extends FluxAction
             ->whereDate('booking_date', '>', $disposedAt->copy()->endOfMonth())
             ->exists()
         ) {
-            $errors['disposed_at'][] = __('Reverse the depreciations booked after the disposal month first.');
+            $errors['disposed_at'][] = 'Reverse the depreciations booked after the disposal month first.';
         }
 
         foreach ([
@@ -117,14 +134,7 @@ class DisposeFixedAsset extends FluxAction
                 __('Fixed Asset Account'),
             ],
         ] as $attribute => [$ledgerAccountId, $type, $label]) {
-            if (resolve_static(LedgerAccount::class, 'query')
-                ->withoutGlobalScopes()
-                ->whereNull('deleted_at')
-                ->whereKey($ledgerAccountId)
-                ->where('tenant_id', $fixedAsset->tenant_id)
-                ->where('ledger_account_type_enum', $type)
-                ->doesntExist()
-            ) {
+            if (! $this->ledgerAccountExists($ledgerAccountId, $type, $fixedAsset->tenant_id)) {
                 $errors[$attribute][] = __(
                     'The selected :attribute must be a :type account of the fixed asset tenant.',
                     ['attribute' => $label, 'type' => __($type->name)]
@@ -133,18 +143,8 @@ class DisposeFixedAsset extends FluxAction
         }
 
         if ($errors) {
-            throw ValidationException::withMessages($errors);
+            throw ValidationException::withMessages($errors)
+                ->errorBag('disposeFixedAsset');
         }
-    }
-
-    protected function validateData(): void
-    {
-        parent::validateData();
-
-        $this->ensureDisposable(
-            resolve_static(FixedAsset::class, 'query')
-                ->whereKey($this->getData('fixed_asset_id'))
-                ->firstOrFail()
-        );
     }
 }
