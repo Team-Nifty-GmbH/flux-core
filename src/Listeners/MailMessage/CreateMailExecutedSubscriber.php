@@ -132,7 +132,10 @@ class CreateMailExecutedSubscriber
                     ->execute();
             } catch (ValidationException $e) {
                 $this->purchaseInvoiceErrors[] = $attachment->file_name . ': '
-                    . implode(' ', Arr::flatten($e->errors()));
+                    . implode(' ', array_map(
+                        fn (string $message): string => __($message),
+                        Arr::flatten($e->errors())
+                    ));
 
                 continue;
             } catch (Throwable $e) {

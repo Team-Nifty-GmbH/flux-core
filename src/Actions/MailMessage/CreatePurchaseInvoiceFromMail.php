@@ -40,10 +40,8 @@ class CreatePurchaseInvoiceFromMail extends FluxAction
         )
             ?? throw ValidationException::withMessages([
                 'id' => [
-                    implode(' ', [
-                        'No attachment of the mail could be stored as a purchase invoice.',
-                        ...$subscriber->getPurchaseInvoiceErrors(),
-                    ]),
+                    'No attachment of the mail could be stored as a purchase invoice.',
+                    ...$subscriber->getPurchaseInvoiceErrors(),
                 ],
             ])
                 ->errorBag('createPurchaseInvoiceFromMail');
