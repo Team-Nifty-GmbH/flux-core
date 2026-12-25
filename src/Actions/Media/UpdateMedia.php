@@ -71,7 +71,8 @@ class UpdateMedia extends FluxAction
         }
 
         if ($media->wasChanged('collection_name')) {
-            Artisan::call('flux:move-media-to-private-disk', ['--media' => [$media->getKey()]]);
+            Artisan::queue('flux:move-media-to-private-disk', ['--media' => [$media->getKey()]])
+                ->afterCommit();
         }
 
         return $media->withoutRelations();

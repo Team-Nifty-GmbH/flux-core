@@ -14,7 +14,10 @@ use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Console\QueuedCommand;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function (): void {
@@ -83,6 +86,24 @@ test('changing the collection moves the file to the disk of its owner', function
     assertOnLocalDisk($media);
 });
 
+test('a rolled back collection change leaves the file where the record points to', function (): void {
+    $media = publicMediaOf($this->order);
+
+    expect(fn () => DB::transaction(function () use ($media): void {
+        UpdateMedia::make([
+            'id' => $media->getKey(),
+            'collection_name' => 'attachments',
+        ])
+            ->validate()
+            ->execute();
+
+        throw new RuntimeException('rollback');
+    }))->toThrow(RuntimeException::class, 'rollback');
+
+    expect($media->refresh()->disk)->toBe('public')
+        ->and(Storage::disk('public')->exists($media->getPathRelativeToRoot()))->toBeTrue();
+});
+
 test('attaching a folder to a model moves the files of the folder and its subfolders', function (): void {
     $folder = app(MediaFolder::class)->create(['name' => 'documents']);
     $child = app(MediaFolder::class)->create(['name' => 'child', 'parent_id' => $folder->getKey()]);
@@ -116,6 +137,21 @@ test('moving a folder below a folder of a model moves its files', function (): v
         ->execute();
 
     assertOnLocalDisk($media);
+});
+
+test('moving the files of a folder is queued with a time limit', function (): void {
+    Queue::fake([QueuedCommand::class]);
+    $folder = app(MediaFolder::class)->create(['name' => 'documents']);
+    $media = publicMediaOf($folder);
+
+    $folder->moveMediaToPrivateDisk();
+
+    Queue::assertPushed(QueuedCommand::class, function (QueuedCommand $job) use ($media): bool {
+        [$command, $parameters] = (fn (): array => $this->data)->call($job);
+
+        return $command === 'flux:move-media-to-private-disk'
+            && $parameters === ['--media' => [$media->getKey()], '--max-seconds' => 45];
+    });
 });
 
 test('files of a folder without a private owner stay public', function (): void {

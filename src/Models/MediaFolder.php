@@ -113,7 +113,8 @@ class MediaFolder extends FluxModel implements HasMedia
             ->all();
 
         if ($mediaIds) {
-            Artisan::call('flux:move-media-to-private-disk', ['--media' => $mediaIds]);
+            Artisan::queue('flux:move-media-to-private-disk', ['--media' => $mediaIds, '--max-seconds' => 45])
+                ->afterCommit();
         }
     }
 
