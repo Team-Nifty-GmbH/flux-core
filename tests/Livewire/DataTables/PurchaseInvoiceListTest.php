@@ -253,6 +253,11 @@ test('an error on a field with input is not shown as toast', function (): void {
         ->assertNotDispatched('ts-ui:toast');
 });
 
+test('a positions sum that differs from the invoice total is named and not only coloured', function (): void {
+    Livewire::test(PurchaseInvoiceList::class)
+        ->assertSee('Differs from the invoice total');
+});
+
 test('selecting a lay out user fills the bank data of that user', function (): void {
     $user = User::factory()->create([
         'is_active' => true,

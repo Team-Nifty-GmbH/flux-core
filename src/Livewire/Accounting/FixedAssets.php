@@ -49,7 +49,7 @@ class FixedAssets extends FixedAssetList
                 ->color('red')
                 ->when(resolve_static(DeleteFixedAsset::class, 'canPerformAction', [false]))
                 ->attributes([
-                    'x-cloak',
+                    'x-cloak' => true,
                     'x-show' => '! record.has_booked_depreciations && ! record.disposed_at',
                     'wire:flux-confirm.type.error' => __(
                         'wire:confirm.delete',

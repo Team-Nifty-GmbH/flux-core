@@ -68,6 +68,7 @@
                     x-show="!isEditing && !$wire.fixedAsset.disposed_at"
                     class="w-full"
                     wire:click="book()"
+                    wire:flux-confirm.type.warning="{{ __('Book depreciations|All depreciations due until today are booked. Continue?|Cancel|Book') }}"
                 />
             @endcanAction
             @canAction(\FluxErp\Actions\FixedAsset\ReverseFixedAssetDepreciations::class)

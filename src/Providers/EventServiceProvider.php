@@ -31,11 +31,13 @@ use FluxErp\Notifications\Task\TaskUpdatedNotification;
 use FluxErp\Notifications\Ticket\TicketAssignedNotification;
 use FluxErp\Notifications\Ticket\TicketCreatedNotification;
 use FluxErp\Notifications\Ticket\TicketUpdatedNotification;
+use FluxErp\Support\Database\TableColumnCache;
 use FluxErp\Support\QueueMonitor\QueueMonitorManager;
 use FluxErp\Traits\Job\TracksSchedule;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\Events\KeyWritten;
+use Illuminate\Database\Events\MigrationsEnded;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobFailed;
@@ -93,6 +95,8 @@ class EventServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Event::listen(MigrationsEnded::class, fn () => TableColumnCache::flush());
+
         Event::listen(JobQueued::class, function (JobQueued $event): void {
             QueueMonitorManager::handle($event);
         });

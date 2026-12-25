@@ -123,7 +123,7 @@ class UpdateOrder extends FluxAction
         }
 
         if (($this->data['invoice_number'] ?? false)
-            || $updatedOrderType
+            || ($updatedOrderType && ! is_null($order->invoice_number))
         ) {
             $isPurchase = resolve_static(OrderType::class, 'query')
                 ->whereKey($updatedOrderType ?: $order->order_type_id)
