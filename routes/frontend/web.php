@@ -435,7 +435,7 @@ Route::middleware('web')
             })->name('media');
         });
 
-        Route::middleware('auth:web')->group(function (): void {
+        Route::middleware(['auth:web', '2fa.setup'])->group(function (): void {
             Route::post('/search/mentionable', MentionableSearchController::class)
                 ->name('search.mentionable');
             Route::any('/search/{model?}', SearchController::class)

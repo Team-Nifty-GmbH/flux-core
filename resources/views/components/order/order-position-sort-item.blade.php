@@ -39,7 +39,7 @@
                 @endif
 
                 <div>
-                    {!! data_get($position, "slug_position") . " " . data_get($position, "name") !!}
+                    {{ data_get($position, "slug_position") . " " . data_get($position, "name") }}
                 </div>
             </div>
 

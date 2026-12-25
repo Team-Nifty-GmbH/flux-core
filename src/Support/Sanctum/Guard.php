@@ -41,6 +41,7 @@ class Guard extends \Laravel\Sanctum\Guard
         $isValid =
             $ownsToken
             && (! $this->expiration || $accessToken->last_used_at->gt(now()->subMinutes($this->expiration)))
+            && (! $accessToken->expires_at || ! $accessToken->expires_at->isPast())
             && (! $tokenable instanceof Token || $tokenable->isValid());
 
         if (is_callable(Sanctum::$accessTokenAuthenticationCallback)) {
