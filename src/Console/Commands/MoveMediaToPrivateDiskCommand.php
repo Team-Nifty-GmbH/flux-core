@@ -5,6 +5,7 @@ namespace FluxErp\Console\Commands;
 use FluxErp\Jobs\ArtisanJob;
 use FluxErp\Models\Media;
 use FluxErp\Models\MediaFolder;
+use FluxErp\Settings\CoreSettings;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Database\Eloquent\Builder;
@@ -29,7 +30,7 @@ class MoveMediaToPrivateDiskCommand extends Command
         {--media=* : Only check these media ids}
         {--after= : Only check media with a higher id}
         {--max-seconds= : Stop after this time and queue the rest}
-        {--force : Move even if moving is switched off in the configuration}';
+        {--enable : Switch moving on for this installation and start}';
 
     protected int $fileCount = 0;
 
@@ -43,8 +44,15 @@ class MoveMediaToPrivateDiskCommand extends Command
     {
         $dryRun = (bool) $this->option('dry-run');
 
-        if (! $dryRun && ! $this->option('force') && ! config('flux.media.move_to_private_disk', true)) {
-            info('Moving media is switched off, use --force to move anyway.');
+        $settings = app(CoreSettings::class);
+
+        if (! $dryRun && $this->option('enable')) {
+            $settings->move_media_to_private_disk = true;
+            $settings->save();
+        }
+
+        if (! $dryRun && ! $settings->move_media_to_private_disk) {
+            info('Moving media is switched off. Back up the files, then switch it on with --enable.');
 
             return self::SUCCESS;
         }
@@ -95,7 +103,6 @@ class MoveMediaToPrivateDiskCommand extends Command
                 'flux:move-media-to-private-disk',
                 '--after=' . $continueAfter,
                 '--max-seconds=' . $maxSeconds,
-                ...$this->option('force') ? ['--force'] : [],
                 ...array_map(fn (string $id): string => '--media=' . $id, $this->option('media')),
             ]));
         }

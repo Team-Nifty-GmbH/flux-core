@@ -17,6 +17,8 @@ class CoreSettings extends FluxSettings
 
     public ?string $license_key;
 
+    public bool $move_media_to_private_disk = false;
+
     public bool $notification_popups;
 
     public bool $show_work_time_corrections = false;
