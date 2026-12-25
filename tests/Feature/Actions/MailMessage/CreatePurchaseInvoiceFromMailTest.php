@@ -137,6 +137,53 @@ test('leaves no purchase invoice behind when its file cannot be stored', functio
     expect(PurchaseInvoice::withTrashed()->exists())->toBeFalse();
 });
 
+test('names the reason when an attachment was already stored as a purchase invoice', function (): void {
+    attachInvoiceToMail($this->mail);
+    CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey()])->validate()->execute();
+
+    $secondMail = $this->mail->replicate(['uuid', 'message_id', 'message_uid']);
+    $secondMail->save();
+    attachInvoiceToMail($secondMail);
+
+    $errors = [];
+
+    try {
+        CreatePurchaseInvoiceFromMail::make(['id' => $secondMail->getKey()])
+            ->validate()
+            ->execute();
+    } catch (ValidationException $e) {
+        $errors = $e->errors();
+    }
+
+    // The first message stays a translation key of its own, the reasons follow separately.
+    expect($errors)->toBe([
+        'id' => [
+            'No attachment of the mail could be stored as a purchase invoice.',
+            'invoice.pdf: ' . __('validation.unique', ['attribute' => 'hash']),
+        ],
+    ]);
+
+    expect(PurchaseInvoice::query()->count())->toBe(1);
+});
+
+test('names the reason in the language of the user', function (): void {
+    app()->setLocale('de');
+    attachInvoiceToMail($this->mail);
+    file_put_contents($this->mail->getFirstMedia('attachments')->getPath(), 'plain text');
+
+    $errors = [];
+
+    try {
+        CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey()])
+            ->validate()
+            ->execute();
+    } catch (ValidationException $e) {
+        $errors = $e->errors();
+    }
+
+    expect(data_get($errors, 'id.1'))->toBe('invoice.pdf: Die Datei ist ungültig');
+});
+
 test('leaves the activity causer as it was after looking up the sender', function (): void {
     attachInvoiceToMail($this->mail);
     $agent = FluxErp\Models\User::factory()->create();

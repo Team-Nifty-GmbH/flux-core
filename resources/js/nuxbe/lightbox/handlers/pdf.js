@@ -3,6 +3,7 @@ import { lightbox } from '../../lightbox.js';
 function buildSpinner() {
     const wrapper = document.createElement('div');
     wrapper.className = 'flex flex-col items-center gap-3 text-white';
+    wrapper.setAttribute('role', 'status');
 
     const ring = document.createElement('div');
     ring.className =
@@ -39,6 +40,7 @@ lightbox.register({
 
         const iframe = document.createElement('iframe');
         iframe.className = 'hidden w-[90vw] h-[90vh] bg-white';
+        iframe.title = window.translations?.['Preview'] ?? 'Preview';
         container.appendChild(iframe);
 
         let blobUrl = null;

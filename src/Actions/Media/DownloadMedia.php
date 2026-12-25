@@ -5,10 +5,13 @@ namespace FluxErp\Actions\Media;
 use FluxErp\Actions\FluxAction;
 use FluxErp\Models\Media;
 use FluxErp\Rulesets\Media\DownloadMediaRuleset;
+use FluxErp\Support\MediaLibrary\ContentDisposition;
+use FluxErp\Support\MediaLibrary\StreamedFile;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Exceptions\UnauthorizedException;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 
 class DownloadMedia extends FluxAction
 {
@@ -38,10 +41,22 @@ class DownloadMedia extends FluxAction
         }
 
         $response = match (strtolower($this->getData('as'))) {
-            'base64' => base64_encode(file_get_contents($mediaPath)),
+            'base64' => base64_encode(stream_get_contents($media->stream($conversion ?? ''))),
             'url' => $media->getUrl($conversion ?? ''),
             'path' => $mediaPath,
-            default => response()->download($mediaPath, $fileName)
+            default => is_file($mediaPath)
+                ? response()->download($mediaPath, $fileName)
+                : StreamedFile::response(
+                    Storage::disk($conversion ? $media->conversions_disk : $media->disk),
+                    $media->getPathRelativeToRoot($conversion ?? ''),
+                    $fileName,
+                    [
+                        'Content-Disposition' => ContentDisposition::make(
+                            HeaderUtils::DISPOSITION_ATTACHMENT,
+                            $fileName
+                        ),
+                    ]
+                )
         };
 
         if (! is_string($response)) {

@@ -1,3 +1,5 @@
+import { escapeHtml } from '../nuxbe/format.js';
+
 export default function (tree) {
     return {
         tree: tree,
@@ -12,10 +14,10 @@ export default function (tree) {
 
             const baseClasses =
                 'whitespace-nowrap rounded-lg border px-4 py-2 text-sm font-medium shadow-xs transition-colors';
-            const label = document.createTextNode(node.label).textContent;
+            const label = escapeHtml(node.label);
 
             const nodeHtml = node.url
-                ? `<a href="${node.url}" wire:navigate class="${baseClasses} ${nodeClasses}">${label}</a>`
+                ? `<a href="${escapeHtml(node.url)}" wire:navigate class="${baseClasses} ${nodeClasses}">${label}</a>`
                 : `<div class="${baseClasses} ${nodeClasses}">${label}</div>`;
 
             let childrenHtml = '';

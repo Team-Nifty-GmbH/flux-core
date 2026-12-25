@@ -161,10 +161,17 @@ class CalendarEvent extends FluxModel implements HasMedia, Targetable
 
     public function toCalendarEventObject(array $attributes = []): array
     {
+        $extendedProps = array_filter($this->extended_props ?? [], fn (mixed $item) => ! is_array($item));
+
+        // The calendar renders appendTitle as markup, a stored value is plain text.
+        if (is_string(data_get($extendedProps, 'appendTitle'))) {
+            $extendedProps['appendTitle'] = e($extendedProps['appendTitle']);
+        }
+
         $attributes = array_merge(
             [
                 'calendar_type' => $this->calendar()->value('model_type'),
-                'extendedProps' => array_filter($this->extended_props ?? [], fn ($item) => ! is_array($item)),
+                'extendedProps' => $extendedProps,
                 'is_cancelled' => $this->isCancelled,
             ],
             $attributes

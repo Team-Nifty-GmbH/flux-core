@@ -4,6 +4,7 @@ namespace FluxErp\Console\Commands;
 
 use FluxErp\Actions\FluxAction;
 use FluxErp\Console\Scheduling\Repeatable;
+use FluxErp\Support\Database\TableColumnCache;
 use FluxErp\Traits\Model\HasDefault;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Model;
@@ -493,6 +494,7 @@ class FluxOptimize extends Command
     {
         if ($this->forget) {
             SchemaInfo::flush();
+            TableColumnCache::flush();
         }
     }
 }

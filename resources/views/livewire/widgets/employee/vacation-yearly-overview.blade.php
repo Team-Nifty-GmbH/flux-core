@@ -77,7 +77,7 @@
                                 <div
                                     class="mt-1 text-xs text-gray-500 dark:text-gray-400"
                                 >
-                                    {{ __('Exit') }}: {{ $year['termination_date'] }}
+                                    {{ __('Termination Date') }}: {{ $year['termination_date'] }}
                                 </div>
                             @endif
                         </span>

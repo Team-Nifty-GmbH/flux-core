@@ -79,3 +79,57 @@ test('renders when composer reports no installed packages', function (): void {
         ->assertOk()
         ->assertSet('installed', []);
 });
+
+test('readme is converted without raw html and script links', function (): void {
+    $path = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'flux-plugin-readme-' . Illuminate\Support\Str::uuid();
+    mkdir($path);
+    file_put_contents(
+        $path . DIRECTORY_SEPARATOR . 'README.md',
+        "# Example\n\n<b onclick=\"run()\">bold</b>\n\n[link](javascript:run())\n"
+    );
+
+    $composer = Mockery::mock(FluxErp\Helpers\Composer::class);
+    $composer->shouldReceive('showAvailable')->andReturn([]);
+    $composer->shouldReceive('installed')->andReturn(['installed' => []]);
+    $composer->shouldReceive('show')->with('example/package')->andReturn(['path' => $path]);
+    app()->instance('composer', $composer);
+    Illuminate\Support\Facades\Cache::forget('flux.plugins.available');
+
+    $readme = Livewire::withoutLazyLoading()
+        ->test(Plugins::class)
+        ->call('more', 'example/package')
+        ->get('readme');
+
+    unlink($path . DIRECTORY_SEPARATOR . 'README.md');
+    rmdir($path);
+
+    expect($readme)
+        ->toContain('<h1>Example</h1>')
+        ->not->toContain('onclick')
+        ->not->toContain('javascript:');
+});
+
+test('changelog is converted without raw html and script links', function (): void {
+    Illuminate\Support\Facades\Http::fake([
+        'api.github.com/*' => Illuminate\Support\Facades\Http::response([
+            'body' => "## Changes\n\n<b onclick=\"run()\">bold</b>\n\n[link](javascript:run())\n",
+        ]),
+    ]);
+
+    $composer = Mockery::mock(FluxErp\Helpers\Composer::class);
+    $composer->shouldReceive('showAvailable')->andReturn([]);
+    $composer->shouldReceive('installed')->andReturn(['installed' => []]);
+    app()->instance('composer', $composer);
+    Illuminate\Support\Facades\Cache::forget('flux.plugins.available');
+
+    $readme = Livewire::withoutLazyLoading()
+        ->test(Plugins::class)
+        ->set('installed', ['example/package' => ['source' => 'https://github.com/example/package']])
+        ->call('showChangeLog', 'example/package', '1.0.0')
+        ->get('update.readme');
+
+    expect($readme)
+        ->toContain('<h2>Changes</h2>')
+        ->not->toContain('onclick')
+        ->not->toContain('javascript:');
+});

@@ -28,7 +28,7 @@ class CreatePaymentRunRuleset extends FluxRuleset
     public function rules(): array
     {
         return [
-            'uuid' => 'nullable|string|uuid|unique:payments,uuid',
+            'uuid' => 'nullable|string|uuid|unique:payment_runs,uuid',
             'bank_connection_id' => [
                 'nullable',
                 'integer',
@@ -52,6 +52,7 @@ class CreatePaymentRunRuleset extends FluxRuleset
             ],
             'instructed_execution_date' => 'date',
             'is_instant_payment' => 'boolean',
+            'is_single_booking' => 'boolean',
         ];
     }
 }
