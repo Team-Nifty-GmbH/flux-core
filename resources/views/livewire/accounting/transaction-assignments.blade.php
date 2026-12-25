@@ -541,7 +541,11 @@
                                         <span class="shrink-0">
                                             <span
                                                 x-cloak
-                                                x-show="parseFloat(transaction.balance) === 0"
+                                                x-show="
+                                                    parseFloat(
+                                                        transaction.balance,
+                                                    ) === 0
+                                                "
                                                 title="{{ __('Fully assigned') }}"
                                             >
                                                 <x-icon
@@ -552,8 +556,11 @@
                                             <span
                                                 x-cloak
                                                 x-show="
-                                                    parseFloat(transaction.balance) !== 0 &&
-                                                    transaction.order_transactions_count > 0
+                                                    parseFloat(
+                                                        transaction.balance,
+                                                    ) !== 0 &&
+                                                    transaction.order_transactions_count >
+                                                        0
                                                 "
                                                 title="{{ __('Partially assigned') }}"
                                             >
@@ -565,8 +572,13 @@
                                             <span
                                                 x-cloak
                                                 x-show="
-                                                    parseFloat(transaction.balance) !== 0 &&
-                                                    !(transaction.order_transactions_count > 0)
+                                                    parseFloat(
+                                                        transaction.balance,
+                                                    ) !== 0 &&
+                                                    !(
+                                                        transaction.order_transactions_count >
+                                                        0
+                                                    )
                                                 "
                                                 title="{{ __('Not assigned') }}"
                                             >
