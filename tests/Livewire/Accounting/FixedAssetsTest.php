@@ -222,3 +222,33 @@ test('can take over a fixed asset with its opening book value', function (): voi
         ->and($fixedAsset->is_rounded_yearly)->toBeTrue()
         ->and($fixedAsset->depreciations()->count())->toBe(60);
 });
+
+test('offers the order and invoice number of the purchase order as columns', function (): void {
+    $order = fixedAssetOrderPosition(OrderTypeEnum::Purchase)->order;
+    $order->forceFill(['invoice_number' => 'RE-4711'])->saveQuietly();
+    CreateFixedAsset::make([
+        'order_id' => $order->getKey(),
+        'ledger_account_id' => $this->assetAccount->getKey(),
+        'depreciation_ledger_account_id' => $this->expenseAccount->getKey(),
+        'name' => 'Delivery van',
+        'acquired_at' => '2026-03-20',
+        'acquisition_cost' => 36000,
+        'useful_life_months' => 72,
+    ])
+        ->validate()
+        ->execute();
+
+    $component = Livewire::test(FixedAssets::class);
+    $offered = array_column($component->instance()->loadRelation(relationName: 'order')['cols'], 'slug');
+    $row = data_get(
+        $component->set('enabledCols', ['name', 'order.order_number', 'order.invoice_number'])
+            ->call('loadData')
+            ->instance()
+            ->getDataForTesting(),
+        'data.0'
+    );
+
+    expect($offered)->toContain('order.order_number', 'order.invoice_number')
+        ->and(json_encode($row))->toContain('RE-4711')
+        ->toContain($order->order_number);
+});

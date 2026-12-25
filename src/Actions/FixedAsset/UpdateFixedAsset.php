@@ -56,6 +56,10 @@ class UpdateFixedAsset extends FluxAction
     {
         $this->normalizeExternalDepreciation();
 
+        if (array_key_exists('order_id', $this->data) && is_null($this->getData('order_id'))) {
+            $this->data['order_position_id'] ??= null;
+        }
+
         $fixedAsset = resolve_static(FixedAsset::class, 'query')
             ->whereKey($this->getData('id'))
             ->first(['id', 'acquired_at', 'depreciation_starts_at']);
@@ -166,7 +170,10 @@ class UpdateFixedAsset extends FluxAction
     protected function ensureNotDisposed(FixedAsset $fixedAsset): void
     {
         if ($fixedAsset->getOriginal('disposed_at')
-            && array_diff(array_keys($this->getData()), ['id', 'name', 'number', 'contact_id'])
+            && array_diff(
+                array_keys($this->getData()),
+                ['id', 'name', 'number', 'contact_id', 'order_id', 'order_position_id']
+            )
         ) {
             throw ValidationException::withMessages([
                 'id' => ['Revert the disposal before changing the fixed asset.'],

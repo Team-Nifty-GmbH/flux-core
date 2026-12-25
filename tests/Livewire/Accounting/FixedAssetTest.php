@@ -2,10 +2,21 @@
 
 use FluxErp\Actions\FixedAsset\CreateFixedAsset;
 use FluxErp\Enums\LedgerAccountTypeEnum;
+use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Livewire\Accounting\FixedAsset;
 use FluxErp\Livewire\Accounting\FixedAssetLedgerBookings;
 use FluxErp\Livewire\DataTables\FixedAssetDepreciationList;
+use FluxErp\Models\Address;
+use FluxErp\Models\Contact;
+use FluxErp\Models\Currency;
+use FluxErp\Models\Language;
 use FluxErp\Models\LedgerAccount;
+use FluxErp\Models\Order;
+use FluxErp\Models\OrderPosition;
+use FluxErp\Models\OrderType;
+use FluxErp\Models\PaymentType;
+use FluxErp\Models\Permission;
+use FluxErp\Models\PriceList;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -28,6 +39,26 @@ beforeEach(function (): void {
         ->validate()
         ->execute();
 });
+
+function linkableFixedAssetOrder(): Order
+{
+    $contact = Contact::factory()->create();
+
+    return Order::factory()->create([
+        'address_invoice_id' => Address::factory()
+            ->create(['contact_id' => $contact->getKey()])
+            ->getKey(),
+        'contact_id' => $contact->getKey(),
+        'tenant_id' => test()->dbTenant->getKey(),
+        'language_id' => Language::default()->getKey(),
+        'price_list_id' => PriceList::default()->getKey(),
+        'payment_type_id' => PaymentType::default()->getKey(),
+        'currency_id' => Currency::default()->getKey(),
+        'order_type_id' => OrderType::factory()
+            ->create(['order_type_enum' => OrderTypeEnum::Purchase])
+            ->getKey(),
+    ]);
+}
 
 test('renders every tab', function (string $tab): void {
     Livewire::withQueryParams(['tab' => $tab])
@@ -176,4 +207,71 @@ test('edits and clears the opening book value', function (): void {
 
     expect($this->fixedAsset->refresh()->opening_book_value)->toBeNull()
         ->and($this->fixedAsset->book_value)->toEqual(35000);
+});
+
+test('links, changes and removes the purchase order', function (): void {
+    $order = linkableFixedAssetOrder();
+    $orderPosition = OrderPosition::factory()->create([
+        'order_id' => $order->getKey(),
+        'tenant_id' => $this->dbTenant->getKey(),
+    ]);
+    $this->fixedAsset->update([
+        'order_id' => $order->getKey(),
+        'order_position_id' => $orderPosition->getKey(),
+    ]);
+
+    $component = Livewire::test(FixedAsset::class, ['id' => $this->fixedAsset->getKey()])
+        ->set('fixedAsset.name', 'Renamed van')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($this->fixedAsset->refresh()->order_position_id)->toBe($orderPosition->getKey());
+
+    $otherOrder = linkableFixedAssetOrder();
+    $component->set('fixedAsset.order_id', $otherOrder->getKey())
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($this->fixedAsset->refresh()->order_id)->toBe($otherOrder->getKey())
+        ->and($this->fixedAsset->order_position_id)->toBeNull();
+
+    $component->set('fixedAsset.order_id', null)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($this->fixedAsset->refresh()->order_id)->toBeNull();
+});
+
+test('links the purchase order of a disposed fixed asset', function (): void {
+    $order = linkableFixedAssetOrder();
+
+    Livewire::test(FixedAsset::class, ['id' => $this->fixedAsset->getKey()])
+        ->set('disposedAt', '2026-04-10')
+        ->set('disposalLedgerAccountId', $this->fixedAsset->depreciation_ledger_account_id)
+        ->call('dispose')
+        ->assertHasNoErrors()
+        ->set('fixedAsset.order_id', $order->getKey())
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertReturned(true);
+
+    expect($this->fixedAsset->refresh()->order_id)->toBe($order->getKey())
+        ->and($this->fixedAsset->book_value)->toEqual(0);
+});
+
+test('only links to the order for users who may open orders', function (): void {
+    $permission = Permission::findOrCreate(route_to_permission('orders.id', false), 'web');
+    $orderUrl = route('orders.id', ['id' => ':id']);
+    $html = fn (): string => Livewire::test(
+        FixedAsset::class,
+        ['id' => $this->fixedAsset->getKey()]
+    )
+        ->html();
+
+    expect($html())->toContain('fixedAsset.order_id')
+        ->not->toContain($orderUrl);
+
+    $this->user->givePermissionTo($permission);
+
+    expect($html())->toContain($orderUrl);
 });
