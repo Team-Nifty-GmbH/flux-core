@@ -79,6 +79,40 @@ test('keeps the extension of a single stored file', function (): void {
         ->and(Storage::get($filePath))->toBe('<xml />');
 });
 
+test('stores files from a disk without local paths', function (): void {
+    Storage::fake();
+    useRemoteMediaDisk();
+
+    $contact = Contact::factory()->create();
+    $media = collect(['first', 'second'])
+        ->map(fn (string $name): Media => $contact
+            ->addMediaFromString($name . ' content')
+            ->usingFileName($name . '.txt')
+            ->toMediaCollection('test')
+        )
+        ->all();
+
+    $job = app(CreateDocumentsJob::class, [
+        'items' => [],
+        'selectedPrintLayouts' => ['download' => ['test']],
+        'userMorph' => 'user:' . $this->user->getKey(),
+    ]);
+    $storeFiles = new ReflectionMethod($job, 'storeFiles');
+
+    $singlePath = $storeFiles->invoke($job, [], [$media[0]]);
+    $zipPath = $storeFiles->invoke($job, [], $media);
+
+    $zip = new ZipArchive();
+    $zip->open(Storage::path($zipPath));
+
+    expect($media[0]->disk)->toBe('remote')
+        ->and(Storage::get($singlePath))->toBe('first content')
+        ->and($zip->getFromName('first.txt'))->toBe('first content')
+        ->and($zip->getFromName('second.txt'))->toBe('second content');
+
+    $zip->close();
+});
+
 test('keeps unique filenames unchanged in zip', function (): void {
     Storage::fake();
 

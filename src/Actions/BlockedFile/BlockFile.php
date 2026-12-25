@@ -29,7 +29,7 @@ class BlockFile extends FluxAction
 
         $blockedFile = app(BlockedFile::class, [
             'attributes' => [
-                'hash' => md5_file($media->getPath()),
+                'hash' => $media->contentHash(),
                 'file_name' => $media->file_name,
                 'mime_type' => $media->mime_type,
                 'size' => $media->size,
@@ -51,16 +51,11 @@ class BlockFile extends FluxAction
             ->first();
 
         $errors = [];
+        $hash = $media->contentHash();
 
-        if (! is_readable($media->getPath())) {
+        if (is_null($hash)) {
             $errors[] = 'The file could not be read.';
-        } elseif (
-            resolve_static(
-                BlockedFile::class,
-                'isBlocked',
-                ['hash' => md5_file($media->getPath())]
-            )
-        ) {
+        } elseif (resolve_static(BlockedFile::class, 'isBlocked', ['hash' => $hash])) {
             $errors[] = 'The file is already blocked.';
         }
 
