@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
@@ -344,6 +345,58 @@ test('runs daily without a time limit', function (): void {
     expect($event->expression)->toBe('30 3 * * *')
         ->and($event->withoutOverlapping)->toBeTrue()
         ->and($event->command)->not->toContain('--max-seconds');
+});
+
+test('moves nothing while moving is switched off', function (): void {
+    config(['flux.media.move_to_private_disk' => false]);
+    $media = mediaOnPublicDisk($this->order);
+    $before = contentsOf('public');
+
+    (require flux_path('database/migrations/2026_12_21_000001_move_media_to_private_disk.php'))->up();
+    $this->artisan('flux:move-media-to-private-disk')->assertSuccessful();
+    $this->artisan('flux:move-media-to-private-disk', ['--media' => [$media->getKey()]])->assertSuccessful();
+
+    expect(contentsOf('public'))->toBe($before)
+        ->and(contentsOf('local'))->toBe([])
+        ->and($media->refresh()->disk)->toBe('public');
+
+    $this->artisan('flux:move-media-to-private-disk', ['--dry-run' => true])
+        ->expectsOutputToContain('Media that would move: 1');
+    $this->artisan('flux:move-media-to-private-disk', ['--force' => true])->assertSuccessful();
+
+    expect($media->refresh()->disk)->toBe('local')
+        ->and(contentsOf('local'))->toEqual($before);
+});
+
+test('a forced run passes force on to the queued rest', function (): void {
+    Queue::fake([ArtisanJob::class]);
+    config(['flux.media.move_to_private_disk' => false]);
+    mediaOnPublicDisk($this->order);
+    $second = mediaOnPublicDisk($this->order, 'offer');
+
+    $this->artisan('flux:move-media-to-private-disk', ['--force' => true, '--max-seconds' => 0])
+        ->assertSuccessful();
+    Queue::pushed(ArtisanJob::class)->sole()->handle();
+
+    expect($second->refresh()->disk)->toBe('local');
+});
+
+test('logs which files went from where to where', function (): void {
+    $media = mediaOnPublicDisk($this->order);
+    $files = array_keys(contentsOf('public'));
+    $log = storage_path('logs/media-move.log');
+    File::delete($log);
+
+    $this->artisan('flux:move-media-to-private-disk')->assertSuccessful();
+
+    $line = File::get($log);
+    expect($line)->toContain('"media_id":' . $media->getKey())
+        ->toContain('"from":"public"')
+        ->toContain('"to":"local"');
+    foreach ($files as $file) {
+        expect($line)->toContain(json_encode($file, JSON_UNESCAPED_SLASHES));
+    }
+    File::delete($log);
 });
 
 test('reports the ids of media that could not be moved', function (): void {

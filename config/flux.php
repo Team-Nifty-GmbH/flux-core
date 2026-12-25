@@ -33,6 +33,9 @@ return [
     'media' => [
         'conversion' => env('MEDIA_CONVERSIONS_DISK', 'public'),
         'disk' => env('MEDIA_DISK', 'local'),
+        // Set to false before an update to keep existing files where they are: neither the update,
+        // the daily run nor a change of the owner moves them. New files are not affected.
+        'move_to_private_disk' => (bool) env('FLUX_MOVE_MEDIA_TO_PRIVATE_DISK', true),
         'max_image_pixels' => (int) env('FLUX_MEDIA_MAX_IMAGE_PIXELS', 40_000_000),
     ],
 
