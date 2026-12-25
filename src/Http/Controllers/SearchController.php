@@ -5,6 +5,8 @@ namespace FluxErp\Http\Controllers;
 use FluxErp\Contracts\ExcludedFromSearch;
 use FluxErp\Models\Activity;
 use FluxErp\Models\Category;
+use FluxErp\Models\Scopes\ReadableInSearchScope;
+use FluxErp\Models\Token;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -43,6 +45,11 @@ class SearchController extends Controller
 
         $this->guardRequest(app($model), $request);
 
+        $request->attributes->set(
+            ReadableInSearchScope::REQUEST_ATTRIBUTE,
+            ! $request->user() instanceof Token && ! $request->user()?->hasRole('Super Admin')
+        );
+
         $isSearchable = in_array(
             Searchable::class,
             class_uses_recursive(resolve_static($model, 'class'))
@@ -78,6 +85,9 @@ class SearchController extends Controller
                 [
                     SoftDeletingScope::class,
                     SearchableScope::class,
+                    ...$request->attributes->get(ReadableInSearchScope::REQUEST_ATTRIBUTE)
+                        ? []
+                        : [ReadableInSearchScope::class],
                 ]
             )) === 0 ? 20 : 1000;
 
