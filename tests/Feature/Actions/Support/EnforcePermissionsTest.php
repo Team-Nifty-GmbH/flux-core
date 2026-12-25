@@ -6,6 +6,7 @@ use FluxErp\Actions\FluxAction;
 use FluxErp\Models\Permission;
 use Illuminate\Support\Facades\Auth;
 use Spatie\Permission\Exceptions\UnauthorizedException;
+use Spatie\Permission\PermissionRegistrar;
 
 beforeEach(function (): void {
     Auth::login($this->user);
@@ -65,9 +66,40 @@ test('nested callbacks stay enforced until the outer one ends', function (): voi
 test('without a user nothing is allowed within the callback', function (): void {
     Auth::logout();
     Permission::query()->where('name', 'action.' . CreateContact::name())->delete();
-    app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
 
     expect(FluxAction::enforcePermissions(fn (): bool => CreateContact::canPerformAction(false)))->toBeFalse()
         ->and(fn () => FluxAction::enforcePermissions(fn (): bool => CreateContact::canPerformAction()))
         ->toThrow(UnauthorizedException::class);
+});
+
+test('a permission that does not exist stays allowed for a user, as in a request', function (): void {
+    Permission::query()->where('name', 'action.' . CreateContact::name())->delete();
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+    expect(FluxAction::enforcePermissions(fn (): bool => CreateContact::canPerformAction(false)))->toBeTrue();
+});
+
+test('an action with its own check can read whether permissions are enforced', function (): void {
+    $action = new class() extends FluxAction
+    {
+        public static function models(): array
+        {
+            return [];
+        }
+
+        public static function canPerformAction(bool $throwException = true): bool
+        {
+            return ! self::enforcesPermissions();
+        }
+
+        public function performAction(): mixed
+        {
+            return null;
+        }
+    };
+
+    expect($action::canPerformAction())->toBeTrue()
+        ->and(FluxAction::enforcePermissions(fn (): bool => $action::canPerformAction()))->toBeFalse()
+        ->and($action::canPerformAction())->toBeTrue();
 });

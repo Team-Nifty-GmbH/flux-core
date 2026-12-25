@@ -83,8 +83,9 @@ abstract class FluxAction
     }
 
     /**
-     * Action permissions are not checked on the console. Within the callback they are, for every action and
-     * against the authenticated user, just like in a request.
+     * Permission checks always pass on the console. Within the callback they run against the authenticated user,
+     * just like in a request. An action that never calls checkPermission() or canPerformAction() stays unchecked,
+     * one that overrides canPerformAction() has to ask enforcesPermissions() itself.
      *
      * @template TReturn
      *
@@ -101,6 +102,11 @@ abstract class FluxAction
         } finally {
             self::$enforcesPermissions = $previous;
         }
+    }
+
+    public static function enforcesPermissions(): bool
+    {
+        return self::$enforcesPermissions;
     }
 
     public static function canPerformAction(bool $throwException = true): bool
