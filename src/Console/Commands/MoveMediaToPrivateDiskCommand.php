@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Filesystem\LocalFilesystemAdapter;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Spatie\MediaLibrary\Support\PathGenerator\PathGeneratorFactory;
@@ -27,7 +28,8 @@ class MoveMediaToPrivateDiskCommand extends Command
         {--dry-run : Only count the media and files that would move}
         {--media=* : Only check these media ids}
         {--after= : Only check media with a higher id}
-        {--max-seconds= : Stop after this time and queue the rest}';
+        {--max-seconds= : Stop after this time and queue the rest}
+        {--force : Move even if moving is switched off in the configuration}';
 
     protected int $fileCount = 0;
 
@@ -40,6 +42,13 @@ class MoveMediaToPrivateDiskCommand extends Command
     public function handle(): int
     {
         $dryRun = (bool) $this->option('dry-run');
+
+        if (! $dryRun && ! $this->option('force') && ! config('flux.media.move_to_private_disk', true)) {
+            info('Moving media is switched off, use --force to move anyway.');
+
+            return self::SUCCESS;
+        }
+
         $maxSeconds = $dryRun ? null : $this->option('max-seconds');
         $startedAt = microtime(true);
         $failedIds = [];
@@ -86,6 +95,7 @@ class MoveMediaToPrivateDiskCommand extends Command
                 'flux:move-media-to-private-disk',
                 '--after=' . $continueAfter,
                 '--max-seconds=' . $maxSeconds,
+                ...$this->option('force') ? ['--force'] : [],
                 ...array_map(fn (string $id): string => '--media=' . $id, $this->option('media')),
             ]));
         }
@@ -155,6 +165,20 @@ class MoveMediaToPrivateDiskCommand extends Command
         return $public instanceof LocalFilesystemAdapter
             && $target instanceof LocalFilesystemAdapter
             && realpath($public->path('')) === realpath($target->path(''));
+    }
+
+    protected function logMove(Media $media, string $targetDisk, array $files): void
+    {
+        Log::build([
+            'driver' => 'single',
+            'path' => storage_path('logs/media-move.log'),
+        ])
+            ->info('Files are copied and checked, the media switches its disk now', [
+                'media_id' => $media->getKey(),
+                'from' => 'public',
+                'to' => $targetDisk,
+                'files' => $files,
+            ]);
     }
 
     protected function moveMedia(Media $media, bool $dryRun): void
@@ -241,6 +265,8 @@ class MoveMediaToPrivateDiskCommand extends Command
             'disk' => $hasPublicOriginal || $isAlreadyMoved ? $targetDisk : null,
             'conversions_disk' => $hasPublicConversions ? $targetDisk : null,
         ]);
+
+        $this->logMove($media, $targetDisk, $files);
 
         if ($attributes && ! $this->switchDisk($media, $attributes)) {
             if ($media->fresh()?->disk !== $targetDisk) {

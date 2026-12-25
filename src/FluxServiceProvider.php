@@ -394,7 +394,7 @@ class FluxServiceProvider extends ServiceProvider
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('flux:move-media-to-private-disk')
                 ->dailyAt('03:30')
-                ->withoutOverlapping()
+                ->withoutOverlapping(720)
                 ->runInBackground();
         });
     }
