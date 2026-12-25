@@ -2,6 +2,7 @@
 
 use FluxErp\Models\Permission;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 
@@ -38,6 +39,43 @@ test('download media with non ascii filename keeps the umlaut', function (): voi
     expect($disposition)
         ->toContain("filename*=utf-8''Develon_Dozer_Polen-Milit%C3%A4r-1.png")
         ->toContain('filename=Develon_Dozer_Polen-Militar-1.png');
+});
+
+test('download from a local disk that provides temporary urls keeps the attachment header', function (): void {
+    $media = $this->user->addMedia(UploadedFile::fake()->createWithContent('invoice.txt', 'invoice content'))
+        ->toMediaCollection(diskName: 'local');
+    Storage::disk('local')->buildTemporaryUrlsUsing(fn (): string => 'https://storage.example.com/invoice.txt');
+
+    $response = $this->get(URL::signedRoute('media.show', ['media' => $media->getKey(), 'download' => 1]))
+        ->assertOk()
+        ->assertDownload('invoice.txt');
+
+    expect($response->streamedContent())->toBe('invoice content');
+});
+
+test('viewing a file from a local disk that provides temporary urls redirects to it', function (): void {
+    $media = $this->user->addMedia(UploadedFile::fake()->createWithContent('invoice.txt', 'invoice content'))
+        ->toMediaCollection(diskName: 'local');
+    Storage::disk('local')->buildTemporaryUrlsUsing(fn (): string => 'https://storage.example.com/invoice.txt');
+
+    $this->get(URL::signedRoute('media.show', ['media' => $media->getKey()]))
+        ->assertRedirect('https://storage.example.com/invoice.txt');
+});
+
+test('download from a remote disk redirects with the attachment header', function (): void {
+    $media = $this->user->addMedia(UploadedFile::fake()->createWithContent('invoice.txt', 'invoice content'))
+        ->toMediaCollection(diskName: 'local');
+    Storage::disk('local')->buildTemporaryUrlsUsing(
+        fn (string $path, DateTimeInterface $expiration, array $options): string => 'https://storage.example.com/?'
+            . http_build_query($options)
+    );
+    config(['filesystems.disks.local.driver' => 's3']);
+
+    $location = $this->get(URL::signedRoute('media.show', ['media' => $media->getKey(), 'download' => 1]))
+        ->assertRedirect()
+        ->headers->get('Location');
+
+    expect(urldecode($location))->toContain('ResponseContentDisposition=attachment; filename=invoice.txt');
 });
 
 test('download media media not found', function (): void {
