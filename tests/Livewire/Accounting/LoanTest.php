@@ -21,6 +21,7 @@ use FluxErp\Models\Transaction;
 use FluxErp\States\Order\PaymentState\Paid;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -272,6 +273,24 @@ test('can attach a contract', function (): void {
         ->assertHasNoErrors();
 
     expect($this->loan->refresh()->getMedia('contract'))->toHaveCount(1);
+});
+
+test('a contract uploaded through the form is stored on the private disk', function (): void {
+    Storage::fake('public');
+    Storage::fake('local');
+    config(['media-library.disk_name' => 'public']);
+
+    Livewire::test(Loan::class, ['id' => $this->loan->getKey()])
+        ->set('contract.file', [UploadedFile::fake()->image('contract.jpg')])
+        ->call('saveContract')
+        ->assertOk()
+        ->assertHasNoErrors();
+
+    $media = $this->loan->refresh()->getFirstMedia('contract');
+
+    expect($media->disk)->toBe('local')
+        ->and(Storage::disk('local')->exists($media->getPathRelativeToRoot()))->toBeTrue()
+        ->and(Storage::disk('public')->allFiles())->toBe([]);
 });
 
 test('saving the loan leaves the contract untouched', function (): void {

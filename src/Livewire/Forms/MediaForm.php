@@ -16,7 +16,7 @@ class MediaForm extends FluxForm
     public array $custom_properties = [];
 
     #[Locked]
-    public ?string $disk = 'public';
+    public ?string $disk = null;
 
     public ?string $file_name = null;
 

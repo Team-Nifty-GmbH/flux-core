@@ -6,6 +6,7 @@ use FluxErp\Actions\FluxAction;
 use FluxErp\Models\Media;
 use FluxErp\Rulesets\Media\UpdateMediaRuleset;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -67,6 +68,11 @@ class UpdateMedia extends FluxAction
                         . str_replace($currentFileName, $newFileName, basename($path))
                 );
             }
+        }
+
+        if ($media->wasChanged('collection_name')) {
+            Artisan::queue('flux:move-media-to-private-disk', ['--media' => [$media->getKey()]])
+                ->afterCommit();
         }
 
         return $media->withoutRelations();
