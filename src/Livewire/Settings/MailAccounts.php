@@ -105,6 +105,14 @@ class MailAccounts extends MailAccountList
     #[Renderless]
     public function edit(MailAccount $mailAccount): void
     {
+        if (
+            ! $this->canPerform(
+                $mailAccount->exists ? UpdateMailAccount::class : CreateMailAccount::class
+            )
+        ) {
+            return;
+        }
+
         $this->mailAccount->reset();
         $this->mailAccount->fill($mailAccount);
         $this->isSyncPaused = $mailAccount->isSyncPaused();
@@ -115,6 +123,14 @@ class MailAccounts extends MailAccountList
     #[Renderless]
     public function discoverSettings(bool $keepExistingSettings = false): void
     {
+        if (
+            ! $this->canPerform(
+                $this->mailAccount->id ? UpdateMailAccount::class : CreateMailAccount::class
+            )
+        ) {
+            return;
+        }
+
         try {
             $settings = DiscoverMailAccountSettings::make(['email' => $this->mailAccount->email])
                 ->validate()
@@ -161,6 +177,10 @@ class MailAccounts extends MailAccountList
     #[Renderless]
     public function editFolders(MailAccount $mailAccount): void
     {
+        if (! $this->canPerform(UpdateMailFolder::class)) {
+            return;
+        }
+
         $this->mailAccount->reset();
         $this->mailAccount->fill($mailAccount);
 
@@ -172,6 +192,10 @@ class MailAccounts extends MailAccountList
     #[Renderless]
     public function editMailFolder(MailFolder $mailFolder): void
     {
+        if (! $this->canPerform(UpdateMailFolder::class)) {
+            return;
+        }
+
         $this->mailFolder->reset();
         $this->mailFolder->fill($mailFolder);
     }
@@ -206,6 +230,14 @@ class MailAccounts extends MailAccountList
     #[Renderless]
     public function sendTestMail(?string $to = null): void
     {
+        if (
+            ! $this->canPerform(
+                $this->mailAccount->id ? UpdateMailAccount::class : CreateMailAccount::class
+            )
+        ) {
+            return;
+        }
+
         try {
             if (! is_null($to)) {
                 Validator::make(['to' => $to], ['to' => 'required|email'])
@@ -224,6 +256,10 @@ class MailAccounts extends MailAccountList
 
     public function syncFolders(MailAccount $mailAccount): void
     {
+        if (! $this->canPerform(UpdateMailFolder::class)) {
+            return;
+        }
+
         SyncMailAccountJob::dispatchSync($mailAccount, true);
 
         $this->editFolders($mailAccount);
@@ -255,6 +291,14 @@ class MailAccounts extends MailAccountList
     #[Renderless]
     public function testConnection(): void
     {
+        if (
+            ! $this->canPerform(
+                $this->mailAccount->id ? UpdateMailAccount::class : CreateMailAccount::class
+            )
+        ) {
+            return;
+        }
+
         try {
             $this->mailAccount->testConnection();
 
@@ -264,6 +308,19 @@ class MailAccounts extends MailAccountList
         } catch (ValidationException|Exception $e) {
             exception_to_notifications($e, $this, form: $this->mailAccount);
         }
+    }
+
+    protected function canPerform(string $action): bool
+    {
+        try {
+            resolve_static($action, 'canPerformAction');
+        } catch (UnauthorizedException $e) {
+            exception_to_notifications($e, $this);
+
+            return false;
+        }
+
+        return true;
     }
 
     protected function getViewData(): array

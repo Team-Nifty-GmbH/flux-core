@@ -201,7 +201,7 @@
     @error('checkForUpdates')
         <div>
             <x-card class="gap-4 rounded-xl bg-red-500 text-white">
-                <span>{!! $message !!}</span>
+                <span>{{ $message }}</span>
             </x-card>
         </div>
     @enderror
@@ -209,7 +209,7 @@
     @error('update')
         <div>
             <x-card class="gap-4 rounded-xl bg-red-500 text-white">
-                <span>{!! $message !!}</span>
+                <span>{{ $message }}</span>
             </x-card>
         </div>
     @enderror
