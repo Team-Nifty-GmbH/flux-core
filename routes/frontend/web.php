@@ -459,8 +459,9 @@ Route::middleware('web')
                 ->name('media.private');
 
             Route::get('/media/{media}', function (Media $media) {
+                $isDownload = request()->boolean('download');
                 $disposition = ContentDisposition::make(
-                    request()->boolean('download')
+                    $isDownload
                         ? HeaderUtils::DISPOSITION_ATTACHMENT
                         : HeaderUtils::DISPOSITION_INLINE,
                     $media->file_name,
@@ -471,7 +472,10 @@ Route::middleware('web')
 
                 abort_unless($disk->exists($path), 404);
 
-                if ($disk->providesTemporaryUrls()) {
+                // The temporary url of a local disk ignores ResponseContentDisposition and always serves inline.
+                $streamsDownload = $isDownload && $media->getDiskDriverName() === 'local';
+
+                if (! $streamsDownload && $disk->providesTemporaryUrls()) {
                     return redirect()->away(
                         $disk->temporaryUrl(
                             $path,
