@@ -2,11 +2,15 @@
 
 namespace FluxErp\Console\Commands;
 
+use FluxErp\Jobs\ArtisanJob;
 use FluxErp\Models\Media;
 use FluxErp\Models\MediaFolder;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Filesystem\LocalFilesystemAdapter;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Spatie\MediaLibrary\Support\PathGenerator\PathGeneratorFactory;
@@ -19,7 +23,11 @@ class MoveMediaToPrivateDiskCommand extends Command
 {
     protected $description = 'Move media that belongs on a private disk, including its conversions, away from the public disk.';
 
-    protected $signature = 'flux:move-media-to-private-disk {--dry-run : Only count the media and files that would move}';
+    protected $signature = 'flux:move-media-to-private-disk
+        {--dry-run : Only count the media and files that would move}
+        {--media=* : Only check these media ids}
+        {--after= : Only check media with a higher id}
+        {--max-seconds= : Stop after this time and queue the rest}';
 
     protected int $fileCount = 0;
 
@@ -32,7 +40,10 @@ class MoveMediaToPrivateDiskCommand extends Command
     public function handle(): int
     {
         $dryRun = (bool) $this->option('dry-run');
-        $failedCount = 0;
+        $maxSeconds = $dryRun ? null : $this->option('max-seconds');
+        $startedAt = microtime(true);
+        $failedIds = [];
+        $continueAfter = null;
         $this->fileCount = 0;
         $this->mediaCount = 0;
         $this->missingCount = 0;
@@ -40,16 +51,44 @@ class MoveMediaToPrivateDiskCommand extends Command
 
         resolve_static(Media::class, 'query')
             ->withoutGlobalScopes()
-            ->chunkById(500, function (Collection $media) use ($dryRun, &$failedCount): void {
+            ->when($this->option('media'), fn (Builder $query, array $ids) => $query->whereKey($ids))
+            ->when(
+                $this->option('after'),
+                fn (Builder $query, string $id) => $query->where('id', '>', $id)
+            )
+            ->chunkById(500, function (Collection $media) use (
+                $dryRun,
+                $maxSeconds,
+                $startedAt,
+                &$continueAfter,
+                &$failedIds
+            ): bool {
                 foreach ($media as $item) {
                     try {
                         $this->moveMedia($item, $dryRun);
                     } catch (Throwable $e) {
                         error('Media ' . $item->getKey() . ': ' . $e->getMessage());
-                        $failedCount++;
+                        $failedIds[] = $item->getKey();
+                    }
+
+                    if (! is_null($maxSeconds) && microtime(true) - $startedAt >= (int) $maxSeconds) {
+                        $continueAfter = $item->getKey();
+
+                        return false;
                     }
                 }
+
+                return true;
             });
+
+        if (! is_null($continueAfter)) {
+            ArtisanJob::dispatch(implode(' ', [
+                'flux:move-media-to-private-disk',
+                '--after=' . $continueAfter,
+                '--max-seconds=' . $maxSeconds,
+                ...array_map(fn (string $id): string => '--media=' . $id, $this->option('media')),
+            ]));
+        }
 
         info(($dryRun ? 'Media that would move: ' : 'Media moved: ') . $this->mediaCount);
         info(($dryRun ? 'Files that would move: ' : 'Files moved: ') . $this->fileCount);
@@ -58,8 +97,12 @@ class MoveMediaToPrivateDiskCommand extends Command
             warning('Media without an original file: ' . $this->missingCount);
         }
 
-        if ($failedCount) {
-            error('Media that could not be moved: ' . $failedCount);
+        if ($failedIds) {
+            error('Media that could not be moved: ' . count($failedIds));
+            report(new RuntimeException(
+                count($failedIds) . ' media could not be moved, ids: '
+                . implode(', ', array_slice($failedIds, 0, 100))
+            ));
 
             return self::FAILURE;
         }
@@ -107,7 +150,35 @@ class MoveMediaToPrivateDiskCommand extends Command
         }
     }
 
+    protected function isSameDirectory(Filesystem $public, Filesystem $target): bool
+    {
+        return $public instanceof LocalFilesystemAdapter
+            && $target instanceof LocalFilesystemAdapter
+            && realpath($public->path('')) === realpath($target->path(''));
+    }
+
     protected function moveMedia(Media $media, bool $dryRun): void
+    {
+        if ($this->targetDisk($media) === 'public') {
+            return;
+        }
+
+        if ($dryRun) {
+            $this->moveMediaFiles($media, true);
+
+            return;
+        }
+
+        // Another run may have moved the media since it was loaded, only the current record counts
+        Cache::lock('move-media-to-private-disk:' . $media->getKey(), 900)
+            ->block(30, function () use ($media): void {
+                if ($current = $media->fresh()) {
+                    $this->moveMediaFiles($current, false);
+                }
+            });
+    }
+
+    protected function moveMediaFiles(Media $media, bool $dryRun): void
     {
         $targetDisk = $this->targetDisk($media);
 
@@ -115,6 +186,7 @@ class MoveMediaToPrivateDiskCommand extends Command
             return;
         }
 
+        $target = Storage::disk($targetDisk);
         $public = Storage::disk('public');
         $paths = PathGeneratorFactory::create($media);
         $original = $media->getPathRelativeToRoot();
@@ -125,11 +197,21 @@ class MoveMediaToPrivateDiskCommand extends Command
         );
         $files = $hasOriginal ? array_merge([$original], $conversions) : $conversions;
 
-        if (! $hasOriginal && $media->disk === 'public') {
+        if ($this->isSameDirectory($public, $target)) {
+            throw new RuntimeException('The public and the private disk are the same directory');
+        }
+
+        // The file was moved, but the record was set back to the public disk
+        $isAlreadyMoved = ! $hasOriginal
+            && $media->disk === 'public'
+            && $target->exists($original)
+            && $target->size($original) === (int) $media->size;
+
+        if (! $hasOriginal && ! $isAlreadyMoved && $media->disk === 'public') {
             $this->missingCount++;
         }
 
-        if (! $files) {
+        if (! $files && ! $isAlreadyMoved) {
             return;
         }
 
@@ -142,7 +224,6 @@ class MoveMediaToPrivateDiskCommand extends Command
 
         $hasPublicOriginal = $hasOriginal && $media->disk === 'public';
         $hasPublicConversions = ($media->conversions_disk ?? $media->disk) === 'public';
-        $target = Storage::disk($targetDisk);
         $copied = [];
 
         foreach ($files as $file) {
@@ -157,17 +238,19 @@ class MoveMediaToPrivateDiskCommand extends Command
         }
 
         $attributes = array_filter([
-            'disk' => $hasPublicOriginal ? $targetDisk : null,
+            'disk' => $hasPublicOriginal || $isAlreadyMoved ? $targetDisk : null,
             'conversions_disk' => $hasPublicConversions ? $targetDisk : null,
         ]);
 
         if ($attributes && ! $this->switchDisk($media, $attributes)) {
-            $target->delete($copied);
+            if ($media->fresh()?->disk !== $targetDisk) {
+                $target->delete($copied);
+            }
 
             throw new RuntimeException('Changed while its files were copied');
         }
 
-        if (! $public->delete($files)) {
+        if ($files && ! $public->delete($files)) {
             throw new RuntimeException('Could not delete the files on the public disk');
         }
 

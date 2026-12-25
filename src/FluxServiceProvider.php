@@ -57,6 +57,7 @@ use GuzzleHttp\Client;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Bus\Dispatcher;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Contracts\Queue\Factory as QueueFactoryContract;
@@ -125,6 +126,7 @@ class FluxServiceProvider extends ServiceProvider
 
         $this->bootRoutes();
         $this->bootMeilisearchClient();
+        $this->bootSchedule();
 
         resolve_static(
             Media::class,
@@ -384,6 +386,17 @@ class FluxServiceProvider extends ServiceProvider
         $this->publishes([
             __DIR__ . '/../docker' => base_path('docker'),
         ], 'flux-docker');
+    }
+
+    protected function bootSchedule(): void
+    {
+        // Finishes what the queued runs did not get to, without their time limit
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->command('flux:move-media-to-private-disk')
+                ->dailyAt('03:30')
+                ->withoutOverlapping()
+                ->runInBackground();
+        });
     }
 
     protected function registerConfig(): void
