@@ -14,6 +14,7 @@ use FluxErp\Models\FixedAsset;
 use FluxErp\Models\Language;
 use FluxErp\Models\LedgerAccount;
 use FluxErp\Models\Order;
+use FluxErp\Models\OrderPosition;
 use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
@@ -482,4 +483,26 @@ test('update fixed asset rejects an order that is not a purchase or belongs to a
     }
 
     expect($fixedAsset->refresh()->order_id)->toBeNull();
+});
+
+test('removing the purchase order also removes its position', function (): void {
+    $order = fixedAssetOrder(OrderTypeEnum::Purchase);
+    $fixedAsset = CreateFixedAsset::make(baseFixedAssetData([
+        'order_id' => $order->getKey(),
+        'order_position_id' => OrderPosition::factory()
+            ->create([
+                'order_id' => $order->getKey(),
+                'tenant_id' => $this->dbTenant->getKey(),
+            ])
+            ->getKey(),
+    ]))
+        ->validate()
+        ->execute();
+
+    UpdateFixedAsset::make(['id' => $fixedAsset->getKey(), 'order_id' => null])
+        ->validate()
+        ->execute();
+
+    expect($fixedAsset->refresh()->order_id)->toBeNull()
+        ->and($fixedAsset->order_position_id)->toBeNull();
 });

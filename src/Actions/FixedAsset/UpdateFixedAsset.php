@@ -56,6 +56,10 @@ class UpdateFixedAsset extends FluxAction
     {
         $this->normalizeExternalDepreciation();
 
+        if (array_key_exists('order_id', $this->data) && is_null($this->getData('order_id'))) {
+            $this->data['order_position_id'] ??= null;
+        }
+
         $fixedAsset = resolve_static(FixedAsset::class, 'query')
             ->whereKey($this->getData('id'))
             ->first(['id', 'acquired_at', 'depreciation_starts_at']);

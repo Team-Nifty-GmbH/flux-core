@@ -42,10 +42,8 @@
             </x-select.styled>
         </div>
         <div
-            x-bind:class="
-                (!isEditing || $wire.fixedAsset.disposed_at) &&
-                'pointer-events-none'
-            "
+            x-bind:class="!isEditing && 'pointer-events-none'"
+            x-bind:inert="isEditing && !!$wire.fixedAsset.disposed_at"
         >
             <x-flux::fixed-asset.fields />
         </div>

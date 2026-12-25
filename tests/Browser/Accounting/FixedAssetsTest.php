@@ -1,6 +1,7 @@
 <?php
 
 use FluxErp\Actions\FixedAsset\CreateFixedAsset;
+use FluxErp\Actions\FixedAsset\DisposeFixedAsset;
 use FluxErp\Enums\LedgerAccountTypeEnum;
 use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Models\Address;
@@ -157,4 +158,46 @@ test('the purchase order is linked on the detail page and leads to the order and
     waitForCondition($page, "() => document.body.innerText.includes('{$fixedAsset->name}')", 15000);
 
     $page->assertNoJavascriptErrors();
+});
+
+test('only the purchase order of a disposed fixed asset can be edited', function (): void {
+    $ledgerAccountId = fn (LedgerAccountTypeEnum $type): int => LedgerAccount::factory()
+        ->create(['tenant_id' => $this->dbTenant->getKey(), 'ledger_account_type_enum' => $type])
+        ->getKey();
+    $fixedAsset = CreateFixedAsset::make([
+        'ledger_account_id' => $ledgerAccountId(LedgerAccountTypeEnum::Asset),
+        'depreciation_ledger_account_id' => $ledgerAccountId(LedgerAccountTypeEnum::Expense),
+        'name' => 'Delivery van ' . uniqid(),
+        'acquired_at' => today()->toDateString(),
+        'acquisition_cost' => 36000,
+        'useful_life_months' => 72,
+    ])
+        ->validate()
+        ->execute();
+    DisposeFixedAsset::make([
+        'fixed_asset_id' => $fixedAsset->getKey(),
+        'disposed_at' => today()->toDateString(),
+        'disposal_ledger_account_id' => $fixedAsset->depreciation_ledger_account_id,
+    ])
+        ->validate()
+        ->execute();
+
+    $page = visit(route('accounting.fixed-assets.id', ['id' => $fixedAsset->getKey()]))
+        ->assertNoSmoke();
+
+    waitForElement($page, 'div[x-data*="fixedAsset.order_id"] button[x-ref="button"]', 15000);
+
+    $page->click('Edit');
+
+    $canFocus = fn (string $selector): bool => $page->script(<<<JS
+        () => {
+            const element = document.querySelector('{$selector}');
+            element.focus();
+
+            return document.activeElement === element;
+        }
+    JS);
+
+    expect($canFocus('div[x-data*="fixedAsset.order_id"] button[x-ref="button"]'))->toBeTrue()
+        ->and($canFocus('input[wire\\\\:model="fixedAsset.name"]'))->toBeFalse();
 });
