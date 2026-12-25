@@ -40,6 +40,7 @@
                 @section('invoice-preview')
                     <div x-cloak x-show="$wire.purchaseInvoiceForm.id">
                         <iframe
+                            title="{{ __('Preview') }}"
                             width="100%"
                             height="100%"
                             lazy
@@ -347,15 +348,11 @@
                                         :label="__('Lay out user')"
                                         autocomplete="off"
                                         x-on:select="
-                                            $wire.purchaseInvoiceForm.iban =
-                                                $event.detail.select?.iban;
-                                            $wire.purchaseInvoiceForm.bic =
-                                                $event.detail.select?.bic;
-                                            $wire.purchaseInvoiceForm.bank_name =
-                                                $event.detail.select?.bank_name;
-                                            $wire.purchaseInvoiceForm.account_holder =
-                                                $event.detail.select?.account_holder;
+                                            $wire.fillFromLayOutUser(
+                                                $event.detail.select?.id,
+                                            )
                                         "
+                                        x-on:remove="$wire.fillFromLayOutUser()"
                                         wire:model="purchaseInvoiceForm.lay_out_user_id"
                                         select="label:label|value:id"
                                         unfiltered
@@ -364,7 +361,6 @@
                                             'method' => 'POST',
                                             'params' => [
                                                 'with' => 'media',
-                                                'fields' => ['id', 'name', 'email', 'iban', 'bic', 'bank_name', 'account_holder'],
                                             ],
                                         ]"
                                     />
@@ -470,6 +466,19 @@
                                         )
                                     "
                                 ></div>
+                                <div
+                                    class="text-xs text-red-500"
+                                    x-cloak
+                                    x-show="
+                                        Math.abs(
+                                            positionsSum -
+                                                ($wire.purchaseInvoiceForm
+                                                    .total_gross_price || 0),
+                                        ) > 0.01
+                                    "
+                                >
+                                    {{ __('Differs from the invoice total') }}
+                                </div>
                             </div>
                             <x-toggle
                                 x-bind:disabled="

@@ -180,3 +180,39 @@ test('listens on a channel the work day of the user is broadcast to', function (
     expect($listeners)->toContain([$this->user->getMorphClass() . '.' . $this->user->getKey(), '.WorkTimeDailyUpdated'])
         ->and($broadcastChannels)->toContain($this->user->getMorphClass() . '.' . $this->user->getKey());
 });
+
+test('does not count an ended but unlocked work day as running', function (): void {
+    $this->travelTo('2026-12-07 12:00:00');
+
+    app(WorkTime::class)->create([
+        'user_id' => $this->user->getKey(),
+        'started_at' => '2026-12-06 08:00:00',
+        'ended_at' => '2026-12-06 16:00:00',
+        'is_daily_work_time' => true,
+        'is_pause' => false,
+        'is_locked' => false,
+    ]);
+
+    Livewire::test(WorkedTimeToday::class)
+        ->assertSet('workedMs', 0)
+        ->assertSet('isCounting', false)
+        ->assertSet('startedAt', null);
+});
+
+test('shows the end of an unlocked work day that ended today', function (): void {
+    $this->travelTo('2026-12-07 12:00:00');
+
+    app(WorkTime::class)->create([
+        'user_id' => $this->user->getKey(),
+        'started_at' => '2026-12-07 08:00:00',
+        'ended_at' => '2026-12-07 10:00:00',
+        'is_daily_work_time' => true,
+        'is_pause' => false,
+        'is_locked' => false,
+    ]);
+
+    Livewire::test(WorkedTimeToday::class)
+        ->assertSet('workedMs', 2 * 60 * 60000)
+        ->assertSet('isCounting', false)
+        ->assertSet('endedAt', '10:00 AM');
+});

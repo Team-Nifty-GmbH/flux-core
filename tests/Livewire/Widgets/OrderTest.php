@@ -50,3 +50,10 @@ test('renders successfully', function (): void {
     Livewire::test(OrderView::class, ['modelId' => $this->order->id])
         ->assertOk();
 });
+
+test('order position name is bound as text', function (): void {
+    Livewire::test(OrderView::class, ['modelId' => $this->order->id])
+        ->assertOk()
+        ->assertSeeHtml('x-text="orderPosition.name"')
+        ->assertDontSeeHtml('x-html="orderPosition.name"');
+});

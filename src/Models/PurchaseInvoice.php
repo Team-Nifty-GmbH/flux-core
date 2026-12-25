@@ -14,6 +14,7 @@ use FluxErp\Traits\Model\LogsActivity;
 use FluxErp\Traits\Model\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 use Spatie\MediaLibrary\HasMedia;
 
 class PurchaseInvoice extends FluxModel implements HasMedia, HasMediaForeignKey
@@ -100,28 +101,29 @@ class PurchaseInvoice extends FluxModel implements HasMedia, HasMediaForeignKey
     }
 
     // Public methods
-    public function calculateTotalGrossPrice(): ?string
+    public function calculateTotalGrossPrice(bool $roundPerVatRate = false): ?string
     {
         $vatRates = resolve_static(VatRate::class, 'query')
             ->withTrashed()
             ->pluck('rate_percentage', 'id')
             ->toArray();
 
-        return $this->purchaseInvoicePositions?->reduce(
-            function (string $carry, PurchaseInvoicePosition $position) use ($vatRates) {
-                if ($this->is_net) {
-                    $positionGross = net_to_gross(
-                        $position->total_price,
-                        $position->vat_rate_id ? data_get($vatRates, $position->vat_rate_id) : null
+        return $this->purchaseInvoicePositions
+            ?->groupBy(fn (PurchaseInvoicePosition $position) => $position->vat_rate_id ?? '')
+            ->reduce(
+                function (string $carry, Collection $positions, int|string $vatRateId) use ($vatRates, $roundPerVatRate): string {
+                    $total = $positions->reduce(
+                        fn (string $sum, PurchaseInvoicePosition $position): string => bcadd($sum, $position->total_price),
+                        '0'
                     );
-                } else {
-                    $positionGross = $position->total_price;
-                }
+                    $vat = $this->is_net
+                        ? bcsub(net_to_gross($total, data_get($vatRates, $vatRateId)), $total)
+                        : '0';
 
-                return bcadd($carry, $positionGross);
-            },
-            '0'
-        );
+                    return bcadd($carry, bcadd($total, $roundPerVatRate ? bcround($vat, 2) : $vat));
+                },
+                '0'
+            );
     }
 
     public function registerMediaCollections(): void

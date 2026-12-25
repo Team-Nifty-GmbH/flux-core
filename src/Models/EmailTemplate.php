@@ -75,6 +75,7 @@ class EmailTemplate extends FluxModel implements HasMedia, InteractsWithDataTabl
             fn (?string $value) => $value
                 ? Str::of($value)
                 : Str::of($this->html_body?->toHtml() ?? '')
+                    ->replaceMatches('/(?<=>)(?=@)|@\w+(?=<)/', "$0 \n")
                     ->stripTags()
         );
     }

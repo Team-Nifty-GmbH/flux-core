@@ -43,6 +43,7 @@
         'Download' => __('Download'),
         'File cannot be previewed' => __('File cannot be previewed'),
         'Loading...' => __('Loading...'),
+        'Preview' => __('Preview'),
     ]);
 </script>
 <tallstackui:script />

@@ -648,17 +648,15 @@ class Address extends FluxAuthenticatable implements Calendarable, HasLocalePref
 
         $age = $currentBirthday->year - $this->date_of_birth->year;
 
-        $name = <<<HTML
-            <i class="ph ph-gift"></i>
-            <span>$this->name ($age)</span>
-        HTML;
-
         return [
             'id' => $this->id,
             'calendar_type' => $this->getMorphClass(),
-            'title' => $name,
+            'title' => $this->name . ' (' . $age . ')',
             'start' => $currentBirthday->toDateString(),
             'end' => $currentBirthday->toDateString(),
+            'extendedProps' => [
+                'titleIcon' => 'gift',
+            ],
             'editable' => false,
             'allDay' => true,
             'is_editable' => false,

@@ -307,8 +307,8 @@ class ToastNotification extends Toast implements Arrayable
     public function toFcm(): ?FcmNotification
     {
         $fcmNotification = FcmNotification::create(
-            strip_tags($this->title ?? ''),
-            strip_tags($this->description ?? '')
+            html_entity_decode(strip_tags($this->title ?? ''), ENT_QUOTES | ENT_HTML5),
+            html_entity_decode(strip_tags($this->description ?? ''), ENT_QUOTES | ENT_HTML5)
         );
 
         if ($imageUrl = data_get($this->data, 'image')) {

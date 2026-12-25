@@ -60,6 +60,16 @@ test('a stored weekly repeat without weekday renders as calendar event object', 
         ->and(data_get($object, 'weekdays'))->toBe([]);
 });
 
+test('a stored appendTitle is passed to the calendar as text', function (): void {
+    $event = CalendarEvent::factory()->create([
+        'calendar_id' => $this->calendar->getKey(),
+        'extended_props' => ['appendTitle' => '<b>A & B</b>'],
+    ]);
+
+    expect(data_get($event->toCalendarEventObject(), 'extendedProps.appendTitle'))
+        ->toBe('&lt;b&gt;A &amp; B&lt;/b&gt;');
+});
+
 test('create calendar event stores location status and reminder', function (): void {
     $event = CreateCalendarEvent::make([
         'calendar_id' => $this->calendar->getKey(),
