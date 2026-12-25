@@ -390,7 +390,7 @@ class FluxServiceProvider extends ServiceProvider
 
     protected function bootSchedule(): void
     {
-        // Finishes what the queued runs did not get to, without their time limit
+        // Does nothing until moving is switched on, then finishes what the queued runs left
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('flux:move-media-to-private-disk')
                 ->dailyAt('03:30')

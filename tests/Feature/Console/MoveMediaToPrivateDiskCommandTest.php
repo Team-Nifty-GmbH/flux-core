@@ -14,12 +14,14 @@ use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\Product;
+use FluxErp\Settings\CoreSettings;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
@@ -192,17 +194,6 @@ test('a missing original keeps its disk while its conversions move', function ()
         ->and(contentsOf('public'))->toBe([]);
 });
 
-test('the update queues two passes and moves nothing itself', function (): void {
-    Queue::fake([ArtisanJob::class]);
-    $media = mediaOnPublicDisk($this->order);
-
-    (require flux_path('database/migrations/2026_12_21_000001_move_media_to_private_disk.php'))->up();
-
-    expect($media->refresh()->disk)->toBe('public');
-    Queue::assertPushed(ArtisanJob::class, 2);
-    Queue::assertPushed(ArtisanJob::class, fn (ArtisanJob $job): bool => ! is_null($job->delay));
-});
-
 test('a second run that loaded the media before the first one moved it keeps the file', function (): void {
     $media = mediaOnPublicDisk($this->order);
     $before = contentsOf('public');
@@ -347,38 +338,60 @@ test('runs daily without a time limit', function (): void {
         ->and($event->command)->not->toContain('--max-seconds');
 });
 
-test('moves nothing while moving is switched off', function (): void {
-    config(['flux.media.move_to_private_disk' => false]);
+test('moves nothing until moving is switched on', function (): void {
+    $settings = app(CoreSettings::class);
+    $settings->move_media_to_private_disk = false;
+    $settings->save();
     $media = mediaOnPublicDisk($this->order);
     $before = contentsOf('public');
 
-    (require flux_path('database/migrations/2026_12_21_000001_move_media_to_private_disk.php'))->up();
     $this->artisan('flux:move-media-to-private-disk')->assertSuccessful();
     $this->artisan('flux:move-media-to-private-disk', ['--media' => [$media->getKey()]])->assertSuccessful();
+    $this->artisan('flux:move-media-to-private-disk', ['--dry-run' => true, '--enable' => true])
+        ->expectsOutputToContain('Media that would move: 1');
 
-    expect(contentsOf('public'))->toBe($before)
+    expect(app(CoreSettings::class)->move_media_to_private_disk)->toBeFalse()
+        ->and(contentsOf('public'))->toBe($before)
         ->and(contentsOf('local'))->toBe([])
         ->and($media->refresh()->disk)->toBe('public');
-
-    $this->artisan('flux:move-media-to-private-disk', ['--dry-run' => true])
-        ->expectsOutputToContain('Media that would move: 1');
-    $this->artisan('flux:move-media-to-private-disk', ['--force' => true])->assertSuccessful();
-
-    expect($media->refresh()->disk)->toBe('local')
-        ->and(contentsOf('local'))->toEqual($before);
 });
 
-test('a forced run passes force on to the queued rest', function (): void {
+test('switching it on moves the files and keeps later runs on', function (): void {
     Queue::fake([ArtisanJob::class]);
-    config(['flux.media.move_to_private_disk' => false]);
-    mediaOnPublicDisk($this->order);
+    $settings = app(CoreSettings::class);
+    $settings->move_media_to_private_disk = false;
+    $settings->save();
+    $first = mediaOnPublicDisk($this->order);
     $second = mediaOnPublicDisk($this->order, 'offer');
 
-    $this->artisan('flux:move-media-to-private-disk', ['--force' => true, '--max-seconds' => 0])
+    $this->artisan('flux:move-media-to-private-disk', ['--enable' => true, '--max-seconds' => 0])
         ->assertSuccessful();
+
+    expect($first->refresh()->disk)->toBe('local')
+        ->and($second->refresh()->disk)->toBe('public');
+
     Queue::pushed(ArtisanJob::class)->sole()->handle();
 
     expect($second->refresh()->disk)->toBe('local');
+});
+
+test('the update leaves moving off when there are files and on when there are none', function (): void {
+    $migration = require flux_path(
+        'database/settings/2026_12_25_000001_add_move_media_to_private_disk_to_core_settings.php'
+    );
+    $value = fn (): bool => json_decode(DB::table('settings')
+        ->where('group', 'flux')
+        ->where('name', 'move_media_to_private_disk')
+        ->value('payload'));
+
+    $migration->down();
+    $migration->up();
+    expect($value())->toBeTrue();
+
+    $migration->down();
+    mediaOnPublicDisk($this->order);
+    $migration->up();
+    expect($value())->toBeFalse();
 });
 
 test('logs which files went from where to where', function (): void {
