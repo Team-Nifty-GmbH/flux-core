@@ -2,28 +2,22 @@
 
 use FluxErp\Jobs\ArtisanJob;
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
 return new class() extends Migration
 {
-    public $withinTransaction = false;
-
     public function up(): void
     {
         if (! DB::table('media')->exists()) {
             return;
         }
 
-        try {
-            if (Artisan::call('flux:move-media-to-private-disk') !== 0) {
-                report(new RuntimeException('Some media could not be moved to the private disk.'));
-            }
-        } catch (Throwable $e) {
-            report($e);
-        }
+        $command = 'flux:move-media-to-private-disk --max-seconds=45';
 
-        ArtisanJob::dispatch('flux:move-media-to-private-disk')->delay(now()->addHour());
+        // The delay lets the workers restart with the new code first. The second pass picks up
+        // what was still written to the public disk during the update.
+        ArtisanJob::dispatch($command)->delay(now()->addMinutes(10));
+        ArtisanJob::dispatch($command)->delay(now()->addHours(2));
     }
 
     public function down(): void {}

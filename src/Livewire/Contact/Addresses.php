@@ -199,7 +199,7 @@ class Addresses extends Component
             TabButton::make('address.comments')
                 ->text(__('Comments'))
                 ->attributes([
-                    'x-cloak',
+                    'x-cloak' => true,
                     'x-show' => '$wire.address.id',
                 ])
                 ->isLivewireComponent()
@@ -207,7 +207,7 @@ class Addresses extends Component
             TabButton::make('address.attachments')
                 ->text(__('Attachments'))
                 ->attributes([
-                    'x-cloak',
+                    'x-cloak' => true,
                     'x-show' => '$wire.address.id',
                 ])
                 ->isLivewireComponent()
@@ -215,7 +215,7 @@ class Addresses extends Component
             TabButton::make('address.communication')
                 ->text(__('Communication'))
                 ->attributes([
-                    'x-cloak',
+                    'x-cloak' => true,
                     'x-show' => '$wire.address.id',
                 ])
                 ->isLivewireComponent()
@@ -223,7 +223,7 @@ class Addresses extends Component
             TabButton::make('address.tasks')
                 ->text(__('Tasks'))
                 ->attributes([
-                    'x-cloak',
+                    'x-cloak' => true,
                     'x-show' => '$wire.address.id',
                 ])
                 ->isLivewireComponent()
@@ -231,7 +231,7 @@ class Addresses extends Component
             TabButton::make('address.activities')
                 ->text(__('Activities'))
                 ->attributes([
-                    'x-cloak',
+                    'x-cloak' => true,
                     'x-show' => '$wire.address.id',
                 ])
                 ->isLivewireComponent()

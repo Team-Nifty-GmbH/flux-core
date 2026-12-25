@@ -36,6 +36,15 @@ class WorkTimeModel extends Component
         return view('flux::livewire.settings.work-time-model');
     }
 
+    public function addBreakRule(): void
+    {
+        $this->workTimeModelForm->break_rules[] = [
+            'after_hours' => null,
+            'value' => null,
+            'is_percentage' => false,
+        ];
+    }
+
     public function delete(): void
     {
         try {
@@ -73,6 +82,12 @@ class WorkTimeModel extends Component
             // Remove extra weeks
             $this->workTimeModelForm->schedules = array_slice($this->workTimeModelForm->schedules, 0, $cycleWeeks);
         }
+    }
+
+    public function removeBreakRule(int $index): void
+    {
+        unset($this->workTimeModelForm->break_rules[$index]);
+        $this->workTimeModelForm->break_rules = array_values($this->workTimeModelForm->break_rules);
     }
 
     public function save(): void

@@ -125,13 +125,16 @@ class CreatePurchaseInvoice extends FluxAction implements HandlesSharedFiles
 
         $errors = [];
         $media = data_get($this->data, 'media');
-        $filePath = match (true) {
-            resolve_static(MediaSource::class, 'isStagedPath', ['path' => $media]) => $media,
-            is_a($media, SplFileInfo::class) => $media->getRealPath(),
-            (bool) data_get($media, 'id') => resolve_static(Media::class, 'query')
+        $existingMedia = data_get($media, 'id')
+            ? resolve_static(Media::class, 'query')
                 ->whereKey(data_get($media, 'id'))
                 ->first()
-                ?->getPath(),
+            : null;
+        // A path or, as remote disks have no local path, the stream of an existing media
+        $file = match (true) {
+            resolve_static(MediaSource::class, 'isStagedPath', ['path' => $media]) => $media,
+            is_a($media, SplFileInfo::class) => $media->getRealPath(),
+            (bool) $existingMedia => rescue(fn () => $existingMedia->stream(), report: false),
             default => null,
         };
 
@@ -139,12 +142,19 @@ class CreatePurchaseInvoice extends FluxAction implements HandlesSharedFiles
             ->getMediaCollection('purchase_invoice')
             ->acceptsMimeTypes;
 
-        if ($filePath && ! in_array(mime_content_type($filePath), $acceptedMimeTypes, true)) {
+        if (
+            ($existingMedia && ! $file)
+            || ($file && ! in_array(mime_content_type($file), $acceptedMimeTypes, true))
+        ) {
             $errors['media'] = ['Media is not a valid file'];
         }
 
         try {
-            $this->data['hash'] = $filePath ? md5_file($filePath) : null;
+            $this->data['hash'] = match (true) {
+                (bool) $existingMedia => $existingMedia->contentHash(),
+                (bool) $file => md5_file($file),
+                default => null,
+            };
 
             Validator::make($this->data, ['hash' => 'required|string|unique:purchase_invoices,hash'])
                 ->validate();

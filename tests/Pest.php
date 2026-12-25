@@ -11,6 +11,7 @@ use FluxErp\Models\VatRate;
 use FluxErp\Settings\CoreSettings;
 use FluxErp\Settings\SecuritySettings;
 use FluxErp\Tests\BrowserTestCase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 use Pest\Browser\Api\ArrayablePendingAwaitablePage;
 use Pest\Browser\Api\AwaitableWebpage;
@@ -32,6 +33,10 @@ if ($auditLocale = env('TRANSLATION_AUDIT_LOCALE')) {
 pest()
     ->beforeEach(function (): void {
         /** @var $this FluxErp\Tests\TestCase */
+        // Booting the app caches the default models. After a test that alters tables, its rows are still there
+        // at boot and gone once the database is refreshed, so the cached defaults would point to nothing.
+        Cache::memo()->flush();
+
         config([
             'app.debug' => true,
         ]);
@@ -42,6 +47,8 @@ pest()
             'dashboard_time_frame' => TimeFrameEnum::ThisMonth,
             'license_key' => null,
             'formal_salutation' => false,
+            'notification_popups' => true,
+            'show_work_time_corrections' => false,
         ]);
 
         SecuritySettings::fake([
@@ -345,4 +352,30 @@ function grantModelPermissions(FluxErp\Models\FluxAuthenticatable $user, string 
                 $guard
             ))
     );
+}
+
+/**
+ * Stores media on a disk without local paths, like S3: path() only returns the object key.
+ */
+function useRemoteMediaDisk(): void
+{
+    Illuminate\Support\Facades\Storage::extend('remote', function ($app, array $config) {
+        $adapter = new League\Flysystem\Local\LocalFilesystemAdapter($config['root']);
+
+        return new class(new League\Flysystem\Filesystem($adapter), $adapter, $config) extends Illuminate\Filesystem\FilesystemAdapter
+        {
+            public function path($path): string
+            {
+                return $path;
+            }
+        };
+    });
+
+    config([
+        'filesystems.disks.remote' => [
+            'driver' => 'remote',
+            'root' => sys_get_temp_dir() . '/flux-remote-disk-' . getmypid(),
+        ],
+        'media-library.disk_name' => 'remote',
+    ]);
 }

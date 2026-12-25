@@ -70,13 +70,14 @@ class SerialNumberRange extends FluxModel
     // Protected methods
     protected function variables(): array
     {
+        $now = now(config('flux.display_timezone') ?? config('app.timezone'));
         $defaultAttributes = [
-            'current_day' => date('d'),
-            'current_week' => date('W'),
-            'current_month' => date('m'),
-            'current_quarter' => (string) ceil(date('n') / 3),
-            'current_year' => date('Y'),
-            'current_year_short' => date('y'),
+            'current_day' => $now->format('d'),
+            'current_week' => $now->format('W'),
+            'current_month' => $now->format('m'),
+            'current_quarter' => (string) $now->quarter,
+            'current_year' => $now->format('Y'),
+            'current_year_short' => $now->format('y'),
         ];
 
         if (! $this->model_type) {

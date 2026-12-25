@@ -10,7 +10,7 @@ class PageTitle
 {
     public static function forRoute(?Route $route): string
     {
-        $appName = config('app.name', 'Flux ERP');
+        $appName = config('app.name', 'nuxbe');
 
         if (! $route) {
             return $appName;

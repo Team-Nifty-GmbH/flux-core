@@ -106,7 +106,7 @@
             <template x-for="orderPosition in $wire.orderPositions">
                 <x-flux::table.row>
                     <x-flux::table.cell
-                        x-html="orderPosition.name"
+                        x-text="orderPosition.name"
                     ></x-flux::table.cell>
                     <x-flux::table.cell
                         class="text-right"

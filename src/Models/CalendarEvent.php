@@ -11,6 +11,7 @@ use FluxErp\Actions\CalendarEvent\UpdateCalendarEvent;
 use FluxErp\Actions\FluxAction;
 use FluxErp\Casts\MorphTo as MorphToCast;
 use FluxErp\Contracts\Targetable;
+use FluxErp\Enums\CalendarEventStatusEnum;
 use FluxErp\Helpers\Helper;
 use FluxErp\Traits\Model\HasDefaultTargetableColumns;
 use FluxErp\Traits\Model\HasPackageFactory;
@@ -72,6 +73,7 @@ class CalendarEvent extends FluxModel implements HasMedia, Targetable
         return [
             'start' => 'datetime',
             'end' => 'datetime',
+            'status' => CalendarEventStatusEnum::class,
             'repeat_start' => 'datetime',
             'repeat_end' => 'datetime',
             'excluded' => 'array',
@@ -159,10 +161,17 @@ class CalendarEvent extends FluxModel implements HasMedia, Targetable
 
     public function toCalendarEventObject(array $attributes = []): array
     {
+        $extendedProps = array_filter($this->extended_props ?? [], fn (mixed $item) => ! is_array($item));
+
+        // The calendar renders appendTitle as markup, a stored value is plain text.
+        if (is_string(data_get($extendedProps, 'appendTitle'))) {
+            $extendedProps['appendTitle'] = e($extendedProps['appendTitle']);
+        }
+
         $attributes = array_merge(
             [
                 'calendar_type' => $this->calendar()->value('model_type'),
-                'extendedProps' => array_filter($this->extended_props ?? [], fn ($item) => ! is_array($item)),
+                'extendedProps' => $extendedProps,
                 'is_cancelled' => $this->isCancelled,
             ],
             $attributes
@@ -189,6 +198,8 @@ class CalendarEvent extends FluxModel implements HasMedia, Targetable
                 'end' => $this->end?->format('Y-m-d\TH:i:s.u'),
                 'title' => $this->title,
                 'description' => $this->description,
+                'location' => $this->location,
+                'reminder_minutes' => $this->reminder_minutes,
                 'repeat_end' => $this->repeat_end?->format('Y-m-d'),
                 'recurrences' => $this->recurrences,
                 'allDay' => $this->is_all_day,
@@ -196,7 +207,7 @@ class CalendarEvent extends FluxModel implements HasMedia, Targetable
                 'editable' => ! $this->calendar?->is_public && ! $this->isCancelled,
                 'is_editable' => ! $this->calendar?->is_public && ! $this->isCancelled,
                 'is_public' => $this->calendar?->is_public ?? false,
-                'status' => $this->status ?: 'busy',
+                'status' => $this->status?->value ?? CalendarEventStatusEnum::Busy,
                 'interval' => $repeat['interval'] ?? null,
                 'unit' => $repeat['unit'] ?? null,
                 'weekdays' => $repeat['weekdays'] ?? [],

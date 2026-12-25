@@ -11,6 +11,7 @@ use FluxErp\Models\Language;
 use FluxErp\Models\User;
 use FluxErp\Notifications\FcmTestNotification;
 use FluxErp\Notifications\WebPushTestNotification;
+use FluxErp\Settings\CoreSettings;
 use FluxErp\Support\Notification\SubscribableNotification;
 use FluxErp\Traits\Livewire\Actions;
 use FluxErp\Traits\Livewire\WithFileUploads;
@@ -54,6 +55,7 @@ class Profile extends Component
     public function mount(): void
     {
         $this->user->fill(auth()->user());
+        $this->user->notification_popups ??= app(CoreSettings::class)->notification_popups;
 
         $this->avatar = auth()->user()->getFirstMediaUrl('avatar');
 
@@ -252,7 +254,7 @@ class Profile extends Component
     public function onPushError(string $message): void
     {
         $this->toast()
-            ->error($message)
+            ->error(__($message))
             ->send();
     }
 

@@ -17,6 +17,11 @@ return [
 
     'display_timezone' => env('FLUX_DISPLAY_TIMEZONE'),
 
+    'octane' => [
+        // FrankenPHP worker threads per instance. Unset keeps Octane's default (two per CPU).
+        'workers' => env('OCTANE_WORKERS'),
+    ],
+
     'meilisearch' => [
         'timeout' => (int) env('MEILISEARCH_TIMEOUT', 3),
     ],
@@ -43,6 +48,7 @@ return [
     'mail' => [
         'max_message_size' => (int) env('FLUX_MAIL_MAX_MESSAGE_SIZE', 25 * 1024 * 1024),
         'sync_time_budget' => (int) env('FLUX_MAIL_SYNC_TIME_BUDGET', 300),
+        'smtp_timeout' => (int) env('FLUX_MAIL_SMTP_TIMEOUT', 60),
     ],
 
     'vite' => [

@@ -6,6 +6,7 @@ use FluxErp\Models\Communication;
 use FluxErp\Models\Contact;
 use FluxErp\Models\MailAccount;
 use FluxErp\Models\MailFolder;
+use FluxErp\Models\PaymentType;
 use FluxErp\Models\PurchaseInvoice;
 use Illuminate\Validation\ValidationException;
 
@@ -55,6 +56,39 @@ test('creates a purchase invoice from each invoice file of a mail', function ():
         ->toBe([$this->mail->getKey()]);
 });
 
+test('takes the payment type of the sender only when it is valid for purchases', function (bool $isPurchase): void {
+    $paymentType = PaymentType::factory()->create([
+        'is_active' => true,
+        'is_purchase' => $isPurchase,
+        'is_sales' => true,
+    ]);
+    $this->contact->update(['payment_type_id' => $paymentType->getKey(), 'purchase_payment_type_id' => null]);
+    attachInvoiceToMail($this->mail);
+
+    $purchaseInvoices = CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey()])
+        ->validate()
+        ->execute();
+
+    expect($purchaseInvoices)->toHaveCount(1)
+        ->and($purchaseInvoices->first()->payment_type_id)->toBe($isPurchase ? $paymentType->getKey() : null);
+})->with(['purchase' => true, 'sales only' => false]);
+
+test('falls back to the payment type of the sender when the purchase one is inactive', function (): void {
+    $inactive = PaymentType::factory()->create(['is_active' => false, 'is_purchase' => true]);
+    $valid = PaymentType::factory()->create(['is_active' => true, 'is_purchase' => true]);
+    $this->contact->update([
+        'payment_type_id' => $valid->getKey(),
+        'purchase_payment_type_id' => $inactive->getKey(),
+    ]);
+    attachInvoiceToMail($this->mail);
+
+    $purchaseInvoices = CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey()])
+        ->validate()
+        ->execute();
+
+    expect($purchaseInvoices->first()->payment_type_id)->toBe($valid->getKey());
+});
+
 test('refuses a mail that already has a purchase invoice', function (): void {
     attachInvoiceToMail($this->mail);
     CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey()])->validate()->execute();
@@ -101,6 +135,53 @@ test('leaves no purchase invoice behind when its file cannot be stored', functio
     )->toThrow(ValidationException::class, 'could be stored as a purchase invoice');
 
     expect(PurchaseInvoice::withTrashed()->exists())->toBeFalse();
+});
+
+test('names the reason when an attachment was already stored as a purchase invoice', function (): void {
+    attachInvoiceToMail($this->mail);
+    CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey()])->validate()->execute();
+
+    $secondMail = $this->mail->replicate(['uuid', 'message_id', 'message_uid']);
+    $secondMail->save();
+    attachInvoiceToMail($secondMail);
+
+    $errors = [];
+
+    try {
+        CreatePurchaseInvoiceFromMail::make(['id' => $secondMail->getKey()])
+            ->validate()
+            ->execute();
+    } catch (ValidationException $e) {
+        $errors = $e->errors();
+    }
+
+    // The first message stays a translation key of its own, the reasons follow separately.
+    expect($errors)->toBe([
+        'id' => [
+            'No attachment of the mail could be stored as a purchase invoice.',
+            'invoice.pdf: ' . __('validation.unique', ['attribute' => 'hash']),
+        ],
+    ]);
+
+    expect(PurchaseInvoice::query()->count())->toBe(1);
+});
+
+test('names the reason in the language of the user', function (): void {
+    app()->setLocale('de');
+    attachInvoiceToMail($this->mail);
+    file_put_contents($this->mail->getFirstMedia('attachments')->getPath(), 'plain text');
+
+    $errors = [];
+
+    try {
+        CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey()])
+            ->validate()
+            ->execute();
+    } catch (ValidationException $e) {
+        $errors = $e->errors();
+    }
+
+    expect(data_get($errors, 'id.1'))->toBe('invoice.pdf: Die Datei ist ungültig');
 });
 
 test('leaves the activity causer as it was after looking up the sender', function (): void {

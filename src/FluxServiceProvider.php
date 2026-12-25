@@ -26,6 +26,7 @@ use FluxErp\Models\Media;
 use FluxErp\Models\Notification;
 use FluxErp\Models\Permission;
 use FluxErp\Models\Role;
+use FluxErp\Models\Scopes\PayrollRunMediaScope;
 use FluxErp\Models\User;
 use FluxErp\Providers\ActionServiceProvider;
 use FluxErp\Providers\AuthServiceProvider;
@@ -51,10 +52,12 @@ use FluxErp\Support\Flare\CensoringSender;
 use FluxErp\Support\Flare\CensorPersonalData;
 use FluxErp\Support\MediaLibrary\ImageGenerators\Image as ImageGenerator;
 use FluxErp\Support\MediaLibrary\ImageGenerators\Pdf as PdfGenerator;
+use FluxErp\Support\Payroll\PayrollTargetManager;
 use GuzzleHttp\Client;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Bus\Dispatcher;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Contracts\Queue\Factory as QueueFactoryContract;
@@ -123,6 +126,13 @@ class FluxServiceProvider extends ServiceProvider
 
         $this->bootRoutes();
         $this->bootMeilisearchClient();
+        $this->bootSchedule();
+
+        resolve_static(
+            Media::class,
+            'addGlobalScope',
+            ['scope' => app(PayrollRunMediaScope::class)]
+        );
 
         ProductType::register(
             name: 'product',
@@ -158,6 +168,7 @@ class FluxServiceProvider extends ServiceProvider
 
         $this->app->singleton(AssetManager::class);
         $this->app->singleton(MailDriverManager::class);
+        $this->app->singleton(PayrollTargetManager::class);
         $this->app->singleton(ProductTypeManager::class);
         $this->app->singleton(RoleTemplateManager::class);
 
@@ -377,6 +388,17 @@ class FluxServiceProvider extends ServiceProvider
         ], 'flux-docker');
     }
 
+    protected function bootSchedule(): void
+    {
+        // Finishes what the queued runs did not get to, without their time limit
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->command('flux:move-media-to-private-disk')
+                ->dailyAt('03:30')
+                ->withoutOverlapping()
+                ->runInBackground();
+        });
+    }
+
     protected function registerConfig(): void
     {
         config([
@@ -445,6 +467,12 @@ class FluxServiceProvider extends ServiceProvider
                 'scout.queue' => config('flux.scout.queue'),
                 'scout.after_commit' => true,
             ]);
+        }
+
+        // Octane passes octane.caddy.env to FrankenPHP after its own variables, so this wins over
+        // --workers and holds when Forge's Octane integration owns the daemon command.
+        if ($workers = (int) config('flux.octane.workers')) {
+            config(['octane.caddy.env.CADDY_SERVER_WORKER_DIRECTIVE' => 'num ' . $workers]);
         }
 
         if ($this->app->runningInConsole()) {

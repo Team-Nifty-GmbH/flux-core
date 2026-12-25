@@ -13,6 +13,8 @@ use FluxErp\Http\Middleware\SearchModelPermission;
 use FluxErp\Http\Middleware\TrackVisits;
 use FluxErp\Livewire\AbsenceRequest\AbsenceRequest;
 use FluxErp\Livewire\Accounting\DirectDebit;
+use FluxErp\Livewire\Accounting\FixedAsset;
+use FluxErp\Livewire\Accounting\FixedAssets;
 use FluxErp\Livewire\Accounting\LedgerBookings;
 use FluxErp\Livewire\Accounting\Loan;
 use FluxErp\Livewire\Accounting\Loans;
@@ -44,7 +46,9 @@ use FluxErp\Livewire\HumanResources\AttendanceOverview;
 use FluxErp\Livewire\HumanResources\Dashboard as HrDashboard;
 use FluxErp\Livewire\HumanResources\EmployeeDays;
 use FluxErp\Livewire\HumanResources\Employees;
+use FluxErp\Livewire\HumanResources\PayrollRuns;
 use FluxErp\Livewire\HumanResources\WorkTimes;
+use FluxErp\Livewire\HumanResources\WorkTimeSurcharges;
 use FluxErp\Livewire\Lead\Lead;
 use FluxErp\Livewire\Lead\LeadList;
 use FluxErp\Livewire\Mail\Mail;
@@ -57,6 +61,7 @@ use FluxErp\Livewire\Order\CreateChildOrder;
 use FluxErp\Livewire\Order\Order;
 use FluxErp\Livewire\Order\OrderList;
 use FluxErp\Livewire\Order\OrderListByOrderType;
+use FluxErp\Livewire\PayrollRun\PayrollRun;
 use FluxErp\Livewire\Product\ExpiringStockList;
 use FluxErp\Livewire\Product\Product;
 use FluxErp\Livewire\Product\ProductList;
@@ -80,6 +85,7 @@ use FluxErp\Livewire\Settings\Countries;
 use FluxErp\Livewire\Settings\CountryRegions;
 use FluxErp\Livewire\Settings\Currencies;
 use FluxErp\Livewire\Settings\DiscountGroups;
+use FluxErp\Livewire\Settings\DocumentTypes;
 use FluxErp\Livewire\Settings\EmailTemplates;
 use FluxErp\Livewire\Settings\EmployeeDepartments;
 use FluxErp\Livewire\Settings\FailedJobs;
@@ -128,9 +134,11 @@ use FluxErp\Livewire\Settings\Users;
 use FluxErp\Livewire\Settings\VacationBlackouts;
 use FluxErp\Livewire\Settings\VacationCarryoverRules;
 use FluxErp\Livewire\Settings\VatRates;
+use FluxErp\Livewire\Settings\WageTypes;
 use FluxErp\Livewire\Settings\Warehouses;
 use FluxErp\Livewire\Settings\WorkTimeModel;
 use FluxErp\Livewire\Settings\WorkTimeModels;
+use FluxErp\Livewire\Settings\WorkTimeSurchargeTypes;
 use FluxErp\Livewire\Settings\WorkTimeTypes;
 use FluxErp\Livewire\Task\Task;
 use FluxErp\Livewire\Task\TaskList;
@@ -305,12 +313,22 @@ Route::middleware('web')
                             ->name('my-employee-profile.my-absence-request')
                             ->metadata(['model' => 'absence_request']);
 
+                        Route::get('/payroll-runs', PayrollRuns::class)->name('payroll-runs');
+                        Route::get('/payroll-runs/{id}', PayrollRun::class)->where('id', '[0-9]+')
+                            ->name('payroll-runs.show')
+                            ->metadata(['model' => 'payroll_run']);
+
+                        Route::get('/work-time-surcharges', WorkTimeSurcharges::class)->name('work-time-surcharges');
                         Route::get('/work-times', WorkTimes::class)->name('work-times');
                     });
 
                 Route::name('accounting.')->prefix('accounting')
                     ->group(function (): void {
                         Route::get('/commissions', CommissionList::class)->name('commissions');
+                        Route::get('/fixed-assets', FixedAssets::class)->name('fixed-assets');
+                        Route::get('/fixed-assets/{id}', FixedAsset::class)->where('id', '[0-9]+')
+                            ->name('fixed-assets.id')
+                            ->metadata(['model' => 'fixed_asset']);
                         Route::get('/ledger-bookings', LedgerBookings::class)->name('ledger-bookings');
                         Route::get('/loans', Loans::class)->name('loans');
                         Route::get('/loans/{id}', Loan::class)->where('id', '[0-9]+')->name('loans.id')
@@ -345,6 +363,7 @@ Route::middleware('web')
                         Route::get('/country-regions', CountryRegions::class)->name('country-regions');
                         Route::get('/currencies', Currencies::class)->name('currencies');
                         Route::get('/discount-groups', DiscountGroups::class)->name('discount-groups');
+                        Route::get('/document-types', DocumentTypes::class)->name('document-types');
                         Route::get('/email-templates', EmailTemplates::class)->name('email-templates');
                         Route::get('/employee-departments', EmployeeDepartments::class)->name('employee-departments');
                         Route::get('/failed-jobs', FailedJobs::class)->name('failed-jobs');
@@ -391,10 +410,12 @@ Route::middleware('web')
                         Route::get('/vacation-blackouts', VacationBlackouts::class)->name('vacation-blackouts');
                         Route::get('/vacation-carryover-rules', VacationCarryoverRules::class)->name('vacation-carryover-rules');
                         Route::get('/vat-rates', VatRates::class)->name('vat-rates');
+                        Route::get('/wage-types', WageTypes::class)->name('wage-types');
                         Route::get('/warehouses', Warehouses::class)->name('warehouses');
                         Route::get('/work-time-model/{id}', WorkTimeModel::class)->where('id', '[0-9]+')->name('work-time-model')
                             ->metadata(['model' => 'work_time_model']);
                         Route::get('/work-time-models', WorkTimeModels::class)->name('work-time-models');
+                        Route::get('/work-time-surcharge-types', WorkTimeSurchargeTypes::class)->name('work-time-surcharge-types');
                         Route::get('/work-time-types', WorkTimeTypes::class)->name('work-time-types');
                     });
 
@@ -414,7 +435,7 @@ Route::middleware('web')
             })->name('media');
         });
 
-        Route::middleware('auth:web')->group(function (): void {
+        Route::middleware(['auth:web', '2fa.setup'])->group(function (): void {
             Route::post('/search/mentionable', MentionableSearchController::class)
                 ->name('search.mentionable');
             Route::any('/search/{model?}', SearchController::class)

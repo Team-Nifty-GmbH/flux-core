@@ -27,6 +27,7 @@ class PaymentRun extends FluxModel
             'sepa_mandate_type_enum' => SepaMandateTypeEnum::class,
             'instructed_execution_date' => 'date',
             'is_instant_payment' => 'boolean',
+            'is_single_booking' => 'boolean',
             'total_amount' => Money::class,
         ];
     }

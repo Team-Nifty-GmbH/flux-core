@@ -5,10 +5,12 @@ use FluxErp\Models\Permission;
 use FluxErp\Models\Role;
 use FluxErp\Notifications\NewActionPermissionsNotification;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Notifications\Channels\DatabaseChannel;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Route;
 
 test('creates a permission for every action, model, route, widget, tab and print view', function (): void {
     Artisan::call(InitPermissions::class);
@@ -98,4 +100,45 @@ test('does not notify on a fresh install', function (): void {
     expect(Artisan::call(InitPermissions::class))->toBe(0);
 
     Notification::assertNothingSent();
+});
+
+test('init:permissions tells package routes from core routes behind a symlinked vendor', function (): void {
+    $files = app(Filesystem::class);
+    $site = realpath(sys_get_temp_dir()) . '/' . uniqid('staged-deploy-');
+    $release = $site . '/.vendor-20261223003217';
+    $classes = [
+        'PackagePage' . uniqid() => $release . '/team-nifty-gmbh/some-package',
+        'CorePage' . uniqid() => $release . '/team-nifty-gmbh/flux-erp',
+    ];
+    [$package, $core] = array_keys($classes);
+
+    foreach ($classes as $class => $directory) {
+        $files->ensureDirectoryExists($directory);
+        $files->put(
+            $directory . '/' . $class . '.php',
+            '<?php class ' . $class . ' { public function __invoke() {} }'
+        );
+        require $directory . '/' . $class . '.php';
+    }
+    symlink($release, $site . '/vendor');
+
+    Route::middleware(['web', 'auth:web'])->group(function () use ($package, $core): void {
+        Route::get('/staged/personal', $package);
+        Route::get('/staged/guarded', $package)->middleware('permission');
+        Route::get('/staged/core', $core);
+    });
+    Permission::findOrCreate('staged.personal.get', 'web');
+
+    $basePath = base_path();
+    app()->setBasePath($site);
+
+    try {
+        Artisan::call(InitPermissions::class);
+    } finally {
+        app()->setBasePath($basePath);
+        $files->deleteDirectory($site);
+    }
+
+    expect(Permission::query()->where('name', 'like', 'staged.%')->pluck('name')->all())
+        ->toEqualCanonicalizing(['staged.guarded.get', 'staged.core.get']);
 });

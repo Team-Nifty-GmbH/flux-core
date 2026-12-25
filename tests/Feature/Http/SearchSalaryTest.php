@@ -4,10 +4,18 @@ use FluxErp\Enums\PaymentIntervalEnum;
 use FluxErp\Models\Activity;
 use FluxErp\Models\Employee;
 use FluxErp\Models\EmployeeDepartment;
+use FluxErp\Models\PayrollRun;
+use FluxErp\Models\PayrollRunAbsence;
+use FluxErp\Models\PayrollRunLine;
+use FluxErp\Models\Permission;
 use FluxErp\Models\SalaryComponent;
+use FluxErp\Models\WageType;
 use Illuminate\Support\Facades\DB;
 
 beforeEach(function (): void {
+    // the salary guard has to hold for users who may read personnel data as well
+    $this->user->givePermissionTo(Permission::findOrCreate('search.personnel-data', 'web'));
+
     $this->employee = app(Employee::class)->create([
         'tenant_id' => $this->dbTenant->getKey(),
         'firstname' => 'Test',
@@ -261,4 +269,36 @@ test('logged changes are dropped when the search selects no subject type', funct
     expect($response->getContent())
         ->toContain('kept')
         ->not->toContain('base_salary');
+});
+
+test('payroll data is not searchable', function (string $model, string $column): void {
+    $this->post(route('search', $model), [
+        'selected' => [1],
+        'option-value' => $column,
+        'searchFields' => [$column],
+    ])
+        ->assertForbidden();
+})
+    ->with([
+        [PayrollRun::class, 'state'],
+        [PayrollRunLine::class, 'payroll_run_id'],
+        [PayrollRunAbsence::class, 'payroll_run_id'],
+    ]);
+
+test('a model excluded from search is not reachable through a relation', function (): void {
+    WageType::resolveRelationUsing(
+        'testComponents',
+        fn (WageType $wageType) => $wageType->hasMany(SalaryComponent::class)
+    );
+
+    $this->post(route('search', WageType::class), [
+        'search' => '',
+        'searchFields' => ['name'],
+        'with' => ['testComponents'],
+    ])
+        ->assertForbidden();
+});
+
+test('a wage type offers no relation to the salary components', function (): void {
+    expect(method_exists(WageType::class, 'salaryComponents'))->toBeFalse();
 });

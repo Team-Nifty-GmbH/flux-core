@@ -22,7 +22,9 @@ class WorkTimeModel extends FluxModel
     {
         return [
             'overtime_compensation' => OvertimeCompensationEnum::class,
+            'break_rules' => 'array',
             'has_fixed_hours' => 'boolean',
+            'has_flexible_work_days' => 'boolean',
             'is_active' => 'boolean',
         ];
     }
@@ -40,6 +42,56 @@ class WorkTimeModel extends FluxModel
     }
 
     // Public methods
+    /**
+     * Returns the break in milliseconds that has to be deducted on top of the stamped
+     * breaks so the break rules are met. Each rule is the total break of the day once
+     * the work time exceeds its after_hours, rules are not added up: the highest rule
+     * reached applies, and a higher threshold never requires less than a lower one.
+     * The deduction is the smallest one that leaves no rule unmet, so it never pushes
+     * the work time below the threshold of a rule it does not need.
+     */
+    public function calculateAutomaticBreakMs(int $workMs, int $stampedBreakMs): int
+    {
+        if (! $this->break_rules || $workMs <= 0) {
+            return 0;
+        }
+
+        $tiers = collect($this->break_rules)
+            ->map(fn (array $rule): array => [
+                'after_ms' => (int) bcmul(data_get($rule, 'after_hours'), 3600000, 0),
+                'required_ms' => (int) bcceil(
+                    data_get($rule, 'is_percentage')
+                        ? bcdiv(bcmul($workMs, data_get($rule, 'value'), 9), 100, 9)
+                        : bcmul(data_get($rule, 'value'), 60000, 9)
+                ),
+            ])
+            ->sortBy('after_ms')
+            ->values()
+            ->prepend(['after_ms' => null, 'required_ms' => 0]);
+
+        $deductions = [];
+        $requiredMs = 0;
+        foreach ($tiers as $index => $tier) {
+            $requiredMs = max($requiredMs, $tier['required_ms']);
+            $upperMs = data_get($tiers, ($index + 1) . '.after_ms');
+            $deduction = max(
+                0,
+                $requiredMs - $stampedBreakMs,
+                is_null($upperMs) ? 0 : $workMs - $upperMs
+            );
+
+            // The work time left after the deduction has to stay in this tier.
+            if (
+                is_null($tier['after_ms'])
+                || $deduction < $workMs - $tier['after_ms']
+            ) {
+                $deductions[] = $deduction;
+            }
+        }
+
+        return min($deductions);
+    }
+
     public function getDailyWorkHours(?Carbon $date = null, ?CarbonInterface $cycleStartsAt = null): string
     {
         if (! $this->has_fixed_hours) {
@@ -57,7 +109,7 @@ class WorkTimeModel extends FluxModel
             return $scheduledHours;
         }
 
-        if ($date && $this->schedules()->exists()) {
+        if ($date && ! $this->has_flexible_work_days && $this->schedules()->exists()) {
             return 0;
         }
 
@@ -74,6 +126,10 @@ class WorkTimeModel extends FluxModel
 
     public function getSchedule(CarbonInterface $date, ?CarbonInterface $cycleStartsAt = null): ?WorkTimeModelSchedule
     {
+        if ($this->has_flexible_work_days) {
+            return null;
+        }
+
         return $this->schedules()
             ->when(
                 $this->cycle_weeks > 1,

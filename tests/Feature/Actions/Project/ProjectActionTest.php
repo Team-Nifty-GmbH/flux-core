@@ -204,3 +204,40 @@ test('the main order check also holds for ids sent as strings', function (): voi
         'supplementary_orders'
     );
 });
+
+test('a project without contact accepts supplementary orders of any contact', function (): void {
+    $project = Project::factory()->create(['tenant_id' => $this->dbTenant->getKey(), 'contact_id' => null]);
+    $first = createOrderForContact(
+        Contact::factory()->hasAttached(factory: $this->dbTenant, relationship: 'tenants')->create()
+    );
+    $second = createOrderForContact(
+        Contact::factory()->hasAttached(factory: $this->dbTenant, relationship: 'tenants')->create()
+    );
+
+    UpdateProject::make([
+        'id' => $project->getKey(),
+        'supplementary_orders' => [$first->getKey(), $second->getKey()],
+    ])->validate()->execute();
+
+    expect($project->supplementaryOrders()->count())->toBe(2);
+});
+
+test('a project without contact can be saved while orders of several contacts are attached', function (): void {
+    $project = Project::factory()->create(['tenant_id' => $this->dbTenant->getKey(), 'contact_id' => null]);
+    $project->supplementaryOrders()->attach([
+        createOrderForContact(
+            Contact::factory()->hasAttached(factory: $this->dbTenant, relationship: 'tenants')->create()
+        )->getKey(),
+        createOrderForContact(
+            Contact::factory()->hasAttached(factory: $this->dbTenant, relationship: 'tenants')->create()
+        )->getKey(),
+    ]);
+
+    UpdateProject::make([
+        'id' => $project->getKey(),
+        'contact_id' => null,
+        'name' => 'Renamed',
+    ])->validate()->execute();
+
+    expect($project->refresh()->name)->toBe('Renamed');
+});

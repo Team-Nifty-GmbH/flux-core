@@ -70,10 +70,10 @@
                                         >
                                             @section('left-side-bar.address-list.address')
                                                 <p
-                                                    class="first-line:font-semibold"
-                                                    x-html="
+                                                    class="whitespace-pre-line first-line:font-semibold"
+                                                    x-text="
                                                         addressItem.postal_address.join(
-                                                            '<br>',
+                                                            '\n',
                                                         )
                                                     "
                                                 ></p>
