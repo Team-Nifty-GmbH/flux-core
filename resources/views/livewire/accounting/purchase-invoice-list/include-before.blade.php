@@ -351,6 +351,7 @@
                                                 $event.detail.select?.id,
                                             )
                                         "
+                                        x-on:remove="$wire.fillFromLayOutUser()"
                                         wire:model="purchaseInvoiceForm.lay_out_user_id"
                                         select="label:label|value:id"
                                         unfiltered

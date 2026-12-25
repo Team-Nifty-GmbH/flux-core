@@ -231,9 +231,12 @@ class PurchaseInvoiceList extends BaseDataTable
             return;
         }
 
-        $user = resolve_static(User::class, 'query')
-            ->whereKey($userId)
-            ->first(['id', 'iban', 'account_holder', 'bank_name', 'bic']);
+        $user = is_null($userId)
+            ? null
+            : resolve_static(User::class, 'query')
+                ->whereKey($userId)
+                ->where('is_active', true)
+                ->first(['id', 'iban', 'account_holder', 'bank_name', 'bic']);
 
         $this->purchaseInvoiceForm->iban = $user?->iban;
         $this->purchaseInvoiceForm->account_holder = $user?->account_holder;
