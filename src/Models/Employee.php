@@ -205,6 +205,12 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
     }
 
     // Public methods
+    public function allowsMediaAccess(): bool
+    {
+        return $this->user_id === auth()->id()
+            || user_can_access_route('human-resources.employees.id');
+    }
+
     public function getAvatarUrl(): ?string
     {
         return $this->getFirstMediaUrl('avatar', 'thumb')

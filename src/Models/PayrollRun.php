@@ -47,6 +47,11 @@ class PayrollRun extends FluxModel implements ExcludedFromSearch, HasMedia
         return $this->belongsTo(Tenant::class);
     }
 
+    public function allowsMediaAccess(): bool
+    {
+        return user_can_access_route('human-resources.payroll-runs.show');
+    }
+
     public function employeeQuery(): Builder
     {
         return resolve_static(Employee::class, 'query')

@@ -211,6 +211,11 @@ class Lead extends FluxModel implements Calendarable, HasMedia, InteractsWithDat
     }
 
     // Public methods
+    public function allowsMediaAccess(): bool
+    {
+        return user_can_access_route('sales.lead.id');
+    }
+
     public function broadcastOn(string $event): array
     {
         return array_merge(

@@ -5,6 +5,7 @@ namespace FluxErp\Models;
 use FluxErp\Contracts\IsSubscribable;
 use FluxErp\Contracts\MentionsContent;
 use FluxErp\Support\Html\RichTextSanitizer;
+use FluxErp\Support\MediaLibrary\MediaAccess;
 use FluxErp\Traits\Model\HasPackageFactory;
 use FluxErp\Traits\Model\HasParentChildRelations;
 use FluxErp\Traits\Model\HasUserModification;
@@ -83,6 +84,15 @@ class Comment extends FluxModel implements HasMedia, IsSubscribable, MentionsCon
     }
 
     // Public methods
+    public function allowsMediaAccess(): bool
+    {
+        return resolve_static(
+            MediaAccess::class,
+            'allowsRecord',
+            ['modelType' => $this->model_type, 'modelId' => $this->model_id]
+        );
+    }
+
     public function broadcastOn(string $event): array
     {
         return array_merge(

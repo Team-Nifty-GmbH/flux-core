@@ -183,6 +183,12 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
     }
 
     // Public methods
+    public function allowsMediaAccess(): bool
+    {
+        return $this->employee?->user_id === auth()->id()
+            || user_can_access_route('human-resources.absence-requests.show');
+    }
+
     public function calculateWorkDaysAffected(
         ?Carbon $date = null,
         bool $applyDeduction = true

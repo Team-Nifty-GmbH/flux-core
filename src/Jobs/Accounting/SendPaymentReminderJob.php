@@ -114,6 +114,7 @@ class SendPaymentReminderJob implements ShouldQueue
                 ],
             ],
         ])
+            ->force()
             ->validate()
             ->execute();
 

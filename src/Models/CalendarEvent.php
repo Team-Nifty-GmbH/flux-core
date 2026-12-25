@@ -13,6 +13,7 @@ use FluxErp\Casts\MorphTo as MorphToCast;
 use FluxErp\Contracts\Targetable;
 use FluxErp\Enums\CalendarEventStatusEnum;
 use FluxErp\Helpers\Helper;
+use FluxErp\Support\MediaLibrary\MediaAccess;
 use FluxErp\Traits\Model\HasDefaultTargetableColumns;
 use FluxErp\Traits\Model\HasPackageFactory;
 use FluxErp\Traits\Model\HasUserModification;
@@ -100,6 +101,19 @@ class CalendarEvent extends FluxModel implements HasMedia, Targetable
     }
 
     // Public methods
+    public function allowsMediaAccess(): bool
+    {
+        return resolve_static(static::class, 'query')
+            ->whereKey($this->getKey())
+            ->readable()
+            ->exists()
+            || ($this->model_type && resolve_static(
+                MediaAccess::class,
+                'allowsRecord',
+                ['modelType' => $this->model_type, 'modelId' => $this->model_id]
+            ));
+    }
+
     public function fromCalendarEventObject(array $calendarEvent): static
     {
         $mappedArray = [];

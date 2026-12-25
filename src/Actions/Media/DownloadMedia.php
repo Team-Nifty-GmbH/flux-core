@@ -6,6 +6,7 @@ use FluxErp\Actions\FluxAction;
 use FluxErp\Models\Media;
 use FluxErp\Rulesets\Media\DownloadMediaRuleset;
 use FluxErp\Support\MediaLibrary\ContentDisposition;
+use FluxErp\Support\MediaLibrary\MediaAccess;
 use FluxErp\Support\MediaLibrary\StreamedFile;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Storage;
@@ -94,6 +95,13 @@ class DownloadMedia extends FluxAction
         }
 
         if (! auth()->check() && $media->disk !== 'public') {
+            throw UnauthorizedException::forPermissions(['action.' . static::name()]);
+        }
+
+        if (
+            resolve_static(MediaAccess::class, 'appliesToUser')
+            && ! resolve_static(MediaAccess::class, 'allows', ['media' => $media])
+        ) {
             throw UnauthorizedException::forPermissions(['action.' . static::name()]);
         }
 

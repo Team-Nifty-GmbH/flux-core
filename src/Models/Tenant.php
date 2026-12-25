@@ -77,6 +77,14 @@ class Tenant extends FluxModel implements HasMedia
     }
 
     // Public methods
+    /**
+     * Its users see the logo and the letterhead, the tenant scope hides the others.
+     */
+    public function allowsMediaAccess(): bool
+    {
+        return true;
+    }
+
     public function registerMediaCollections(): void
     {
         $this->addMediaCollection('logo')

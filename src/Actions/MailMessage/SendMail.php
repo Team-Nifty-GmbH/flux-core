@@ -11,6 +11,7 @@ use FluxErp\Models\EmailTemplate;
 use FluxErp\Models\MailAccount;
 use FluxErp\Rules\MediaSource;
 use FluxErp\Rulesets\MailMessage\SendMailRuleset;
+use FluxErp\Support\MediaLibrary\MediaAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Mail;
@@ -20,6 +21,7 @@ use Illuminate\Validation\ValidationException;
 use Laravel\SerializableClosure\SerializableClosure;
 use Laravel\SerializableClosure\Serializers\Signed;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
+use Spatie\Permission\Exceptions\UnauthorizedException;
 use Throwable;
 
 class SendMail extends DispatchableFluxAction
@@ -30,6 +32,8 @@ class SendMail extends DispatchableFluxAction
         'html_body',
         'text_body',
     ];
+
+    protected bool $force = false;
 
     public static function models(): array
     {
@@ -44,6 +48,14 @@ class SendMail extends DispatchableFluxAction
     public function forCommunication(Communication $communication): static
     {
         $this->communicationId = $communication->getKey();
+
+        return $this;
+    }
+
+    // for files the system picked itself, never for ids from a request
+    public function force(bool $force = true): static
+    {
+        $this->force = $force;
 
         return $this;
     }
@@ -271,6 +283,31 @@ class SendMail extends DispatchableFluxAction
                     ? $bladeParameters->getClosure()()
                     : $bladeParameters ?? []
             );
+        }
+
+        $mediaIds = [];
+        foreach ($this->getData('attachments') ?? [] as $key => $attachment) {
+            $id = is_array($attachment) ? data_get($attachment, 'id') : $attachment;
+
+            // the database would read "5x" and true as numbers as well
+            if (is_array($attachment) && $id && ! is_int($id) && ! (is_string($id) && ctype_digit($id))) {
+                throw ValidationException::withMessages([
+                    'attachments.' . $key . '.id' => ['The attachment is not a valid file.'],
+                ])
+                    ->errorBag('sendMail');
+            }
+
+            if ($id && (is_int($id) || is_array($attachment))) {
+                $mediaIds[] = (int) $id;
+            }
+        }
+
+        if (
+            $mediaIds
+            && ! $this->force
+            && ! resolve_static(MediaAccess::class, 'allowsKeys', ['keys' => $mediaIds])
+        ) {
+            throw UnauthorizedException::forPermissions(['action.' . static::name()]);
         }
 
         // a path is attached as it is, so it may only point at a staged upload

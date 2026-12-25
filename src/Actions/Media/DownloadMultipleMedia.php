@@ -7,7 +7,9 @@ use FluxErp\Models\Media;
 use FluxErp\Models\MediaFolder;
 use FluxErp\Rulesets\Media\DownloadMultipleMediaRuleset;
 use FluxErp\Support\MediaLibrary\FluxMediaStream;
+use FluxErp\Support\MediaLibrary\MediaAccess;
 use Illuminate\Support\Str;
+use Spatie\Permission\Exceptions\UnauthorizedException;
 
 class DownloadMultipleMedia extends FluxAction
 {
@@ -75,5 +77,44 @@ class DownloadMultipleMedia extends FluxAction
 
             $this->data['media_folders'] = array_values($mediaFolders);
         }
+
+        if (resolve_static(MediaAccess::class, 'appliesToUser') && ! $this->allowsMedia()) {
+            throw UnauthorizedException::forPermissions(['action.' . static::name()]);
+        }
+    }
+
+    protected function allowsMedia(): bool
+    {
+        if (! resolve_static(MediaAccess::class, 'allowsKeys', ['keys' => $this->getData('media') ?? []])) {
+            return false;
+        }
+
+        if (! $folderIds = $this->getData('media_folders')) {
+            return true;
+        }
+
+        if ($this->getData('with_subfolders')) {
+            // a subfolder follows the folders above it, unless it hangs on a record of its own
+            $folderIds = resolve_static(MediaFolder::class, 'query')
+                ->whereKey($folderIds)
+                ->get()
+                ->flatMap(fn (MediaFolder $folder): array => $folder->getAllDescendantsQuery()
+                    ->whereHas('mediaFolderModel')
+                    ->pluck('id')
+                    ->all()
+                )
+                ->merge($folderIds)
+                ->unique()
+                ->all();
+        }
+
+        return array_all(
+            $folderIds,
+            fn (int|string $id): bool => resolve_static(
+                MediaAccess::class,
+                'allowsRecord',
+                ['modelType' => morph_alias(MediaFolder::class), 'modelId' => $id]
+            )
+        );
     }
 }

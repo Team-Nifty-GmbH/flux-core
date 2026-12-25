@@ -42,6 +42,14 @@ class EmailTemplate extends FluxModel implements HasMedia, InteractsWithDataTabl
     }
 
     // Public methods
+    /**
+     * Everybody who writes a mail picks from the templates and sends their files.
+     */
+    public function allowsMediaAccess(): bool
+    {
+        return true;
+    }
+
     public function getAvatarUrl(): ?string
     {
         return null;
