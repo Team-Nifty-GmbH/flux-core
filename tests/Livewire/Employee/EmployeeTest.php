@@ -222,3 +222,22 @@ test('stores an uploaded photo as the avatar of the employee', function (): void
     expect($media?->file_name)->toBe('photo.jpg')
         ->and($component->get('avatar'))->toBe($employee->getAvatarUrl());
 });
+
+test('does not store a file that is not an image as the avatar of the employee', function (): void {
+    Storage::fake('public');
+    Storage::fake('local');
+
+    $employee = app(EmployeeModel::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'user_id' => $this->user->getKey(),
+        'firstname' => 'Test',
+        'lastname' => 'Employee',
+        'is_active' => true,
+    ]);
+
+    Livewire::test(Employee::class, ['id' => $employee->getKey()])
+        ->set('avatar', UploadedFile::fake()->createWithContent('notes.txt', 'plain text'))
+        ->assertOk();
+
+    expect($employee->refresh()->getFirstMedia('avatar'))->toBeNull();
+});
