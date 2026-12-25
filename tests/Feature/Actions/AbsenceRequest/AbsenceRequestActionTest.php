@@ -5,6 +5,7 @@ use FluxErp\Actions\AbsenceRequest\DeleteAbsenceRequest;
 use FluxErp\Actions\AbsenceType\CreateAbsenceType;
 use FluxErp\Actions\Employee\CreateEmployee;
 use FluxErp\Actions\WorkTimeModel\CreateWorkTimeModel;
+use FluxErp\Enums\AbsenceRequestStateEnum;
 
 beforeEach(function (): void {
     $wtm = CreateWorkTimeModel::make([
@@ -50,6 +51,21 @@ test('create absence request', function (): void {
         ->employee_id->toBe($this->employee->getKey())
         ->absence_type_id->toBe($this->absenceType->getKey());
 });
+
+test('create absence request without a state is pending', function (array $state): void {
+    $request = CreateAbsenceRequest::make(array_merge([
+        'absence_type_id' => $this->absenceType->getKey(),
+        'employee_id' => $this->employee->getKey(),
+        'day_part' => 'full_day',
+        'start_date' => '2026-07-01',
+        'end_date' => '2026-07-05',
+    ], $state))->validate()->execute();
+
+    expect($request->state)->toBe(AbsenceRequestStateEnum::Pending);
+})->with([
+    'cleared' => [['state' => null]],
+    'missing' => [[]],
+]);
 
 test('create absence request requires absence_type employee day_part dates', function (): void {
     CreateAbsenceRequest::assertValidationErrors([], [
