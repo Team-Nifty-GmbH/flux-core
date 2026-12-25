@@ -236,7 +236,7 @@ class MailAccount extends FluxModel
             'host' => $this->smtp_host,
             'port' => $this->smtp_port,
             'encryption' => $this->smtp_encryption,
-            'timeout' => config('flux.mail.smtp_timeout', 30),
+            'timeout' => config('flux.mail.smtp_timeout') ?: 60,
             'from_address' => $this->smtp_email,
             'from_name' => $fromName,
         ];

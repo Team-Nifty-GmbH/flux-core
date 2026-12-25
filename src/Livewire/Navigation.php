@@ -98,7 +98,7 @@ class Navigation extends Component
 
         $user->unreadNotifications()
             ->whereIn(DB::raw('JSON_UNQUOTE(' . static::NOTIFICATION_ROUTE_SQL . ')'), $routes)
-            ->whereRaw('NOT (' . static::NOTIFICATION_INDICATOR_SQL . " <=> CAST('false' AS JSON))")
+            ->whereRaw('NOT (CAST(' . static::NOTIFICATION_INDICATOR_SQL . " AS CHAR) <=> 'false')")
             ->update(['read_at' => now()]);
 
         $this->dispatch('notifications-changed');

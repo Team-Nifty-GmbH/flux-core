@@ -68,6 +68,7 @@ class UpdateWorkTime extends FluxAction
                 ->where('is_daily_work_time', true)
                 ->where('is_locked', false)
                 ->where('is_pause', true)
+                ->whereNull('ended_at')
                 ->latest()
                 ->first();
 
@@ -96,7 +97,7 @@ class UpdateWorkTime extends FluxAction
                         return;
                     }
 
-                    $workTime->ended_at = now()->toDateTimeString();
+                    $workTime->ended_at ??= now()->toDateTimeString();
                     $workTime->is_locked = true;
                     UpdateWorkTime::make($workTime->toArray())->execute();
                 });

@@ -18,15 +18,19 @@ function smtpStreamTimeout(): float
         ->getTimeout();
 }
 
-test('the smtp connection of a mail account gives up after thirty seconds', function (): void {
-    expect(config('flux.mail.smtp_timeout'))->toBe(30)
-        ->and(smtpStreamTimeout())->toBe(30.0);
+test('the smtp connection of a mail account gives up after sixty seconds', function (): void {
+    expect(config('flux.mail.smtp_timeout'))->toBe(60)
+        ->and(smtpStreamTimeout())->toBe(60.0);
 });
 
-test('the smtp connection of a mail account falls back to thirty seconds without a config value', function (): void {
+test('the smtp connection of a mail account falls back to sixty seconds without a config value', function (): void {
     config(['flux.mail' => Arr::except(config('flux.mail'), 'smtp_timeout')]);
 
-    expect(smtpStreamTimeout())->toBe(30.0);
+    expect(smtpStreamTimeout())->toBe(60.0);
+
+    config(['flux.mail.smtp_timeout' => 0]);
+
+    expect(smtpStreamTimeout())->toBe(60.0);
 });
 
 test('the smtp timeout of a mail account can be configured', function (): void {

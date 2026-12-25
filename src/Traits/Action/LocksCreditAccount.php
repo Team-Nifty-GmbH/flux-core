@@ -11,6 +11,9 @@ trait LocksCreditAccount
      * Locks the credit account of a booking before the booking itself is locked or written, the same
      * order CreateTransaction uses. Returns null when the booking has no live credit account, its
      * balance is not recalculated then.
+     *
+     * An action that writes a booking itself has to lock the account first as well, otherwise it can
+     * deadlock with a parallel booking on the same account.
      */
     protected function lockCreditAccount(int $transactionId): ?int
     {

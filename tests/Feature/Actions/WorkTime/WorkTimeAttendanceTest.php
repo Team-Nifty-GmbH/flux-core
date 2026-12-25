@@ -99,6 +99,42 @@ test('a daily work time ending up to two minutes ahead ends now', function (): v
     ])->validate())->toThrow(ValidationException::class);
 });
 
+test('a pause that has already ended keeps its times when the work day is closed', function (): void {
+    $workDay = WorkTime::factory()->create([
+        'user_id' => $this->user->getKey(),
+        'started_at' => '2026-12-02 06:00:00',
+        'ended_at' => null,
+        'paused_time_ms' => 0,
+        'is_daily_work_time' => true,
+        'is_locked' => false,
+        'is_pause' => false,
+    ]);
+    $pause = WorkTime::factory()->create([
+        'user_id' => $this->user->getKey(),
+        'parent_id' => $workDay->getKey(),
+        'started_at' => '2026-12-02 07:00:00',
+        'ended_at' => '2026-12-02 07:30:00',
+        'paused_time_ms' => 0,
+        'is_daily_work_time' => true,
+        'is_locked' => false,
+        'is_pause' => true,
+    ]);
+
+    $closed = UpdateWorkTime::make([
+        'id' => $workDay->getKey(),
+        'ended_at' => '2026-12-02 10:00:00',
+        'is_locked' => true,
+    ])->validate()->execute();
+
+    $pause = WorkTime::query()->whereKey($pause->getKey())->first();
+
+    expect($closed->ended_at->toDateTimeString())->toBe('2026-12-02 10:00:00')
+        ->and($pause)->not->toBeNull()
+        ->and($pause->ended_at->toDateTimeString())->toBe('2026-12-02 07:30:00')
+        ->and($pause->is_locked)->toBeTrue()
+        ->and((int) $pause->total_time_ms)->toBe(-1800000);
+});
+
 test('the locked work time permissions keep past and future times', function (): void {
     $this->user->givePermissionTo([$this->lockedCreatePermission, $this->lockedUpdatePermission]);
 
