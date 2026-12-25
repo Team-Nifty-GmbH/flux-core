@@ -4,6 +4,8 @@ use FluxErp\Livewire\Employee\Employee;
 use FluxErp\Livewire\Forms\EmployeeForm;
 use FluxErp\Models\Employee as EmployeeModel;
 use FluxErp\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 test('renders successfully', function (): void {
@@ -196,4 +198,27 @@ test('every field on the general tab is bound to a property of the employee form
         ->assertReturned(true);
 
     expect($employee->refresh()->phone_mobile)->toEqual('+49 170 1234567');
+});
+
+test('stores an uploaded photo as the avatar of the employee', function (): void {
+    Storage::fake('public');
+    Storage::fake('local');
+
+    $employee = app(EmployeeModel::class)->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'user_id' => $this->user->getKey(),
+        'firstname' => 'Test',
+        'lastname' => 'Employee',
+        'is_active' => true,
+    ]);
+
+    $component = Livewire::test(Employee::class, ['id' => $employee->getKey()])
+        ->set('avatar', UploadedFile::fake()->image('photo.jpg'))
+        ->assertOk()
+        ->assertHasNoErrors();
+
+    $media = $employee->refresh()->getFirstMedia('avatar');
+
+    expect($media?->file_name)->toBe('photo.jpg')
+        ->and($component->get('avatar'))->toBe($employee->getAvatarUrl());
 });
