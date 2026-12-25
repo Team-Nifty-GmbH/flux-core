@@ -134,7 +134,8 @@ document.addEventListener('livewire:init', () => {
         });
     });
 
-    Livewire.directive('flux-confirm', ({ el, directive, component, cleanup }) => {
+    Livewire.directive('flux-confirm', (context) => {
+        const { el, directive, component, cleanup } = context;
         let type = directive.modifiers.includes('type')
             ? directive.modifiers[directive.modifiers.indexOf('type') + 1]
             : 'info';
