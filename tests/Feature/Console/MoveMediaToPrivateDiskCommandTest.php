@@ -19,6 +19,7 @@ use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +34,7 @@ beforeEach(function (): void {
     config([
         'media-library.disk_name' => 'public',
         'media-library.queue_conversions_by_default' => false,
+        'queue.default' => 'sync',
     ]);
 
     $this->order = orderForMediaMove();
@@ -379,19 +381,19 @@ test('the update leaves moving off when there are files and on when there are no
     $migration = require flux_path(
         'database/settings/2026_12_25_000001_add_move_media_to_private_disk_to_core_settings.php'
     );
-    $value = fn (): bool => json_decode(DB::table('settings')
+    $setting = fn (): Builder => DB::table('settings')
         ->where('group', 'flux')
-        ->where('name', 'move_media_to_private_disk')
-        ->value('payload'));
+        ->where('name', 'move_media_to_private_disk');
 
-    $migration->down();
+    // a database built from a schema dump has no settings rows
+    $setting()->delete();
     $migration->up();
-    expect($value())->toBeTrue();
+    expect(json_decode($setting()->value('payload')))->toBeTrue();
 
     $migration->down();
     mediaOnPublicDisk($this->order);
     $migration->up();
-    expect($value())->toBeFalse();
+    expect(json_decode($setting()->value('payload')))->toBeFalse();
 });
 
 test('logs which files went from where to where', function (): void {
