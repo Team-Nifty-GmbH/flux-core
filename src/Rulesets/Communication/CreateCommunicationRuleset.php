@@ -52,6 +52,7 @@ class CreateCommunicationRuleset extends FluxRuleset
             'ended_at' => 'nullable|date:Y-m-d H:i:s|after:started_at',
             'total_time_ms' => 'nullable|integer',
             'subject' => 'nullable|string',
+            'authentication_results' => 'nullable|string',
             'text_body' => 'nullable|string',
             'html_body' => 'nullable|string',
             'is_seen' => 'boolean',

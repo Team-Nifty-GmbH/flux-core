@@ -265,6 +265,7 @@ class ImapMessageBuilder
             'communication_type_enum' => 'mail',
             'date' => $imapMessage->date->toDateTimeString(),
             'subject' => $imapMessage->subject,
+            'authentication_results' => $imapMessage->authenticationResults,
             'text_body' => $imapMessage->textBody,
             'html_body' => $imapMessage->htmlBody,
             'is_seen' => $imapMessage->isSeen,
