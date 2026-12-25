@@ -580,6 +580,9 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
     public function registerMediaCollections(): void
     {
         $this->addMediaCollection('avatar')
+            ->acceptsFile(function (File $file) {
+                return str_starts_with($file->mimeType, 'image/');
+            })
             ->useDisk('public')
             ->singleFile();
 
