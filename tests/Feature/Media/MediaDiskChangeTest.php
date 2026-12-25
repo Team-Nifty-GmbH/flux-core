@@ -26,6 +26,7 @@ beforeEach(function (): void {
     config([
         'media-library.disk_name' => 'public',
         'media-library.queue_conversions_by_default' => false,
+        'queue.default' => 'sync',
     ]);
 
     $contact = Contact::factory()->create();
