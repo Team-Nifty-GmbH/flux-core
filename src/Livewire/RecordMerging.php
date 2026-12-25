@@ -7,7 +7,9 @@ use FluxErp\Actions\Record\MergeRecords;
 use FluxErp\Livewire\Forms\MergeRecordsForm;
 use FluxErp\Traits\Livewire\Actions;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -86,7 +88,19 @@ class RecordMerging extends Component
     #[On('show-record-merging')]
     public function showRecordMerging(array $recordIds, string $modelClass): void
     {
-        if (! class_exists($modelClass)) {
+        try {
+            resolve_static(MergeRecords::class, 'canPerformAction');
+        } catch (UnauthorizedException $e) {
+            exception_to_notifications($e, $this);
+
+            return;
+        }
+
+        if (
+            ! class_exists($modelClass)
+            || ! is_a($modelClass, Model::class, true)
+            || is_null(morphed_model(morph_alias($modelClass)))
+        ) {
             $this->toast()
                 ->error(__('Invalid model class.'))
                 ->send();
@@ -110,8 +124,11 @@ class RecordMerging extends Component
 
         $casts = [];
         $belongsTos = [];
+        $secrets = [];
 
         if ($records->isNotEmpty()) {
+            $secrets = resolve_static(MergeRecords::class, 'protectedColumns', [$records->first()]);
+
             $this->columns = array_map(
                 fn ($column) => [
                     'name' => $column,
@@ -125,16 +142,19 @@ class RecordMerging extends Component
                     Schema::getColumnListing($records->first()->getTable()),
                     fn ($column) => ! in_array(
                         $column,
-                        [
-                            'id',
-                            'uuid',
-                            'created_at',
-                            'created_by',
-                            'updated_at',
-                            'updated_by',
-                            'deleted_at',
-                            'deleted_by',
-                        ]
+                        array_merge(
+                            [
+                                'id',
+                                'uuid',
+                                'created_at',
+                                'created_by',
+                                'updated_at',
+                                'updated_by',
+                                'deleted_at',
+                                'deleted_by',
+                            ],
+                            $secrets
+                        )
                     )
                 ))
             );
@@ -148,8 +168,8 @@ class RecordMerging extends Component
                 ->filter(fn ($relation) => $relation->type === BelongsTo::class);
         }
 
-        $this->records = $records->map(function ($record) use ($casts, $belongsTos) {
-            $item = $record->toArray();
+        $this->records = $records->map(function ($record) use ($casts, $belongsTos, $secrets) {
+            $item = Arr::except($record->toArray(), $secrets);
 
             foreach ($casts as $column => $cast) {
                 if (is_a($cast, State::class, true)) {

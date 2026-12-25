@@ -107,6 +107,14 @@ class UserEdit extends Component
     #[Renderless]
     public function resetTwoFactor(): void
     {
+        try {
+            resolve_static(UpdateUser::class, 'canPerformAction');
+        } catch (UnauthorizedException $e) {
+            exception_to_notifications($e, $this);
+
+            return;
+        }
+
         $user = resolve_static(User::class, 'query')
             ->whereKey($this->userForm->id)
             ->first();

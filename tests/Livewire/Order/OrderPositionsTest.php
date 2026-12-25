@@ -1507,3 +1507,15 @@ test('a position rejects a storage area of another warehouse', function (): void
         ->call('addOrderPosition')
         ->assertHasErrors('orderPosition.storage_area_id');
 });
+
+test('sort view shows markup in a position name as text', function (): void {
+    OrderPosition::query()
+        ->where('order_id', $this->order->id)
+        ->update(['name' => '<b>Example Position</b>']);
+
+    Livewire::test(OrderPositions::class, ['order' => $this->orderForm])
+        ->call('switchView', 'list')
+        ->assertOk()
+        ->assertSeeHtml('&lt;b&gt;Example Position&lt;/b&gt;')
+        ->assertDontSeeHtml('<b>Example Position</b>');
+});
