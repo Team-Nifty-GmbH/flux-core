@@ -1,5 +1,7 @@
 <?php
 
+use FluxErp\Actions\PurchaseInvoice\CreatePurchaseInvoice;
+use FluxErp\Actions\PurchaseInvoice\UpdatePurchaseInvoice;
 use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Livewire\DataTables\PurchaseInvoiceList;
 use FluxErp\Models\Contact;
@@ -7,7 +9,9 @@ use FluxErp\Models\Currency;
 use FluxErp\Models\Media;
 use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
+use FluxErp\Models\Permission;
 use FluxErp\Models\PurchaseInvoice;
+use FluxErp\Models\User;
 use Illuminate\Http\UploadedFile;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
@@ -247,4 +251,62 @@ test('an error on a field with input is not shown as toast', function (): void {
         ->call('finish')
         ->assertHasErrors('purchaseInvoiceForm.system_delivery_date_end')
         ->assertNotDispatched('ts-ui:toast');
+});
+
+test('selecting a lay out user fills the bank data of that user', function (): void {
+    $user = User::factory()->create([
+        'is_active' => true,
+        'language_id' => $this->user->language_id,
+        'account_holder' => 'Jane Doe',
+        'bank_name' => 'Example Bank',
+        'bic' => 'COBADEFFXXX',
+        'iban' => 'DE89370400440532013000',
+    ]);
+
+    Livewire::test(PurchaseInvoiceList::class)
+        ->assertSeeHtml('$wire.fillFromLayOutUser(')
+        ->assertSeeHtml('x-on:remove="$wire.fillFromLayOutUser()"')
+        ->call('fillFromLayOutUser', $user->getKey())
+        ->assertSet('purchaseInvoiceForm.account_holder', 'Jane Doe')
+        ->assertSet('purchaseInvoiceForm.bank_name', 'Example Bank')
+        ->assertSet('purchaseInvoiceForm.bic', 'COBADEFFXXX')
+        ->assertSet('purchaseInvoiceForm.iban', 'DE89370400440532013000')
+        ->call('fillFromLayOutUser')
+        ->assertSet('purchaseInvoiceForm.account_holder', null)
+        ->assertSet('purchaseInvoiceForm.bank_name', null)
+        ->assertSet('purchaseInvoiceForm.bic', null)
+        ->assertSet('purchaseInvoiceForm.iban', null);
+});
+
+test('an inactive or unknown lay out user clears the bank data', function (): void {
+    $user = User::factory()->create([
+        'is_active' => false,
+        'language_id' => $this->user->language_id,
+        'iban' => 'DE89370400440532013000',
+    ]);
+
+    Livewire::test(PurchaseInvoiceList::class)
+        ->set('purchaseInvoiceForm.iban', 'DE02120300000000202051')
+        ->call('fillFromLayOutUser', $user->getKey())
+        ->assertSet('purchaseInvoiceForm.iban', null)
+        ->set('purchaseInvoiceForm.iban', 'DE02120300000000202051')
+        ->call('fillFromLayOutUser', $user->getKey() + 1000)
+        ->assertSet('purchaseInvoiceForm.iban', null);
+});
+
+test('the bank data of a lay out user stays empty without the permission to edit purchase invoices', function (): void {
+    foreach ([CreatePurchaseInvoice::class, UpdatePurchaseInvoice::class] as $action) {
+        Permission::findOrCreate('action.' . $action::name(), 'web');
+    }
+
+    $this->user->update(['iban' => 'DE89370400440532013000']);
+
+    $component = Livewire::test(PurchaseInvoiceList::class)
+        ->call('fillFromLayOutUser', $this->user->getKey())
+        ->assertSet('purchaseInvoiceForm.iban', null);
+
+    $this->user->givePermissionTo('action.' . UpdatePurchaseInvoice::name());
+
+    $component->call('fillFromLayOutUser', $this->user->getKey())
+        ->assertSet('purchaseInvoiceForm.iban', 'DE89370400440532013000');
 });
