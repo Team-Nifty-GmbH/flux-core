@@ -5,6 +5,7 @@ namespace FluxErp\Actions\PaymentRun;
 use FluxErp\Actions\FluxAction;
 use FluxErp\Models\Order;
 use FluxErp\Models\PaymentRun;
+use FluxErp\Models\Scopes\UserTenantScope;
 use FluxErp\Rulesets\PaymentRun\UpdatePaymentRunRuleset;
 use FluxErp\States\Order\PaymentState\InPayment;
 use FluxErp\States\Order\PaymentState\Open;
@@ -61,7 +62,9 @@ class UpdatePaymentRun extends FluxAction
             return;
         }
 
+        // The state applies to all orders of the run, no matter which tenants the user may see
         $paymentRun->orders()
+            ->withoutGlobalScope(UserTenantScope::class)
             ->each(function (Order $order) use ($targetState): void {
                 if ($order->payment_state->canTransitionTo($targetState)) {
                     $order->payment_state->transitionTo($targetState);
@@ -88,12 +91,21 @@ class UpdatePaymentRun extends FluxAction
             ->first();
 
         // Sent runs wait for the bank, every other run may be sent (again)
-        if ($paymentRun->state instanceof Pending || $paymentRun->state instanceof Successful) {
+        if ($paymentRun->isSentToBank()) {
+            // Opening it again would release its orders for a second payment
+            if ($this->getData('state')) {
+                throw ValidationException::withMessages([
+                    'state' => ['The payment run was already sent to the bank.'],
+                ])
+                    ->errorBag('updatePaymentRun');
+            }
+
             return;
         }
 
         // Payments or other runs may have come up since the run was created, check before it is sent
         $invoiceNumbers = $paymentRun->orders()
+            ->withoutGlobalScope(UserTenantScope::class)
             ->withPivot('amount')
             ->withExists([
                 'paymentRuns as in_other_active_payment_run' => fn (Builder $query) => $query
