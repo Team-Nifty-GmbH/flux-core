@@ -57,6 +57,18 @@ Am Ersten jedes Monats bucht nuxbe alle fälligen Abschreibungen, jeweils auf de
 
 Sobald eine Abschreibung gebucht ist, lassen sich Beträge, Nutzungsdauer, Abschreibungsbeginn, Restbuchwert bei Übernahme, Rundung und Konten nicht mehr ändern.
 
+## Einkaufsauftrag verknüpfen
+
+Im Tab **Allgemein** steht der verknüpfte **Einkaufsauftrag**. Ein Klick auf die Beschriftung öffnet den Auftrag, sofern Sie Aufträge öffnen dürfen.
+
+1. Klicken Sie auf **Bearbeiten**.
+2. Wählen Sie einen Einkaufsauftrag desselben Mandanten oder leeren Sie das Feld.
+3. Klicken Sie auf **Speichern**.
+
+Das geht auch nach gebuchten Abschreibungen und nach dem Abgang. Beträge, Konten und Abschreibungen ändern sich dadurch nicht. Beim Wechsel des Auftrags entfällt die bisher verknüpfte Auftragsposition.
+
+Umgekehrt zeigt der Auftrag seine Anlagegüter im Tab **Zugehörige Vorgänge**. In der Liste der Anlagegüter können Sie Auftragsnummer und Rechnungsnummer über die Spaltenauswahl unter **Auftrag** einblenden.
+
 ## Buchungen zurücknehmen
 
 1. Klicken Sie auf **Buchungen zurücknehmen**.

@@ -57,6 +57,18 @@ On the first of each month nuxbe books all depreciations that are due, each on t
 
 Once a depreciation is booked, amounts, useful life, depreciation start, opening book value, rounding and accounts can no longer be changed.
 
+## Linking a purchase order
+
+The tab **General** shows the linked **Purchase Order**. Clicking the label opens the order if you are allowed to open orders.
+
+1. Click **Edit**.
+2. Pick a purchase order of the same tenant or clear the field.
+3. Click **Save**.
+
+This also works after depreciations have been booked and after the disposal. Amounts, accounts and depreciations do not change. Changing the order removes the previously linked order position.
+
+The order in turn lists its fixed assets in the tab **Related processes**. In the list of fixed assets you can show the order number and the invoice number through the column selection under **Order**.
+
 ## Reversing bookings
 
 1. Click **Reverse Bookings**.

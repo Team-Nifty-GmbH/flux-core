@@ -3,6 +3,7 @@
 use FluxErp\Actions\FixedAsset\BookFixedAssetDepreciations;
 use FluxErp\Actions\FixedAsset\CreateFixedAsset;
 use FluxErp\Actions\FixedAsset\DeleteFixedAsset;
+use FluxErp\Actions\FixedAsset\DisposeFixedAsset;
 use FluxErp\Actions\FixedAsset\UpdateFixedAsset;
 use FluxErp\Enums\LedgerAccountTypeEnum;
 use FluxErp\Enums\OrderTypeEnum;
@@ -429,3 +430,56 @@ test('update fixed asset locks the ledger accounts once a depreciation is booked
 
     expect($update)->toThrow(ValidationException::class);
 })->with(['ledger_account_id', 'depreciation_ledger_account_id']);
+
+test('the purchase order can be linked, changed and removed without touching the figures', function (string $state): void {
+    $fixedAsset = CreateFixedAsset::make(baseFixedAssetData())->validate()->execute();
+    bookFirstDepreciation($fixedAsset);
+
+    if ($state === 'disposed') {
+        DisposeFixedAsset::make([
+            'fixed_asset_id' => $fixedAsset->getKey(),
+            'disposed_at' => '2026-07-10',
+            'disposal_ledger_account_id' => $this->expenseAccount->getKey(),
+        ])
+            ->validate()
+            ->execute();
+    }
+
+    $figures = fn (): array => [
+        $fixedAsset->refresh()->makeHidden(['order_id', 'updated_at', 'updated_by'])->attributesToArray(),
+        $fixedAsset->depreciations()->orderBy('sequence')->get()->toArray(),
+        $fixedAsset->ledgerBookings()->orderBy('id')->get()->toArray(),
+    ];
+    $before = $figures();
+
+    foreach ([
+        fixedAssetOrder(OrderTypeEnum::Purchase)->getKey(),
+        fixedAssetOrder(OrderTypeEnum::Purchase)->getKey(),
+        null,
+    ] as $orderId) {
+        UpdateFixedAsset::make(['id' => $fixedAsset->getKey(), 'order_id' => $orderId])
+            ->validate()
+            ->execute();
+
+        expect($figures())->toEqual($before)
+            ->and($fixedAsset->order_id)->toBe($orderId);
+    }
+})->with(['booked', 'disposed']);
+
+test('update fixed asset rejects an order that is not a purchase or belongs to another tenant', function (): void {
+    $fixedAsset = CreateFixedAsset::make(baseFixedAssetData())->validate()->execute();
+    $foreignOrder = fixedAssetOrder(OrderTypeEnum::Purchase);
+    $foreignOrder->forceFill(['tenant_id' => Tenant::factory()->create()->getKey()])->saveQuietly();
+
+    foreach ([fixedAssetOrder(OrderTypeEnum::Order), $foreignOrder] as $order) {
+        expect(fn () => UpdateFixedAsset::make([
+            'id' => $fixedAsset->getKey(),
+            'order_id' => $order->getKey(),
+        ])
+            ->validate()
+            ->execute())
+            ->toThrow(ValidationException::class);
+    }
+
+    expect($fixedAsset->refresh()->order_id)->toBeNull();
+});

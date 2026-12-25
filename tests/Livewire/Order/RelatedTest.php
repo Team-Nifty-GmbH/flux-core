@@ -6,10 +6,13 @@ use FluxErp\Livewire\Order\Related;
 use FluxErp\Models\Address;
 use FluxErp\Models\Contact;
 use FluxErp\Models\Currency;
+use FluxErp\Models\FixedAsset;
 use FluxErp\Models\Language;
+use FluxErp\Models\LedgerAccount;
 use FluxErp\Models\Order;
 use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
+use FluxErp\Models\Permission;
 use FluxErp\Models\PriceList;
 use Livewire\Livewire;
 
@@ -66,4 +69,29 @@ test('renders successfully', function (): void {
 
     Livewire::test(Related::class, ['order' => $form])
         ->assertOk();
+});
+
+test('shows the fixed assets of the order to users who may open them', function (): void {
+    $permission = Permission::findOrCreate(route_to_permission('accounting.fixed-assets.id', false), 'web');
+    $form = new OrderForm(Livewire::new(Related::class), 'order');
+    $form->fill($this->order);
+    $related = fn () => Livewire::test(Related::class, ['order' => $form]);
+
+    $this->user->givePermissionTo($permission);
+    $related()->assertDontSee(__('Fixed Assets'));
+
+    FixedAsset::factory()->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'ledger_account_id' => LedgerAccount::factory()
+            ->create(['tenant_id' => $this->dbTenant->getKey()])
+            ->getKey(),
+        'depreciation_ledger_account_id' => LedgerAccount::factory()
+            ->create(['tenant_id' => $this->dbTenant->getKey()])
+            ->getKey(),
+        'order_id' => $this->order->getKey(),
+    ]);
+    $related()->assertSee(__('Fixed Assets'));
+
+    $this->user->revokePermissionTo($permission);
+    $related()->assertDontSee(__('Fixed Assets'));
 });

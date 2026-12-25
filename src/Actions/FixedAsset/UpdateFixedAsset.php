@@ -166,7 +166,10 @@ class UpdateFixedAsset extends FluxAction
     protected function ensureNotDisposed(FixedAsset $fixedAsset): void
     {
         if ($fixedAsset->getOriginal('disposed_at')
-            && array_diff(array_keys($this->getData()), ['id', 'name', 'number', 'contact_id'])
+            && array_diff(
+                array_keys($this->getData()),
+                ['id', 'name', 'number', 'contact_id', 'order_id', 'order_position_id']
+            )
         ) {
             throw ValidationException::withMessages([
                 'id' => ['Revert the disposal before changing the fixed asset.'],
