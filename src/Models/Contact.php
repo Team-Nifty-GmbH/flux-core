@@ -340,6 +340,11 @@ class Contact extends FluxModel implements HasMedia, InteractsWithDataTables, Of
             ->singleFile();
     }
 
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
+
     public function syncCountryTaxExemption(): void
     {
         $this->vat_rate_id = $this->getCountryTaxExemptionId();

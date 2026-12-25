@@ -414,6 +414,11 @@ class AbsenceRequest extends FluxModel implements HasMedia, InteractsWithDataTab
         return $employeeDays;
     }
 
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
+
     // Protected methods
     protected function getCountedDatesOfWeek(Carbon $monday, int $workDaysPerWeek): array
     {

@@ -132,4 +132,9 @@ class PurchaseInvoice extends FluxModel implements HasMedia, HasMediaForeignKey
             ->acceptsMimeTypes(['application/pdf', 'image/jpeg', 'image/png', 'application/xml', 'text/xml'])
             ->singleFile();
     }
+
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
 }

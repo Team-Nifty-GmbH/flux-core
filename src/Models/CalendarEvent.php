@@ -154,6 +154,11 @@ class CalendarEvent extends FluxModel implements HasMedia, Targetable
         return $this;
     }
 
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
+
     public function toCalendarEventObject(array $attributes = []): array
     {
         $extendedProps = array_filter($this->extended_props ?? [], fn (mixed $item) => ! is_array($item));

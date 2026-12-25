@@ -77,4 +77,9 @@ class PayrollRun extends FluxModel implements ExcludedFromSearch, HasMedia
             ->useDisk('local')
             ->readOnly();
     }
+
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
 }

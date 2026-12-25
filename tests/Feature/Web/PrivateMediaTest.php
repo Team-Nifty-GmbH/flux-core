@@ -137,3 +137,29 @@ test('signed show route 404s when the original file is missing on disk', functio
 
     $this->get($url)->assertNotFound();
 });
+
+test('signed route shows a pdf original inline and supports range requests', function (): void {
+    $media = $this->user->addMediaFromString("%PDF-1.4\n%%EOF\n")
+        ->usingFileName('document.pdf')
+        ->toMediaCollection(diskName: 'local');
+
+    $response = $this->get($media->getUrl(), ['Range' => 'bytes=0-3'])
+        ->assertStatus(206)
+        ->assertHeader('Content-Type', 'application/pdf')
+        ->assertHeader('X-Content-Type-Options', 'nosniff')
+        ->assertHeaderMissing('Content-Security-Policy');
+
+    expect($response->headers->get('Content-Disposition'))->toStartWith('inline;')
+        ->and($response->headers->get('Cache-Control'))->toContain('private')
+        ->not->toContain('public');
+});
+
+test('signed route sandboxes originals that are not a pdf', function (): void {
+    $media = $this->user->addMediaFromString('<html><body>text</body></html>')
+        ->usingFileName('page.html')
+        ->toMediaCollection(diskName: 'local');
+
+    $this->get($media->getUrl())
+        ->assertOk()
+        ->assertHeader('Content-Security-Policy', 'sandbox');
+});

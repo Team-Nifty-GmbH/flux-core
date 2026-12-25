@@ -81,4 +81,9 @@ class SepaMandate extends FluxModel implements HasMedia, OffersPrinting
             ->acceptsMimeTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/svg+xml'])
             ->singleFile();
     }
+
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
 }
