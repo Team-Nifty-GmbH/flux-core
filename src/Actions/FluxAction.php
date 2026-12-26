@@ -2,6 +2,7 @@
 
 namespace FluxErp\Actions;
 
+use Closure;
 use FluxErp\Contracts\SupportsBulkExecution;
 use FluxErp\Models\Permission;
 use FluxErp\Models\Token;
@@ -26,6 +27,8 @@ abstract class FluxAction
     use Conditionable, HasActionEvents, Makeable, SupportsApiRequests, SupportsTesting;
 
     protected static bool $hasPermission = true;
+
+    private static bool $enforcesPermissions = false;
 
     protected ?Authenticatable $actingAs;
 
@@ -79,15 +82,53 @@ abstract class FluxAction
         }
     }
 
+    /**
+     * Permission checks always pass on the console. Within the callback they run against the authenticated user,
+     * just like in a request. An action that never calls checkPermission() or canPerformAction() stays unchecked,
+     * one that overrides canPerformAction() has to ask enforcesPermissions() itself.
+     *
+     * @template TReturn
+     *
+     * @param  Closure(): TReturn  $callback
+     * @return TReturn
+     */
+    public static function enforcePermissions(Closure $callback): mixed
+    {
+        $previous = self::$enforcesPermissions;
+        self::$enforcesPermissions = true;
+
+        try {
+            return $callback();
+        } finally {
+            self::$enforcesPermissions = $previous;
+        }
+    }
+
+    public static function enforcesPermissions(): bool
+    {
+        return self::$enforcesPermissions;
+    }
+
     public static function canPerformAction(bool $throwException = true): bool
     {
-        if (! static::hasPermission() || (app()->runningInConsole() && ! app()->runningUnitTests())) {
+        if (
+            ! static::hasPermission()
+            || (! self::$enforcesPermissions && app()->runningInConsole() && ! app()->runningUnitTests())
+        ) {
             return true;
         }
 
         $permission = 'action.' . static::name();
 
         $user = auth()->user();
+
+        if (! $user && self::$enforcesPermissions) {
+            if ($throwException) {
+                throw UnauthorizedException::notLoggedIn();
+            }
+
+            return false;
+        }
 
         if ($user?->can($permission)) {
             return true;
