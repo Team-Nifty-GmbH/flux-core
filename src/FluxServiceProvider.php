@@ -17,6 +17,7 @@ use FluxErp\Http\Middleware\Localization;
 use FluxErp\Http\Middleware\Permissions;
 use FluxErp\Http\Middleware\SanitizeSocketId;
 use FluxErp\Http\Middleware\SetJobAuthenticatedUserMiddleware;
+use FluxErp\Jobs\PerformConversionsJob;
 use FluxErp\Livewire\Product\Product;
 use FluxErp\Mail\ImapHeaderDecoder;
 use FluxErp\Mail\MailDriverManager;
@@ -28,6 +29,7 @@ use FluxErp\Models\Permission;
 use FluxErp\Models\Role;
 use FluxErp\Models\Scopes\PayrollRunMediaScope;
 use FluxErp\Models\User;
+use FluxErp\Observers\MediaObserver;
 use FluxErp\Providers\ActionServiceProvider;
 use FluxErp\Providers\AuthServiceProvider;
 use FluxErp\Providers\BindingServiceProvider;
@@ -82,7 +84,6 @@ use Spatie\LaravelPasskeys\Http\Controllers\AuthenticateUsingPasskeyController a
 use Spatie\MediaLibrary\Conversions\ImageGenerators\Image as BaseImageGenerator;
 use Spatie\MediaLibrary\Conversions\ImageGenerators\Pdf as BasePdfGenerator;
 use Spatie\MediaLibrary\Conversions\ImageGenerators\Svg as BaseSvgGenerator;
-use Spatie\MediaLibrary\MediaCollections\Models\Observers\MediaObserver;
 use Spatie\Permission\Middleware\RoleMiddleware;
 use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
 use Symfony\Component\Finder\Finder;
@@ -417,6 +418,7 @@ class FluxServiceProvider extends ServiceProvider
             config(['permission.display_permission_in_exception' => true]);
             config(['activitylog.activitymodel' => resolve_static(Activity::class, 'class')]);
             config(['media-library.media_downloader' => MediaLibraryDownloader::class]);
+            config(['media-library.jobs.perform_conversions' => PerformConversionsJob::class]);
             config([
                 // SVGs are untrusted markup, never hand them to ImageMagick
                 'media-library.image_generators' => array_values(array_map(

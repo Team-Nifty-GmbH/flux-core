@@ -24,6 +24,7 @@ class DeleteMediaCollection extends FluxAction
 
     public function performAction(): ?bool
     {
+        // Delete every media on its own, only the model events remove the files
         $deleted = resolve_static(Media::class, 'query')
             ->where('model_type', $this->getData('model_type'))
             ->where('model_id', $this->getData('model_id'))
@@ -35,7 +36,11 @@ class DeleteMediaCollection extends FluxAction
                 )
                     ->orWhere('collection_name', $this->getData('collection_name'));
             })
-            ->delete();
+            ->get()
+            ->each(function (Media $media): void {
+                $media->delete();
+            })
+            ->isNotEmpty();
 
         resolve_static(MediaFolder::class, 'query')
             ->join('media_folder_model AS mfm', 'media_folders.id', '=', 'mfm.media_folder_id')
