@@ -16,6 +16,7 @@ use Webklex\PHPIMAP\Support\MessageCollection;
 function fakeImapMailbox(MailAccount $mailAccount, int $uidValidity, int $firstUid, ?Closure $since = null): void
 {
     $message = Mockery::mock(Message::class);
+    $message->shouldReceive('getHeader')->andReturnNull();
     $message->shouldReceive('getUid')->andReturn($firstUid);
 
     $query = Mockery::mock(WhereQuery::class);
