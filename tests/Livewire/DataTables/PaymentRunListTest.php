@@ -131,3 +131,31 @@ test('removing an order updates the stored total', function (): void {
 test('the total amount is enabled by default', function (): void {
     expect((new PaymentRunList())->enabledCols)->toContain('total_amount');
 });
+
+test('an order cannot be removed from a run that was sent to the bank', function (): void {
+    $paymentRun = PaymentRun::query()->create([
+        'payment_run_type_enum' => 'money_transfer',
+        'state' => 'pending',
+    ]);
+
+    $contact = Contact::factory()->create();
+    $order = Order::factory()->create([
+        'address_invoice_id' => Address::factory()->create(['contact_id' => $contact->getKey()])->getKey(),
+        'contact_id' => $contact->getKey(),
+        'tenant_id' => Tenant::default()->getKey(),
+        'language_id' => Language::default()->getKey(),
+        'price_list_id' => PriceList::default()->getKey(),
+        'payment_type_id' => PaymentType::default()->getKey(),
+        'currency_id' => Currency::default()->getKey(),
+        'order_type_id' => OrderType::factory()->create()->getKey(),
+    ]);
+    $paymentRun->orders()->attach($order->getKey(), ['amount' => '100.00']);
+
+    Livewire::test(PaymentRunList::class)
+        ->call('edit', $paymentRun)
+        ->assertSet('isSentToBank', true)
+        ->call('removeOrder', $order->getKey())
+        ->assertReturned(false);
+
+    expect($paymentRun->orders()->count())->toBe(1);
+});

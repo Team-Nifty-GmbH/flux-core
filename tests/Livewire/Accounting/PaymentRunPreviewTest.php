@@ -14,6 +14,7 @@ use FluxErp\Models\PaymentRun;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\SepaMandate;
+use FluxErp\Models\Tenant;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -428,3 +429,27 @@ test('the discounted amount follows a changed balance', function (): void {
     expect(Livewire::test(PaymentRunPreview::class)->get('orders.' . $this->orders[0]->id . '.amount'))
         ->toEqual(49);
 });
+
+test('creates one payment run per tenant and currency', function (string $attribute): void {
+    $this->orders[1]->update([
+        $attribute => $attribute === 'tenant_id'
+            ? Tenant::factory()->create()->getKey()
+            : Currency::factory()->create()->getKey(),
+    ]);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id, $this->orders[1]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    Livewire::test(PaymentRunPreview::class)
+        ->call('createPaymentRun')
+        ->assertHasNoErrors()
+        ->assertRedirectToRoute('accounting.payment-runs');
+
+    $runs = PaymentRun::query()->with('orders:id')->get();
+
+    expect($runs)->toHaveCount(2)
+        ->and($runs->pluck('orders')->flatten()->pluck('id')->sort()->values()->all())
+        ->toBe([$this->orders[0]->id, $this->orders[1]->id]);
+})->with(['tenant_id', 'currency_id']);
