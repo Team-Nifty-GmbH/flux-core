@@ -4,6 +4,15 @@ ARG NODE_VERSION=22
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+# Xdebug's default mode (develop) more than doubles the CPU time of a test suite.
+# A coverage job sets XDEBUG_MODE=coverage itself.
+ENV XDEBUG_MODE=off
+
+# Hashing a password at the default cost of 12 took almost half of a test. It has to be
+# set here: testbench package:test --parallel hands the skeleton's BCRYPT_ROUNDS=12 to
+# its workers, and that wins over the value in phpunit.xml.
+ENV BCRYPT_ROUNDS=4
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
       git curl zip unzip jq libpng-dev libjpeg-dev libfreetype6-dev \
       libzip-dev libicu-dev libonig-dev libexif-dev libmagickwand-dev libxslt1-dev \
