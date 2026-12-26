@@ -3518,6 +3518,8 @@
     "This Quarter": "Dieses Quartal",
     "This quarter": "Dieses Quartal",
     "This table": "Diese Tabelle",
+    "This user has no role and no permissions yet.": "Dieser Benutzer hat noch keine Rolle und keine Berechtigungen.",
+    "This user has no tenant and therefore sees the data of all tenants.": "Dieser Benutzer hat keinen Mandanten und sieht deshalb die Daten aller Mandanten.",
     "This Week": "Diese Woche",
     "This week": "Diese Woche",
     "This will subtract the gross total of this order from the parents invoice balance": "Dies wird den Bruttogesamtbetrag dieses Auftrags vom Rechnungs-Saldo des übergeordneten Auftrags abziehen",
