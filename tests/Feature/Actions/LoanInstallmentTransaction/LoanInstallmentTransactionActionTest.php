@@ -104,6 +104,40 @@ test('accepting a suggestion settles the installment', function (): void {
     expect($this->loan->refresh()->remaining)->toEqual(6000);
 });
 
+test('moving an assignment recalculates the transaction it left and the one it reached', function (
+    bool $isAccepted
+): void {
+    $target = Transaction::factory()->create([
+        'bank_connection_id' => $this->transaction->bank_connection_id,
+        'amount' => -6060,
+        'balance' => -6060,
+    ]);
+    $assignment = CreateLoanInstallmentTransaction::make([
+        'loan_installment_id' => $this->installment->getKey(),
+        'transaction_id' => $this->transaction->getKey(),
+        'amount' => -6060,
+        'is_accepted' => true,
+    ])
+        ->validate()
+        ->execute();
+
+    expect((float) $this->transaction->fresh()->balance)->toBe(0.0);
+
+    UpdateLoanInstallmentTransaction::make([
+        'pivot_id' => $assignment->pivot_id,
+        'transaction_id' => $target->getKey(),
+        'is_accepted' => $isAccepted,
+    ])
+        ->validate()
+        ->execute();
+
+    expect((float) $this->transaction->fresh()->balance)->toBe(-6060.0)
+        ->and((float) $target->fresh()->balance)->toBe($isAccepted ? 0.0 : -6060.0);
+})->with([
+    'still accepted' => true,
+    'no longer accepted' => false,
+]);
+
 test('delete reopens the installment', function (): void {
     $assignment = CreateLoanInstallmentTransaction::make([
         'loan_installment_id' => $this->installment->getKey(),
