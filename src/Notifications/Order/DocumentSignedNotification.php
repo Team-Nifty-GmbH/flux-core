@@ -2,7 +2,7 @@
 
 namespace FluxErp\Notifications\Order;
 
-use FluxErp\Events\Order\DocumentSignedEvent;
+use FluxErp\Events\DocumentSignedEvent;
 use FluxErp\Support\Notification\SubscribableNotification;
 use FluxErp\Support\Notification\ToastNotification\NotificationAction;
 use Illuminate\Bus\Queueable;
@@ -30,8 +30,9 @@ class DocumentSignedNotification extends SubscribableNotification implements Sho
 
     protected function getDescription(): ?string
     {
-        return __(Str::of($this->model->name)->after('signature-')->headline()->toString()) . ' - ' .
-            $this->model->model->getLabel();
+        return $this->model->model->getPrintViewLabel(Str::after($this->model->name, 'signature-'))
+            . ' - '
+            . $this->model->model->getLabel();
     }
 
     protected function getModelFromEvent(object $event): ?Model

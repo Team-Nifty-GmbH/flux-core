@@ -8,6 +8,7 @@ use Dompdf\Canvas;
 use Dompdf\FontMetrics;
 use Dompdf\Options;
 use FluxErp\Actions\Media\UploadMedia;
+use FluxErp\Contracts\OffersPrinting;
 use FluxErp\Contracts\SignablePrintView;
 use FluxErp\Models\Tenant;
 use FluxErp\Printing\Printable;
@@ -34,6 +35,8 @@ abstract class PrintableView extends Component implements Responsable
 
     public bool $preview = false;
 
+    protected ?string $printViewName = null;
+
     protected array $sharedPrintData = [];
 
     private ?Imagick $imagick = null;
@@ -43,6 +46,11 @@ abstract class PrintableView extends Component implements Responsable
     abstract public function getModel(): ?Model;
 
     abstract public function getSubject(): string;
+
+    public static function getLabel(string $printViewName): string
+    {
+        return __($printViewName);
+    }
 
     public static function getLayout(): ?string
     {
@@ -178,18 +186,29 @@ abstract class PrintableView extends Component implements Responsable
 
         if (! $this->preview) {
             $model = $this->getModel();
+            $printViewName = $this->getPrintViewName();
             activity()
                 ->performedOn($model)
                 ->event('pdf_created')
                 ->log(
                     __(
                         ':view PDF created',
-                        ['view' => data_get(array_flip($model->resolvePrintViews()), static::class)]
+                        [
+                            'view' => $model instanceof OffersPrinting && ! is_null($printViewName)
+                                ? $model->getPrintViewLabel($printViewName)
+                                : $printViewName,
+                        ]
                     )
                 );
         }
 
         return $this;
+    }
+
+    public function getPrintViewName(): ?string
+    {
+        return $this->printViewName
+            ?? data_get(array_flip($this->getModel()->resolvePrintViews()), static::class);
     }
 
     public function renderAndHydrate(): HtmlString
@@ -206,6 +225,13 @@ abstract class PrintableView extends Component implements Responsable
     public function savePDF(?string $fileName = null, ?string $disk = null): PDF
     {
         return $this->pdf->save(Str::finish($fileName ?? $this->getFileName(), '.pdf'), $disk);
+    }
+
+    public function setPrintViewName(?string $printViewName): static
+    {
+        $this->printViewName = $printViewName;
+
+        return $this;
     }
 
     public function shouldStore(): bool
@@ -235,6 +261,11 @@ abstract class PrintableView extends Component implements Responsable
             Str::after(config('app.frontend_url'), '://'),
             Str::after(config('flux.flux_url'), '://'),
         ]);
+    }
+
+    protected function embedsSignature(): bool
+    {
+        return true;
     }
 
     protected function embedMedia(?Media $media): ?string
@@ -297,11 +328,13 @@ abstract class PrintableView extends Component implements Responsable
         }
 
         $signaturePath = null;
-        if (is_a(static::class, SignablePrintView::class, true)) {
-            $viewAlias = data_get(array_flip($model->resolvePrintViews()), static::class);
+        if (
+            is_a(static::class, SignablePrintView::class, true)
+            && $this->embedsSignature()
+        ) {
             $signaturePath = $model->media()
                 ->where('collection_name', 'signature')
-                ->where('name', 'signature-' . $viewAlias)
+                ->where('name', 'signature-' . $this->getPrintViewName())
                 ->first()
                 ?->getPath();
         }

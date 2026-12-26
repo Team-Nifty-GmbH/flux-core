@@ -371,7 +371,7 @@ trait CreatesDocuments
         return array_map(
             fn (string $layout, string $className): array => [
                 'layout' => $layout,
-                'label' => __($layout),
+                'label' => resolve_static($className, 'getLabel', ['printViewName' => $layout]),
                 'is_printable' => resolve_static($className, 'isPrintable'),
             ],
             array_keys($printLayouts),
@@ -426,7 +426,7 @@ trait CreatesDocuments
             'model_type' => $item->getMorphClass(),
             'model_id' => $item->getKey(),
             'view' => $view,
-            'name' => __($view),
+            'name' => $item->getPrintViewLabel($view),
         ];
     }
 
