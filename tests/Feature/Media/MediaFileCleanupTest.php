@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Storage;
 use Spatie\MediaLibrary\Conversions\Events\ConversionHasBeenCompletedEvent;
 
 beforeEach(function (): void {
+    config(['queue.default' => 'sync', 'media-library.queue_connection_name' => 'sync']);
+
     Storage::fake('public');
     Storage::fake('local');
 
@@ -28,7 +30,7 @@ beforeEach(function (): void {
 });
 
 test('thumbnails are written and kept for existing media', function (): void {
-    $media = ($this->addImage)();
+    ($this->addImage)();
 
     expect(($this->storedFiles)())->toHaveCount(6);
 });

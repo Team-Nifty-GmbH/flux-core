@@ -2,7 +2,6 @@
 
 namespace FluxErp\Jobs;
 
-use FluxErp\Models\Media;
 use Spatie\MediaLibrary\Conversions\FileManipulator;
 use Spatie\MediaLibrary\Conversions\Jobs\PerformConversionsJob as BasePerformConversionsJob;
 use Spatie\MediaLibrary\MediaCollections\Filesystem;
@@ -16,8 +15,7 @@ class PerformConversionsJob extends BasePerformConversionsJob
         } finally {
             // The media may have been deleted in the meantime, the lock waits for a deletion
             // that is not committed yet
-            $media = resolve_static(Media::class, 'query')
-                ->withoutGlobalScopes()
+            $media = $this->media->newQueryWithoutScopes()
                 ->whereKey($this->media->getKey())
                 ->lockForUpdate()
                 ->first(['id']);

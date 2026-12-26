@@ -418,7 +418,7 @@ class FluxServiceProvider extends ServiceProvider
             config(['permission.display_permission_in_exception' => true]);
             config(['activitylog.activitymodel' => resolve_static(Activity::class, 'class')]);
             config(['media-library.media_downloader' => MediaLibraryDownloader::class]);
-            config(['media-library.jobs.perform_conversions' => PerformConversionsJob::class]);
+            config(['media-library.jobs.perform_conversions' => resolve_static(PerformConversionsJob::class, 'class')]);
             config([
                 // SVGs are untrusted markup, never hand them to ImageMagick
                 'media-library.image_generators' => array_values(array_map(
