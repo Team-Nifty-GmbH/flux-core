@@ -1666,12 +1666,36 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
     /**
      * Ledger bookings pointing at this order settle it without a bank transaction,
      * e.g. an invoice paid directly by a loan. Their amount is always positive, so
-     * the order type decides the direction it settles in.
+     * the order type decides the direction it settles in. A booking that names the
+     * accounts of an earlier one the other way round is its counter booking and
+     * takes the settlement back.
      */
     public function totalSettledByLedgerBookings(): string
     {
+        $settled = '0';
+        $settlements = [];
+
+        $ledgerBookings = $this->ledgerBookings()
+            ->orderBy('id')
+            ->get(['id', 'credit_ledger_account_id', 'debit_ledger_account_id', 'amount']);
+
+        foreach ($ledgerBookings as $ledgerBooking) {
+            $debit = $ledgerBooking->debit_ledger_account_id;
+            $credit = $ledgerBooking->credit_ledger_account_id;
+            $amount = $ledgerBooking->getRawOriginal('amount');
+
+            if (isset($settlements[$credit][$debit])) {
+                $settled = bcsub($settled, $amount, 9);
+
+                continue;
+            }
+
+            $settlements[$debit][$credit] = true;
+            $settled = bcadd($settled, $amount, 9);
+        }
+
         return bcmul(
-            (string) $this->ledgerBookings()->sum('amount'),
+            $settled,
             $this->orderType?->order_type_enum?->multiplier() ?? '1',
             9
         );
