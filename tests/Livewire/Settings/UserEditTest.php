@@ -4,6 +4,8 @@ use FluxErp\Actions\User\UpdateUser;
 use FluxErp\Livewire\Settings\UserEdit;
 use FluxErp\Models\Language;
 use FluxErp\Models\Permission;
+use FluxErp\Models\Role;
+use FluxErp\Models\Tenant;
 use FluxErp\Models\User;
 use Illuminate\Support\Str;
 use Livewire\Features\SupportTesting\Testable;
@@ -91,3 +93,68 @@ test('reset two factor disables it with the update permission', function (): voi
 
     expect($user->fresh()->hasTwoFactorEnabled())->toBeFalse();
 });
+
+test('saves permissions of both guards together with roles and tenants', function (): void {
+    $user = User::factory()
+        ->for(Language::factory())
+        ->create();
+    $web = Permission::findOrCreate('test.orders', 'web');
+    $sanctum = Permission::findOrCreate('test.orders', 'sanctum');
+    $user->givePermissionTo(collect([$web, $sanctum]));
+    $role = Role::findOrCreate('Test Role', 'web');
+    $tenant = Tenant::factory()->create();
+
+    Livewire::actingAs($this->user)
+        ->test(UserEdit::class, ['user' => $user])
+        ->set('userForm.roles', [$role->getKey()])
+        ->set('userForm.tenants', [$tenant->getKey()])
+        ->call('save')
+        ->assertOk()
+        ->assertHasNoErrors();
+
+    $user = $user->fresh();
+    expect($user->permissions->modelKeys())->toEqualCanonicalizing([$web->getKey(), $sanctum->getKey()])
+        ->and($user->roles->modelKeys())->toBe([$role->getKey()])
+        ->and($user->tenants->modelKeys())->toBe([$tenant->getKey()]);
+});
+
+test('reports rejected permissions and still saves roles and tenants', function (): void {
+    $user = User::factory()
+        ->for(Language::factory())
+        ->create();
+    $web = Permission::findOrCreate('test.orders', 'web');
+    $token = Permission::findOrCreate('test.orders', 'token');
+    $user->givePermissionTo($web);
+    $role = Role::findOrCreate('Test Role', 'web');
+    $tenant = Tenant::factory()->create();
+
+    Livewire::actingAs($this->user)
+        ->test(UserEdit::class, ['user' => $user])
+        ->set('userForm.permissions', [$token->getKey()])
+        ->set('userForm.roles', [$role->getKey()])
+        ->set('userForm.tenants', [$tenant->getKey()])
+        ->call('save')
+        ->assertOk()
+        ->assertToastNotification(type: 'error');
+
+    $user = $user->fresh();
+    expect($user->permissions->modelKeys())->toBe([$web->getKey()])
+        ->and($user->roles->modelKeys())->toBe([$role->getKey()])
+        ->and($user->tenants->modelKeys())->toBe([$tenant->getKey()]);
+});
+
+test('reports rejected roles and tenants', function (string $property): void {
+    $user = User::factory()
+        ->for(Language::factory())
+        ->create();
+
+    Livewire::actingAs($this->user)
+        ->test(UserEdit::class, ['user' => $user])
+        ->set($property, [PHP_INT_MAX])
+        ->call('save')
+        ->assertOk()
+        ->assertToastNotification(type: 'error');
+
+    expect($user->roles()->doesntExist())->toBeTrue()
+        ->and($user->tenants()->doesntExist())->toBeTrue();
+})->with(['userForm.roles', 'userForm.tenants']);
