@@ -3,8 +3,10 @@
 namespace FluxErp\Actions\Permission;
 
 use FluxErp\Actions\FluxAction;
+use FluxErp\Models\Permission;
 use FluxErp\Models\User;
 use FluxErp\Rulesets\Permission\UpdateUserPermissionRuleset;
+use Illuminate\Validation\ValidationException;
 
 class UpdateUserPermissions extends FluxAction
 {
@@ -32,23 +34,51 @@ class UpdateUserPermissions extends FluxAction
     public function performAction(): array
     {
         $user = resolve_static(User::class, 'query')
-            ->whereKey($this->data['user_id'])
+            ->whereKey($this->getData('user_id'))
             ->first();
+        $permissions = array_map('intval', $this->getData('permissions'));
 
-        if ($this->data['sync']) {
-            $user->syncPermissions($this->data['permissions']);
-
-            return $user->permissions->toArray();
-        }
-
-        if ($this->data['give']) {
-            $user->givePermissionTo($this->data['permissions']);
+        if ($this->getData('sync')) {
+            $user->permissions()->sync($permissions);
+        } elseif ($this->getData('give')) {
+            $user->permissions()->syncWithoutDetaching($permissions);
         } else {
-            foreach ($this->data['permissions'] as $permission) {
-                $user->revokePermissionTo($permission);
-            }
+            $user->permissions()->detach($permissions);
         }
 
         return $user->permissions->toArray();
+    }
+
+    protected function validateData(): void
+    {
+        parent::validateData();
+
+        if (! $this->getData('sync') && ! $this->getData('give')) {
+            return;
+        }
+
+        $heldPermissions = resolve_static(User::class, 'query')
+            ->whereKey($this->getData('user_id'))
+            ->first()
+            ->permissions()
+            ->pluck('permissions.id');
+
+        $foreignPermissions = resolve_static(Permission::class, 'query')
+            ->whereKey($this->getData('permissions'))
+            ->whereKeyNot($heldPermissions)
+            ->whereNotIn('guard_name', resolve_static(User::class, 'guardNames'))
+            ->get(['name', 'guard_name']);
+
+        if ($foreignPermissions->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'permissions' => $foreignPermissions
+                    ->map(fn (Permission $permission) => __(
+                        'The permission :name (:guard) cannot be assigned to users.',
+                        ['name' => $permission->name, 'guard' => $permission->guard_name]
+                    ))
+                    ->all(),
+            ])
+                ->errorBag('updateUserPermissions');
+        }
     }
 }
