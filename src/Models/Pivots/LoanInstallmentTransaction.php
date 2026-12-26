@@ -75,6 +75,18 @@ class LoanInstallmentTransaction extends FluxPivot
             ?->syncIsPaid()
             ->recalculateLoan();
 
+        $previousTransactionId = $this->getOriginal('transaction_id');
+
+        if (! is_null($previousTransactionId)
+            && $previousTransactionId !== $this->transaction_id
+        ) {
+            resolve_static(Transaction::class, 'query')
+                ->whereKey($previousTransactionId)
+                ->first()
+                ?->calculateBalance()
+                ->save();
+        }
+
         if ($this->is_accepted
             || $this->wasChanged('is_accepted')
             || ! $this->exists
