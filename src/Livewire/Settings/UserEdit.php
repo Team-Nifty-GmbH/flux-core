@@ -212,7 +212,7 @@ class UserEdit extends Component
                 ->validate()
                 ->execute();
         } catch (ValidationException|UnauthorizedException $e) {
-            exception_to_notifications($e, $this, form: $this->userForm);
+            exception_to_notifications($e, $this);
         }
 
         if ($this->printerUserForm->pivot_id) {
