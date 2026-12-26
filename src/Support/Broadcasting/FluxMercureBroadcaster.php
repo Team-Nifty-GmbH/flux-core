@@ -8,6 +8,9 @@ use Symfony\Component\Mercure\Jwt\Grant;
 
 class FluxMercureBroadcaster extends MercureBroadcaster
 {
+    /** Browsers and default proxy buffers cap at 4 KB, which the cookie shares with the other response headers. */
+    protected const int MAX_COOKIE_BYTES = 2800;
+
     public static function fromBroadcaster(MercureBroadcaster $broadcaster): static
     {
         return new static(
@@ -40,17 +43,32 @@ class FluxMercureBroadcaster extends MercureBroadcaster
         );
 
         foreach ($requested as $channel) {
+            unset($known[$channel]);
             $known[$channel] = $now;
         }
 
-        $merged = array_slice(
-            array_values(array_unique(array_merge($requested, array_keys($known)))),
+        // Newest first
+        $remembered = array_slice(
+            array_values(array_diff(array_reverse(array_keys($known)), $requested)),
             0,
-            100
+            100 - count(array_unique($requested))
         );
 
-        $request->merge(['channel_names' => $merged]);
-        $response = parent::auth($request);
+        do {
+            $merged = array_values(array_unique(array_merge($requested, $remembered)));
+            $request->merge(['channel_names' => $merged]);
+            $response = parent::auth($request);
+            $bytes = strlen((string) array_first($response->headers->getCookies()));
+            $isTooLarge = $bytes >= static::MAX_COOKIE_BYTES && $remembered !== [];
+            // Leave out the channels asked for longest ago. An open tab they belong to gets them back with its next
+            // own auth request, the alternative is a cookie no browser or proxy accepts and no updates for any tab.
+            $remembered = array_slice(
+                $remembered,
+                0,
+                intdiv(count($remembered) * min(static::MAX_COOKIE_BYTES, intdiv($bytes * 3, 4)), $bytes)
+            );
+        } while ($isTooLarge);
+
         $request->merge(['channel_names' => $requested]);
 
         $data = $response->getData(true);
