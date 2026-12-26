@@ -2,19 +2,23 @@
 
 namespace FluxErp\Models;
 
+use FluxErp\Contracts\ExcludedFromSearch;
 use FluxErp\Settings\ActivityLogSettings;
 use FluxErp\Traits\Model\BroadcastsEvents;
+use FluxErp\Traits\Model\ReadableInSearch;
 use FluxErp\Traits\Model\ResolvesRelationsThroughContainer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\MassPrunable;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Spatie\Activitylog\Models\Activity as BaseActivity;
+use Spatie\MediaLibrary\MediaCollections\Models\Media as BaseMedia;
 
 class Activity extends BaseActivity
 {
-    use BroadcastsEvents, MassPrunable, ResolvesRelationsThroughContainer;
+    use BroadcastsEvents, MassPrunable, ReadableInSearch, ResolvesRelationsThroughContainer;
 
     protected function casts(): array
     {
@@ -75,6 +79,29 @@ class Activity extends BaseActivity
             fn (mixed $value): ?Collection => $this->withoutHiddenSubjectAttributes($value)
         )
             ->withoutObjectCaching();
+    }
+
+    // The log holds the values of its subject, so it must not tell more than the subject itself
+    protected function scopeReadable(Builder $query): void
+    {
+        $hidden = array_filter(
+            Relation::morphMap(),
+            fn (string $class): bool => is_a($class, ExcludedFromSearch::class, true)
+                || is_a($class, BaseMedia::class, true)
+                || in_array(ReadableInSearch::class, class_uses_recursive($class), true)
+        );
+
+        $query->where(fn (Builder $query) => $query
+            ->whereNull($this->qualifyColumn('subject_type'))
+            ->orWhereNotIn(
+                $this->qualifyColumn('subject_type'),
+                array_merge(
+                    array_keys($hidden),
+                    array_values($hidden),
+                    array_map(fn (string $class): string => resolve_static($class, 'class'), array_values($hidden))
+                )
+            )
+        );
     }
 
     protected function withoutHiddenSubjectAttributes(mixed $value): ?Collection

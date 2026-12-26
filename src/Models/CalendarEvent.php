@@ -19,6 +19,7 @@ use FluxErp\Traits\Model\HasUserModification;
 use FluxErp\Traits\Model\HasUuid;
 use FluxErp\Traits\Model\InteractsWithMedia;
 use FluxErp\Traits\Model\LogsActivity;
+use FluxErp\Traits\Model\ReadableInSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -29,7 +30,8 @@ use Spatie\MediaLibrary\HasMedia;
 
 class CalendarEvent extends FluxModel implements HasMedia, Targetable
 {
-    use HasDefaultTargetableColumns, HasPackageFactory, HasUserModification, HasUuid, InteractsWithMedia, LogsActivity;
+    use HasDefaultTargetableColumns, HasPackageFactory, HasUserModification, HasUuid, InteractsWithMedia,
+        LogsActivity, ReadableInSearch;
 
     protected static function booted(): void
     {

@@ -16,6 +16,7 @@ use FluxErp\Traits\Model\HasUuid;
 use FluxErp\Traits\Model\InteractsWithMedia;
 use FluxErp\Traits\Model\LogsActivity;
 use FluxErp\Traits\Model\Printable;
+use FluxErp\Traits\Model\ReadableInSearch;
 use FluxErp\Traits\Model\SoftDeletes;
 use FluxErp\Traits\Scout\Searchable;
 use FluxErp\View\Printing\Communication\CommunicationView;
@@ -36,7 +37,7 @@ use Spatie\MediaLibrary\HasMedia;
 class Communication extends FluxModel implements HasMedia, OffersPrinting, Targetable
 {
     use HasDefaultTargetableColumns, HasPackageFactory, HasTags, HasUserModification, HasUuid, InteractsWithMedia,
-        LogsActivity, Printable, Searchable, SoftDeletes;
+        LogsActivity, Printable, ReadableInSearch, Searchable, SoftDeletes;
 
     protected static function booted(): void
     {
@@ -300,5 +301,24 @@ class Communication extends FluxModel implements HasMedia, OffersPrinting, Targe
             'text_body',
             'html_body',
         ];
+    }
+
+    // Calls, letters and mails without an account belong to nobody in particular
+    protected function scopeReadable(Builder $query): void
+    {
+        $user = auth()->user();
+
+        $query->where(fn (Builder $query) => $query
+            ->whereNull($this->qualifyColumn('mail_account_id'))
+            ->when(
+                $user && method_exists($user, 'mailAccounts'),
+                fn (Builder $query) => $query->orWhereIn(
+                    $this->qualifyColumn('mail_account_id'),
+                    $user->mailAccounts()->select(
+                        $user->mailAccounts()->getRelated()->getQualifiedKeyName()
+                    )
+                )
+            )
+        );
     }
 }
