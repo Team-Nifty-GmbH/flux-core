@@ -1497,7 +1497,7 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
 
                 UNION ALL
 
-                SELECT /*+ INDEX(c order_positions_parent_id_foreign) */
+                SELECT /*+ INDEX(c order_positions_parent_id_deleted_at_index) */
                     c.id,
                     c.parent_id,
                     c.order_id,
