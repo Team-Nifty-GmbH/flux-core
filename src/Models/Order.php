@@ -25,6 +25,7 @@ use FluxErp\Models\Pivots\OrderProject;
 use FluxErp\Models\Pivots\OrderSchedule;
 use FluxErp\Models\Pivots\OrderTransaction;
 use FluxErp\Models\Pivots\OrderUser;
+use FluxErp\Models\Scopes\UserTenantScope;
 use FluxErp\Rules\Numeric;
 use FluxErp\Settings\SubscriptionSettings;
 use FluxErp\States\Order\DeliveryState\DeliveryState;
@@ -617,7 +618,9 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
 
     public function ledgerBookings(): MorphMany
     {
-        return $this->morphMany(LedgerBooking::class, 'source');
+        // The balance is made of all of them, whoever looks at the order
+        return $this->morphMany(LedgerBooking::class, 'source')
+            ->withoutGlobalScope(UserTenantScope::class);
     }
 
     public function lead(): BelongsTo
