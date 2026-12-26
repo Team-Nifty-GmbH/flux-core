@@ -7,6 +7,7 @@ use FluxErp\Contracts\Targetable;
 use FluxErp\Enums\CommunicationTypeEnum;
 use FluxErp\Jobs\AssignOrderToCommunicationJob;
 use FluxErp\Models\Pivots\Communicatable;
+use FluxErp\Support\MediaLibrary\MediaAccess;
 use FluxErp\Support\Scout\ScoutCustomize;
 use FluxErp\Traits\Model\HasDefaultTargetableColumns;
 use FluxErp\Traits\Model\HasPackageFactory;
@@ -137,6 +138,33 @@ class Communication extends FluxModel implements HasMedia, OffersPrinting, Targe
     }
 
     // Public methods
+    /**
+     * A mail is read in the list of all mails, in the mail accounts of the user and on every record it is linked to.
+     */
+    public function allowsMediaAccess(): bool
+    {
+        if (user_can_access_route('contacts.communications')) {
+            return true;
+        }
+
+        if (
+            $this->mail_account_id
+            && user_can_access_route('mail')
+            && auth()->user()->mailAccounts()->whereKey($this->mail_account_id)->exists()
+        ) {
+            return true;
+        }
+
+        return $this->communicatables()
+            ->whereNot('communicatable_type', morph_alias(Communication::class))
+            ->get(['communicatable_type', 'communicatable_id'])
+            ->contains(fn (Communicatable $link): bool => resolve_static(
+                MediaAccess::class,
+                'allowsRecord',
+                ['modelType' => $link->communicatable_type, 'modelId' => $link->communicatable_id]
+            ));
+    }
+
     public function assignOrderBySubject(): void
     {
         if (config('scout.driver') !== 'meilisearch' || blank($this->subject)) {

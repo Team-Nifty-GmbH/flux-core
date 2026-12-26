@@ -5,6 +5,7 @@ namespace FluxErp\Livewire\DataTables;
 use FluxErp\Actions\Media\DeleteMedia;
 use FluxErp\Livewire\Forms\MediaForm;
 use FluxErp\Models\Media;
+use FluxErp\Support\MediaLibrary\MediaAccess;
 use FluxErp\Traits\Livewire\SupportsFileDownloads;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -30,6 +31,8 @@ class MediaList extends BaseDataTable
     public ?string $includeBefore = 'flux::livewire.datatables.media-list';
 
     public MediaForm $mediaForm;
+
+    protected array $readableRecords = [];
 
     protected string $model = Media::class;
 
@@ -69,6 +72,8 @@ class MediaList extends BaseDataTable
     #[Renderless]
     public function edit(Media $media): void
     {
+        abort_unless(resolve_static(MediaAccess::class, 'allows', ['media' => $media]), 403);
+
         $media->makeVisible([
             'id',
             'name',
@@ -119,6 +124,14 @@ class MediaList extends BaseDataTable
     {
         /** @var Media $item */
         $itemArray['collection_name'] = $item->collection_name;
+
+        if (! $this->isReadable($item)) {
+            $itemArray['url'] = route('icons', ['name' => 'document']);
+            $itemArray['original_url'] = null;
+
+            return;
+        }
+
         $itemArray['url'] = $item->hasGeneratedConversion('thumb')
             ? $item->getUrl('thumb')
             : (
@@ -127,5 +140,16 @@ class MediaList extends BaseDataTable
                     : route('icons', ['name' => 'document'])
             );
         $itemArray['original_url'] = $item->original_url;
+    }
+
+    protected function isReadable(Media $media): bool
+    {
+        $key = implode(':', [$media->model_type, $media->model_id, $media->collection_name]);
+
+        return $this->readableRecords[$key] ??= resolve_static(
+            MediaAccess::class,
+            'allows',
+            ['media' => $media]
+        );
     }
 }

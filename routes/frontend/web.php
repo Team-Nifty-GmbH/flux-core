@@ -146,6 +146,7 @@ use FluxErp\Livewire\Ticket\Ticket;
 use FluxErp\Models\Address;
 use FluxErp\Models\Media;
 use FluxErp\Support\MediaLibrary\ContentDisposition;
+use FluxErp\Support\MediaLibrary\MediaAccess;
 use FluxErp\Support\MediaLibrary\StreamedFile;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Route;
@@ -430,6 +431,7 @@ Route::middleware('web')
 
             Route::get('/media/{media}/{filename}', function (Media $media) {
                 abort_unless($media->model()->exists(), 404);
+                abort_unless(resolve_static(MediaAccess::class, 'allows', ['media' => $media]), 403);
 
                 return $media;
             })->name('media');

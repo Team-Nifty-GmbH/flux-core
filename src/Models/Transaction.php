@@ -98,6 +98,15 @@ class Transaction extends FluxModel implements HasMedia, InteractsWithDataTables
     }
 
     // Public methods
+    public function allowsMediaAccess(): bool
+    {
+        return (
+            user_can_access_route('accounting.transactions')
+            || user_can_access_route('accounting.transaction-assignments')
+        )
+            && (is_null($this->bank_connection_id) || $this->bankConnection()->exists());
+    }
+
     public function calculateBalance(): static
     {
         if ($this->contact_bank_connection_id) {

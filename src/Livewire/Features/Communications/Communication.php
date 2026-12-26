@@ -15,6 +15,7 @@ use FluxErp\Livewire\Forms\CommunicationForm;
 use FluxErp\Livewire\Forms\MediaUploadForm;
 use FluxErp\Models\Address;
 use FluxErp\Models\Communication as CommunicationModel;
+use FluxErp\Support\MediaLibrary\MediaAccess;
 use FluxErp\Traits\Livewire\CreatesDocuments;
 use FluxErp\Traits\Livewire\WithFileUploads;
 use FluxErp\Traits\Model\Communicatable;
@@ -171,6 +172,8 @@ abstract class Communication extends CommunicationList
     #[Renderless]
     public function createPreview(?CommunicationModel $communication = null): void
     {
+        abort_if($communication?->exists && ! $this->isReadable($communication), 403);
+
         $this->communication->reset();
         $this->communication->fill($communication);
 
@@ -185,6 +188,8 @@ abstract class Communication extends CommunicationList
     #[Renderless]
     public function delete(CommunicationModel $communication): void
     {
+        abort_unless($this->isReadable($communication), 403);
+
         $this->communication->fill($communication);
 
         try {
@@ -201,6 +206,8 @@ abstract class Communication extends CommunicationList
     #[Renderless]
     public function edit(?CommunicationModel $communication = null): void
     {
+        abort_if($communication?->exists && ! $this->isReadable($communication), 403);
+
         $this->communication->reset();
         if (! is_null($communication)) {
             $this->communication->fill($communication);
@@ -420,6 +427,15 @@ abstract class Communication extends CommunicationList
                     ]
                 ),
             ]
+        );
+    }
+
+    protected function isReadable(CommunicationModel $communication): bool
+    {
+        return resolve_static(
+            MediaAccess::class,
+            'allowsRecord',
+            ['modelType' => $communication->getMorphClass(), 'modelId' => $communication->getKey()]
         );
     }
 }

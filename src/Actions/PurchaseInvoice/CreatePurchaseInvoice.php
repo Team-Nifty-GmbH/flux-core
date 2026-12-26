@@ -14,15 +14,19 @@ use FluxErp\Models\Tag;
 use FluxErp\Models\Tenant;
 use FluxErp\Rules\MediaSource;
 use FluxErp\Rulesets\PurchaseInvoice\CreatePurchaseInvoiceRuleset;
+use FluxErp\Support\MediaLibrary\MediaAccess;
 use FluxErp\Traits\Action\HasSharedFileDefaults;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use Spatie\Permission\Exceptions\UnauthorizedException;
 use SplFileInfo;
 
 class CreatePurchaseInvoice extends FluxAction implements HandlesSharedFiles
 {
     use HasSharedFileDefaults;
+
+    protected bool $force = false;
 
     public static function models(): array
     {
@@ -67,6 +71,14 @@ class CreatePurchaseInvoice extends FluxAction implements HandlesSharedFiles
         }
 
         return route('accounting.purchase-invoices', absolute: false);
+    }
+
+    // for files the system picked itself, never for ids from a request
+    public function force(bool $force = true): static
+    {
+        $this->force = $force;
+
+        return $this;
     }
 
     public function performAction(): PurchaseInvoice
@@ -125,6 +137,15 @@ class CreatePurchaseInvoice extends FluxAction implements HandlesSharedFiles
 
         $errors = [];
         $media = data_get($this->data, 'media');
+
+        if (
+            ! $this->force
+            && data_get($media, 'id')
+            && ! resolve_static(MediaAccess::class, 'allowsKeys', ['keys' => [data_get($media, 'id')]])
+        ) {
+            throw UnauthorizedException::forPermissions(['action.' . static::name()]);
+        }
+
         $existingMedia = data_get($media, 'id')
             ? resolve_static(Media::class, 'query')
                 ->whereKey(data_get($media, 'id'))

@@ -37,6 +37,16 @@ trait InteractsWithMedia
         return $mediaCollection;
     }
 
+    /**
+     * May the current user see the files of this record? By default everybody who may open its page.
+     */
+    public function allowsMediaAccess(): bool
+    {
+        $detailRoute = method_exists($this, 'getDetailRouteName') ? $this->getDetailRouteName() : null;
+
+        return user_can_access_route(blank($detailRoute) ? 'media-grid' : $detailRoute);
+    }
+
     public function deleteAllMedia(): self
     {
         $query = $this->media()->withoutGlobalScope(ExcludeDocumentsScope::class);

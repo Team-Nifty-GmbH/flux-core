@@ -128,6 +128,7 @@ class CreateMailExecutedSubscriber
                         $this->address,
                         fn (CreatePurchaseInvoice $action) => $action->actingAs($this->address)
                     )
+                    ->force()
                     ->validate()
                     ->execute();
             } catch (ValidationException $e) {

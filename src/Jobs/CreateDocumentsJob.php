@@ -158,6 +158,7 @@ class CreateDocumentsJob implements ShouldQueue
                         'size' => $this->printerSize,
                         'quantity' => $this->printerQuantity,
                     ])
+                        ->force()
                         ->validate()
                         ->execute();
                 } catch (Throwable $e) {

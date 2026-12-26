@@ -3,6 +3,7 @@
 namespace FluxErp\Models;
 
 use FluxErp\Models\Pivots\MediaFolderModel;
+use FluxErp\Support\MediaLibrary\MediaAccess;
 use FluxErp\Traits\Model\CascadeSoftDeletes;
 use FluxErp\Traits\Model\HasParentChildRelations;
 use FluxErp\Traits\Model\HasUserModification;
@@ -79,6 +80,26 @@ class MediaFolder extends FluxModel implements HasMedia
     public function mediaFolderModel(): HasOne
     {
         return $this->hasOne(MediaFolderModel::class, 'media_folder_id');
+    }
+
+    // Public methods
+
+    /**
+     * A folder follows the records it or a folder above it hangs on, without one it is listed on the media page only.
+     */
+    public function allowsMediaAccess(): bool
+    {
+        $links = resolve_static(MediaFolderModel::class, 'query')
+            ->whereIntegerInRaw('media_folder_id', [$this->getKey(), ...$this->ancestorKeys()])
+            ->get(['model_type', 'model_id']);
+
+        return $links->isEmpty()
+            ? user_can_access_route('media-grid')
+            : $links->contains(fn (MediaFolderModel $link): bool => resolve_static(
+                MediaAccess::class,
+                'allowsRecord',
+                ['modelType' => $link->model_type, 'modelId' => $link->model_id]
+            ));
     }
 
     public function isReadOnly(): bool

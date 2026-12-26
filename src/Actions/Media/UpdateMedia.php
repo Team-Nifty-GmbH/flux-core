@@ -5,12 +5,14 @@ namespace FluxErp\Actions\Media;
 use FluxErp\Actions\FluxAction;
 use FluxErp\Models\Media;
 use FluxErp\Rulesets\Media\UpdateMediaRuleset;
+use FluxErp\Support\MediaLibrary\MediaAccess;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Spatie\MediaLibrary\MediaCollections\FileAdder;
+use Spatie\Permission\Exceptions\UnauthorizedException;
 
 class UpdateMedia extends FluxAction
 {
@@ -86,6 +88,14 @@ class UpdateMedia extends FluxAction
             ->whereKey($this->data['id'])
             ->with('model')
             ->first(['id', 'model_type', 'model_id', 'collection_name']);
+
+        if (
+            $mediaItem
+            && resolve_static(MediaAccess::class, 'appliesToUser')
+            && ! resolve_static(MediaAccess::class, 'allows', ['media' => $mediaItem])
+        ) {
+            throw UnauthorizedException::forPermissions(['action.' . static::name()]);
+        }
 
         // check if the media collection or its folder is read-only, before and after the change
         $targetItem = $mediaItem && $this->getData('collection_name')
