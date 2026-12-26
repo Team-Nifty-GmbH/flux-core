@@ -134,7 +134,8 @@ document.addEventListener('livewire:init', () => {
         });
     });
 
-    Livewire.directive('flux-confirm', ({ el, directive, component }) => {
+    Livewire.directive('flux-confirm', (context) => {
+        const { el, directive, component, cleanup } = context;
         let type = directive.modifiers.includes('type')
             ? directive.modifiers[directive.modifiers.indexOf('type') + 1]
             : 'info';
@@ -197,5 +198,39 @@ document.addEventListener('livewire:init', () => {
                 .cancel(cancelLabel)
                 .send();
         };
+
+        // Livewire asks __livewire_confirm for wire:click only, a click handled by Alpine is held back here
+        const hasAlpineClick = [...el.attributes].some(({ name }) =>
+            /^(x-on:|@)click(\.|$)/.test(name),
+        );
+
+        if (el.hasAttribute('wire:click') || !hasAlpineClick) {
+            return;
+        }
+
+        let isConfirmed = false;
+        const holdClick = (event) => {
+            if (isConfirmed) {
+                return;
+            }
+
+            event.preventDefault();
+            event.stopImmediatePropagation();
+
+            el.__livewire_confirm(() => {
+                isConfirmed = true;
+
+                try {
+                    el.click();
+                } finally {
+                    isConfirmed = false;
+                }
+            });
+        };
+
+        el.addEventListener('click', holdClick, { capture: true });
+        cleanup(() =>
+            el.removeEventListener('click', holdClick, { capture: true }),
+        );
     });
 });
