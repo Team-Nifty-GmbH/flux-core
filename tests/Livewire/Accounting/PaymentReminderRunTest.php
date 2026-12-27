@@ -63,6 +63,11 @@ function createDueReminderOrders(int $count, ?Contact $contact = null, array $at
     });
 }
 
+function reminderGroupKey(Order $order): string
+{
+    return $order->contact_id . '-1-' . $order->address_invoice_id;
+}
+
 function configureReminderMail(): void
 {
     PaymentReminderText::factory()->create([
@@ -518,7 +523,7 @@ test('the number of queries does not grow with the number of due contacts', func
     expect($countQueries())->toBe($queriesForTwo);
 });
 
-test('every reminder goes to the same address as before', function (): void {
+test('every reminder goes to the address of its own invoice', function (): void {
     Queue::fake();
     configureReminderMail();
 
@@ -550,10 +555,10 @@ test('every reminder goes to the same address as before', function (): void {
         'address_invoice_id' => $address($withInvoiceAddress, 'order@example.com')->getKey(),
     ])->first();
 
-    $withSharedRecipient = Contact::factory()->create();
-    $sharedRecipientOrders = collect(['first@example.com', 'second@example.com'])
-        ->map(fn (string $email): Order => createDueReminderOrders(1, $withSharedRecipient, [
-            'address_invoice_id' => $address($withSharedRecipient, $email)->getKey(),
+    $withSeveralAddresses = Contact::factory()->create();
+    $severalAddressesOrders = collect(['first@example.com', 'second@example.com'])
+        ->map(fn (string $email): Order => createDueReminderOrders(1, $withSeveralAddresses, [
+            'address_invoice_id' => $address($withSeveralAddresses, $email)->getKey(),
         ])->first());
 
     Livewire::actingAs($this->user)
@@ -574,9 +579,102 @@ test('every reminder goes to the same address as before', function (): void {
         ->and(data_get($recipients, $reminderOrder->getKey()))->toBe('reminder@example.com')
         ->and(data_get($recipients, $contactOrder->getKey()))->toBe('invoice@example.com')
         ->and(data_get($recipients, $ownAddressOrder->getKey()))->toBe('order@example.com')
-        ->and(data_get($recipients, $sharedRecipientOrders[0]->getKey()))->toBe('first@example.com')
-        ->and(data_get($recipients, $sharedRecipientOrders[1]->getKey()))->toBe('first@example.com');
+        ->and(data_get($recipients, $severalAddressesOrders[0]->getKey()))->toBe('first@example.com')
+        ->and(data_get($recipients, $severalAddressesOrders[1]->getKey()))->toBe('second@example.com');
 });
+
+test('groups the invoices of a contact by the address the reminder goes to', function (): void {
+    $contact = Contact::factory()->create();
+    [$first, $second] = Address::factory()->count(2)->sequence(
+        ['email_primary' => 'first@example.com'],
+        ['email_primary' => 'second@example.com']
+    )->create(['contact_id' => $contact->getKey()])->all();
+    $contact->update(['invoice_address_id' => $first->getKey(), 'main_address_id' => $second->getKey()]);
+    $withoutEmail = Address::factory()->create(['contact_id' => $contact->getKey(), 'email_primary' => null]);
+
+    $firstOrders = createDueReminderOrders(2, $contact, ['address_invoice_id' => $first->getKey()]);
+    $secondOrder = createDueReminderOrders(1, $contact, ['address_invoice_id' => $second->getKey()])->first();
+    // Without an own email the reminder goes to the invoice address of the contact.
+    $fallbackOrder = createDueReminderOrders(1, $contact, ['address_invoice_id' => $withoutEmail->getKey()])->first();
+
+    $groups = fn (): array => collect(Livewire::test(PaymentReminderRun::class)->get('groups'))
+        ->mapWithKeys(fn (array $group): array => [
+            $group['recipient_email'] => collect($group['orders'])->pluck('id')->sort()->values()->all(),
+        ])
+        ->all();
+
+    expect($groups())->toEqual([
+        'first@example.com' => $firstOrders
+            ->push($fallbackOrder)
+            ->map(fn (Order $order): int => $order->getKey())
+            ->all(),
+        'second@example.com' => [$secondOrder->getKey()],
+    ]);
+
+    // A maintained payment reminder address applies to every invoice of the contact.
+    Address::factory()->create([
+        'contact_id' => $contact->getKey(),
+        'email_primary' => 'reminder@example.com',
+        'is_payment_reminder_address' => true,
+    ]);
+
+    expect(array_keys($groups()))->toBe(['reminder@example.com'])
+        ->and($groups()['reminder@example.com'])->toHaveCount(4);
+});
+
+test('an edited recipient only applies to the invoices of its own address', function (): void {
+    Queue::fake();
+    configureReminderMail();
+    $contact = Contact::factory()->create();
+    [$editedOrder, $otherOrder] = collect(['first@example.com', 'second@example.com'])
+        ->map(fn (string $email): Order => createDueReminderOrders(1, $contact, [
+            'address_invoice_id' => Address::factory()
+                ->create(['contact_id' => $contact->getKey(), 'email_primary' => $email])
+                ->getKey(),
+        ])->first())
+        ->all();
+
+    $component = Livewire::actingAs($this->user)->test(PaymentReminderRun::class);
+    $editedKey = collect($component->get('groups'))->firstWhere('recipient_email', 'first@example.com')['key'];
+
+    $component
+        ->set('recipientEmails.' . $editedKey, 'edited@example.com')
+        ->call('sendSelected');
+
+    expect(Queue::pushed(SendPaymentReminderJob::class)->pluck('recipientOverride', 'orderId')->all())
+        ->toEqual([
+            $editedOrder->getKey() => 'edited@example.com',
+            $otherOrder->getKey() => 'second@example.com',
+        ]);
+});
+
+test('the mail dialog uses the recipient of the group the invoice is listed in', function (?string $edited): void {
+    configureReminderMail();
+    $contact = Contact::factory()->create();
+    $orders = collect(['first@example.com', 'second@example.com'])
+        ->map(fn (string $email): Order => createDueReminderOrders(1, $contact, [
+            'address_invoice_id' => Address::factory()
+                ->create(['contact_id' => $contact->getKey(), 'email_primary' => $email])
+                ->getKey(),
+        ])->first());
+
+    $component = Livewire::actingAs($this->user)->test(PaymentReminderRun::class);
+    $secondKey = collect($component->get('groups'))->firstWhere('recipient_email', 'second@example.com')['key'];
+
+    if ($edited) {
+        $component->set('recipientEmails.' . $secondKey, $edited);
+    }
+
+    $component
+        ->call('editMail', $orders[1]->getKey())
+        ->set('selectedPrintLayouts.email', ['payment-reminder'])
+        ->call('createDocuments')
+        ->assertDispatched(
+            'createFromSession',
+            fn (string $event, array $params): bool => session()->get($params['key'])[0]['to']
+                === [$edited ?? 'second@example.com']
+        );
+})->with([null, 'edited@example.com']);
 
 test('shows one page of groups while the totals cover all due invoices', function (): void {
     $orders = createDueReminderOrders(5);
@@ -641,7 +739,7 @@ test('confirming a group only sends the invoices it showed', function (): void {
     configureReminderMail();
     $contact = Contact::factory()->create();
     $orders = createDueReminderOrders(3, $contact);
-    $groupKey = $contact->getKey() . '-1';
+    $groupKey = reminderGroupKey($orders[0]);
 
     Livewire::actingAs($this->user)
         ->test(PaymentReminderRun::class)
@@ -667,7 +765,7 @@ test('deselected invoices and edited recipients survive changing the page', func
     Livewire::actingAs($this->user)
         ->test(PaymentReminderRun::class, ['perPage' => 2])
         ->set('selectedOrders', [(string) $edited->getKey()])
-        ->set('recipientEmails.' . $edited->contact_id . '-1', 'edited@example.com')
+        ->set('recipientEmails.' . reminderGroupKey($edited), 'edited@example.com')
         ->call('gotoPage', 2)
         ->call('gotoPage', 1)
         ->assertSet('selectedOrders', [(string) $edited->getKey()])
@@ -687,7 +785,7 @@ test('confirming twice sends once and does not claim that nothing was sent', fun
     $contact = Contact::factory()->create();
     $orders = createDueReminderOrders(2, $contact);
     $arguments = array_merge(
-        $method === 'sendGroup' ? [$contact->getKey() . '-1'] : [],
+        $method === 'sendGroup' ? [reminderGroupKey($orders[0])] : [],
         [[(string) $orders[0]->getKey()]]
     );
 
@@ -703,7 +801,7 @@ test('confirming twice sends once and does not claim that nothing was sent', fun
 
 test('an emptied recipient shows the default address again', function (): void {
     $order = createDueReminderOrders(1)->first();
-    $groupKey = $order->contact_id . '-1';
+    $groupKey = reminderGroupKey($order);
 
     Livewire::test(PaymentReminderRun::class)
         ->set('recipientEmails.' . $groupKey, 'edited@example.com')
@@ -748,7 +846,7 @@ test('an outdated list does not send the next reminder level', function (string 
     ]);
 
     $outdatedTab
-        ->call($method, ...($method === 'sendGroup' ? [$order->contact_id . '-1'] : []))
+        ->call($method, ...($method === 'sendGroup' ? [reminderGroupKey($order)] : []))
         ->assertSet('groups', [])
         ->assertSet('sentOrderIds', [])
         ->assertDispatched('ts-ui:toast', type: 'warning');

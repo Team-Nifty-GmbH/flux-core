@@ -172,12 +172,16 @@ class PaymentReminderRun extends Component
                         )
                 )
             )
-            ->with(['contact:id,customer_number', 'addressInvoice'])
+            ->with(['contact:id,invoice_address_id,main_address_id,customer_number', 'addressInvoice'])
             ->get();
 
         $groups = $orders
-            ->groupBy(fn (Order $order) => $order->contact_id . '-' . ((int) $order->payment_reminder_current_level + 1))
-            ->map(function (Collection $group) use ($today): array {
+            ->groupBy(fn (Order $order): string => implode('-', [
+                $order->contact_id,
+                (int) $order->payment_reminder_current_level + 1,
+                (int) $order->resolveMailablePaymentReminderAddress()?->getKey(),
+            ]))
+            ->map(function (Collection $group, string $key) use ($today): array {
                 $order = $group->first();
                 $address = $order->resolveMailablePaymentReminderAddress();
 
@@ -196,7 +200,7 @@ class PaymentReminderRun extends Component
                     ->all();
 
                 return [
-                    'key' => $order->contact_id . '-' . ((int) $order->payment_reminder_current_level + 1),
+                    'key' => $key,
                     'contact_id' => $order->contact_id,
                     'contact_name' => $address?->getLabel() ?? $order->contact?->customer_number,
                     'recipient_email' => $address?->email_primary,
@@ -431,7 +435,7 @@ class PaymentReminderRun extends Component
     /** The group recipient stays editable, so it wins over the resolved address. */
     protected function getTo(OffersPrinting $item, array $documents): array
     {
-        $groupKey = $item->order->contact_id . '-' . $item->reminder_level;
+        $groupKey = data_get($this->listedGroup($item->order_id), 'key') ?? '';
         $email = (data_get($this->recipientEmails, $groupKey) ?? data_get($this->editedRecipientEmails, $groupKey))
             ?: $item->order->resolveMailablePaymentReminderAddress()?->email_primary;
 
@@ -484,14 +488,16 @@ class PaymentReminderRun extends Component
             ->send();
     }
 
+    protected function listedGroup(int $orderId): ?array
+    {
+        return collect($this->groups)->first(
+            fn (array $group): bool => in_array($orderId, array_column($group['orders'], 'id'), true)
+        );
+    }
+
     protected function listedLevel(int $orderId): ?int
     {
-        return data_get(
-            collect($this->groups)->first(
-                fn (array $group): bool => in_array($orderId, array_column($group['orders'], 'id'), true)
-            ),
-            'next_level'
-        );
+        return data_get($this->listedGroup($orderId), 'next_level');
     }
 
     protected function markAsSent(array $orderIds): void

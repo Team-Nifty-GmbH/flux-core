@@ -1,6 +1,10 @@
 # Mahnlauf
 
-Der Mahnlauf unter Buchhaltung listet Rechnungen, deren nächste Mahnung fällig ist, gruppiert nach Kunde und Mahnstufe. Rechnungen ohne E-Mail Adresse am Auftrag oder Kontakt fehlen in der Liste. Rechnungen mit Lastschrift erscheinen erst, wenn ein Einzug fehlgeschlagen ist.
+Der Mahnlauf unter Buchhaltung listet Rechnungen, deren nächste Mahnung fällig ist, gruppiert nach Kunde, Mahnstufe und Empfängeradresse. Rechnungen ohne E-Mail Adresse am Auftrag oder Kontakt fehlen in der Liste. Rechnungen mit Lastschrift erscheinen erst, wenn ein Einzug fehlgeschlagen ist.
+
+## Empfänger
+
+Ist am Kontakt eine Mahnadresse mit E-Mail Adresse gepflegt, gehen alle Mahnungen des Kunden dorthin. Sonst geht jede Mahnung an die Rechnungsadresse ihrer Rechnung. Hat diese keine E-Mail Adresse, gilt die Rechnungsadresse des Kontakts und danach seine Hauptadresse. Haben die Rechnungen eines Kunden verschiedene Adressen, steht der Kunde in mehreren Zeilen. Ein geänderter Empfänger gilt nur für die Rechnungen seiner Zeile.
 
 ## Mahnungen auswählen und senden
 
