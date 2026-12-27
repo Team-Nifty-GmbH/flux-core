@@ -514,13 +514,32 @@ test('the number of queries does not grow with the number of due contacts', func
         return count(DB::getQueryLog());
     };
 
-    createDueReminderOrders(2);
+    // Half of the invoices have no own email, so their contact's invoice address is resolved.
+    $createOrders = fn (int $count): Collection => createDueReminderOrders($count)
+        ->nth(2)
+        ->each(function (Order $order): void {
+            Contact::query()->whereKey($order->contact_id)->first()->update([
+                'invoice_address_id' => Address::factory()->create([
+                    'contact_id' => $order->contact_id,
+                    'email_primary' => 'invoice-' . $order->contact_id . '@example.com',
+                ])->getKey(),
+            ]);
+            Address::query()->whereKey($order->address_invoice_id)->update(['email_primary' => null]);
+        });
+
+    $createOrders(2);
     $countQueries();
     $queriesForTwo = $countQueries();
 
-    createDueReminderOrders(6);
+    $createOrders(6);
 
     expect($countQueries())->toBe($queriesForTwo);
+
+    Livewire::test(PaymentReminderRun::class)
+        ->assertCount('groups', 8)
+        ->assertSet('groups', fn (array $groups): bool => collect($groups)
+            ->filter(fn (array $group): bool => str_starts_with($group['recipient_email'], 'invoice-'))
+            ->count() === 4);
 });
 
 test('every reminder goes to the address of its own invoice', function (): void {
@@ -617,6 +636,9 @@ test('groups the invoices of a contact by the address the reminder goes to', fun
         'email_primary' => 'reminder@example.com',
         'is_payment_reminder_address' => true,
     ]);
+
+    // Collapsed rows of the same contact only differ by the recipient.
+    Livewire::test(PaymentReminderRun::class)->assertSee('Recipient: reminder@example.com');
 
     expect(array_keys($groups()))->toBe(['reminder@example.com'])
         ->and($groups()['reminder@example.com'])->toHaveCount(4);
