@@ -324,18 +324,13 @@ class PaymentReminderRun extends Component
     public function sendGroup(string $key, ?array $confirmedOrderIds = null): void
     {
         $group = collect($this->groups)->firstWhere('key', $key);
-
-        if (! $group) {
-            return;
-        }
-
-        $groupIds = array_column($group['orders'], 'id');
+        $groupIds = array_column(data_get($group, 'orders') ?? [], 'id');
         $orderIds = is_null($confirmedOrderIds)
             ? (array_values(array_intersect($groupIds, $this->selectedOrders)) ?: $groupIds)
             : array_values(array_intersect($groupIds, $confirmedOrderIds));
 
         if (! $orderIds) {
-            $this->notifyListChanged();
+            $this->notifyListChanged($confirmedOrderIds ?? []);
 
             return;
         }
@@ -354,9 +349,7 @@ class PaymentReminderRun extends Component
         ));
 
         if (! $orderIds) {
-            if ($confirmedOrderIds) {
-                $this->notifyListChanged();
-            }
+            $this->notifyListChanged($confirmedOrderIds ?? []);
 
             return;
         }
@@ -499,8 +492,12 @@ class PaymentReminderRun extends Component
         ));
     }
 
-    protected function notifyListChanged(): void
+    protected function notifyListChanged(array $orderIds): void
     {
+        if (! array_diff($orderIds, $this->sentOrderIds)) {
+            return;
+        }
+
         $this->toast()
             ->warning(__('The list has changed in the meantime. No reminders were sent.'))
             ->send();
@@ -519,8 +516,10 @@ class PaymentReminderRun extends Component
             $email = data_get($this->recipientEmails, $group['key']);
             $loadedEmail = data_get($this->editedRecipientEmails, $group['key']) ?? $group['recipient_email'];
 
-            if ((string) $email !== (string) $loadedEmail) {
-                $this->editedRecipientEmails[$group['key']] = (string) $email;
+            if (blank($email)) {
+                unset($this->editedRecipientEmails[$group['key']]);
+            } elseif ($email !== $loadedEmail) {
+                $this->editedRecipientEmails[$group['key']] = $email;
             }
         }
     }

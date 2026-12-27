@@ -123,7 +123,7 @@ test('payment reminder run lists due orders and preselects them', function (): v
         ->filter(fn (string $button) => str_contains($button, 'wire:flux-confirm'));
 
     expect($confirmButtons)->toHaveCount(2)
-        ->each->toContain('wire:click="send');
+        ->each->toContain('wire:click="send', 'confirmedOrderIds)"');
 
     $component
         ->assertSet('groups', fn (array $groups) => count($groups) === 1)
@@ -663,11 +663,44 @@ test('deselected invoices and edited recipients survive changing the page', func
         ->call('gotoPage', 1)
         ->assertSet('selectedOrders', [(string) $edited->getKey()])
         ->assertSee('Recipient: edited@example.com')
-        ->call('sendSelected');
+        ->call('sendSelected', [(string) $deselected->getKey(), (string) $edited->getKey()]);
 
     $jobs = Queue::pushed(SendPaymentReminderJob::class);
 
     expect($jobs)->toHaveCount(1)
         ->and($jobs->first()->orderId)->toBe($edited->getKey())
         ->and($jobs->first()->recipientOverride)->toBe('edited@example.com');
+});
+
+test('confirming twice sends once and does not claim that nothing was sent', function (string $method): void {
+    Queue::fake();
+    configureReminderMail();
+    $contact = Contact::factory()->create();
+    $orders = createDueReminderOrders(2, $contact);
+    $arguments = array_merge(
+        $method === 'sendGroup' ? [$contact->getKey() . '-1'] : [],
+        [[(string) $orders[0]->getKey()]]
+    );
+
+    Livewire::actingAs($this->user)
+        ->test(PaymentReminderRun::class)
+        ->call($method, ...$arguments)
+        ->assertSet('sentOrderIds', [$orders[0]->getKey()])
+        ->call($method, ...$arguments)
+        ->assertNotDispatched('ts-ui:toast', type: 'warning');
+
+    expect(Queue::pushed(SendPaymentReminderJob::class))->toHaveCount(1);
+})->with(['sendSelected', 'sendGroup']);
+
+test('an emptied recipient shows the default address again', function (): void {
+    $order = createDueReminderOrders(1)->first();
+    $groupKey = $order->contact_id . '-1';
+
+    Livewire::test(PaymentReminderRun::class)
+        ->set('recipientEmails.' . $groupKey, 'edited@example.com')
+        ->call('loadData')
+        ->assertSet('recipientEmails.' . $groupKey, 'edited@example.com')
+        ->set('recipientEmails.' . $groupKey, '')
+        ->call('loadData')
+        ->assertSet('recipientEmails.' . $groupKey, 'customer-' . $order->contact_id . '@example.com');
 });

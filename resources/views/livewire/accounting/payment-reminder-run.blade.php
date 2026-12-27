@@ -111,6 +111,7 @@
                 </nav>
             @endif
             <div
+                wire:loading.class="pointer-events-none opacity-75"
                 class="border-secondary-100 dark:border-secondary-700 divide-secondary-100 dark:divide-secondary-700 divide-y overflow-hidden rounded-lg border"
             >
                 @foreach ($groups as $group)
@@ -200,7 +201,6 @@
                                     color="primary"
                                     icon="paper-airplane"
                                     size="sm"
-                                    loading="sendGroup('{{ $group['key'] }}')"
                                     x-on:click="
                                         const orderIds = $wire.groups
                                             .find((group) => group.key === '{{ $group['key'] }}')
