@@ -14,9 +14,62 @@ use FluxErp\Models\PaymentReminder;
 use FluxErp\Models\PaymentReminderText;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+
+function createDueReminderOrders(int $count, ?Contact $contact = null, array $attributes = []): Collection
+{
+    $shared = [
+        'order_type_id' => OrderType::factory()
+            ->create(['order_type_enum' => OrderTypeEnum::Order, 'is_active' => true])
+            ->getKey(),
+        'payment_type_id' => PaymentType::factory()
+            ->hasAttached(test()->dbTenant, relationship: 'tenants')
+            ->create(['is_direct_debit' => false])
+            ->getKey(),
+        'price_list_id' => PriceList::factory()->create()->getKey(),
+        'tenant_id' => test()->dbTenant->getKey(),
+        'currency_id' => Currency::factory()->create()->getKey(),
+        'language_id' => test()->defaultLanguage->getKey(),
+        'is_locked' => true,
+        'payment_reminder_current_level' => 0,
+    ];
+
+    return collect(range(1, $count))->map(function (int $index) use ($contact, $attributes, $shared): Order {
+        $orderContact = $contact ?? Contact::factory()->create();
+        $addressId = data_get($attributes, 'address_invoice_id') ?? Address::factory()->create([
+            'contact_id' => $orderContact->getKey(),
+            'email_primary' => 'customer-' . $orderContact->getKey() . '@example.com',
+            'is_main_address' => true,
+            'is_invoice_address' => true,
+        ])->getKey();
+
+        $order = Order::factory()->create(array_merge($shared, [
+            'contact_id' => $orderContact->getKey(),
+            'address_invoice_id' => $addressId,
+            'invoice_number' => 'INV-' . Str::uuid(),
+        ], $attributes));
+
+        Order::query()->whereKey($order->getKey())->update([
+            'balance' => 100,
+            'payment_state' => 'open',
+            'payment_reminder_next_date' => now()->subDays(100 - $index)->toDateString(),
+        ]);
+
+        return $order;
+    });
+}
+
+function configureReminderMail(): void
+{
+    PaymentReminderText::factory()->create([
+        'reminder_level' => 1,
+        'email_template_id' => EmailTemplate::factory()->create()->getKey(),
+    ]);
+}
 
 test('payment reminder run renders', function (): void {
     Livewire::test(PaymentReminderRun::class)
@@ -435,4 +488,164 @@ test('payment reminder run sizes the level filter on a wrapper element', functio
     // TallStackUI does not pass `class` to the outer element of the select
     Livewire::test(PaymentReminderRun::class)
         ->assertSeeHtmlInOrder(['<div class="w-44">', 'filterLevel']);
+});
+
+test('the number of queries does not grow with the number of due contacts', function (): void {
+    $countQueries = function (): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        Livewire::test(PaymentReminderRun::class);
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+
+    createDueReminderOrders(2);
+    $countQueries();
+    $queriesForTwo = $countQueries();
+
+    createDueReminderOrders(6);
+
+    expect($countQueries())->toBe($queriesForTwo);
+});
+
+test('every reminder goes to the same address as before', function (): void {
+    Queue::fake();
+    configureReminderMail();
+
+    $address = fn (Contact $contact, ?string $email, array $attributes = []): Address => Address::factory()->create(
+        array_merge([
+            'contact_id' => $contact->getKey(),
+            'email_primary' => $email,
+            'is_main_address' => false,
+            'is_invoice_address' => false,
+        ], $attributes)
+    );
+
+    $withReminderAddress = Contact::factory()->create();
+    $address($withReminderAddress, 'reminder@example.com', ['is_payment_reminder_address' => true]);
+    $reminderOrder = createDueReminderOrders(1, $withReminderAddress, [
+        'address_invoice_id' => $address($withReminderAddress, 'ignored@example.com')->getKey(),
+    ])->first();
+
+    $withInvoiceAddress = Contact::factory()->create();
+    $withInvoiceAddress->update([
+        'main_address_id' => $address($withInvoiceAddress, 'main@example.com')->getKey(),
+        'invoice_address_id' => $address($withInvoiceAddress, 'invoice@example.com')->getKey(),
+    ]);
+    $withoutEmail = $address($withInvoiceAddress, null)->getKey();
+    $contactOrder = createDueReminderOrders(1, $withInvoiceAddress, ['address_invoice_id' => $withoutEmail])
+        ->first();
+
+    $ownAddressOrder = createDueReminderOrders(1, $withInvoiceAddress, [
+        'address_invoice_id' => $address($withInvoiceAddress, 'order@example.com')->getKey(),
+    ])->first();
+
+    $withSharedRecipient = Contact::factory()->create();
+    $sharedRecipientOrders = collect(['first@example.com', 'second@example.com'])
+        ->map(fn (string $email): Order => createDueReminderOrders(1, $withSharedRecipient, [
+            'address_invoice_id' => $address($withSharedRecipient, $email)->getKey(),
+        ])->first());
+
+    Livewire::actingAs($this->user)
+        ->test(PaymentReminderRun::class)
+        ->call('sendSelected');
+
+    $recipients = Queue::pushed(SendPaymentReminderJob::class)
+        ->mapWithKeys(fn (SendPaymentReminderJob $job): array => [
+            $job->orderId => $job->recipientOverride ?: Order::query()
+                ->whereKey($job->orderId)
+                ->first()
+                ->resolveMailablePaymentReminderAddress()
+                ->email_primary,
+        ])
+        ->all();
+
+    expect($recipients)->toHaveCount(5)
+        ->and(data_get($recipients, $reminderOrder->getKey()))->toBe('reminder@example.com')
+        ->and(data_get($recipients, $contactOrder->getKey()))->toBe('invoice@example.com')
+        ->and(data_get($recipients, $ownAddressOrder->getKey()))->toBe('order@example.com')
+        ->and(data_get($recipients, $sharedRecipientOrders[0]->getKey()))->toBe('first@example.com')
+        ->and(data_get($recipients, $sharedRecipientOrders[1]->getKey()))->toBe('first@example.com');
+});
+
+test('shows one page of groups while the totals cover all due invoices', function (): void {
+    $orders = createDueReminderOrders(5);
+
+    $component = Livewire::test(PaymentReminderRun::class, ['perPage' => 2])
+        ->assertSet('groups', fn (array $groups): bool => array_column($groups, 'contact_id')
+            === $orders->take(2)->pluck('contact_id')->all())
+        ->assertSet('totals', fn (array $totals): bool => $totals['groups'] === 5
+            && $totals['orders'] === 5
+            && bccomp($totals['balance'], '500', 2) === 0)
+        ->assertSee($orders[0]->invoice_number)
+        ->assertDontSee($orders[2]->invoice_number)
+        ->call('gotoPage', 3)
+        ->assertSet('groups', fn (array $groups): bool => array_column($groups, 'contact_id')
+            === [$orders[4]->contact_id]);
+
+    $component
+        ->call('gotoPage', 99)
+        ->assertSet('page', 3)
+        ->set('search', $orders[0]->invoice_number)
+        ->assertSet('page', 1)
+        ->assertSet('groups', fn (array $groups): bool => array_column($groups, 'contact_id')
+            === [$orders[0]->contact_id]);
+});
+
+test('send selected only sends invoices of the visible page', function (): void {
+    Queue::fake();
+    configureReminderMail();
+    $orders = createDueReminderOrders(5);
+    $orderIds = $orders->map(fn (Order $order): int => $order->getKey())->all();
+
+    Livewire::actingAs($this->user)
+        ->test(PaymentReminderRun::class, ['perPage' => 2])
+        ->assertSet('selectedOrders', array_map('strval', array_slice($orderIds, 0, 2)))
+        ->set('selectedOrders', array_map('strval', $orderIds))
+        ->call('sendSelected')
+        ->assertSet('sentOrderIds', array_slice($orderIds, 0, 2))
+        ->assertSet('groups', fn (array $groups): bool => array_column($groups, 'contact_id')
+            === $orders->slice(2, 2)->pluck('contact_id')->all());
+
+    expect(Queue::pushed(SendPaymentReminderJob::class)->pluck('orderId')->all())
+        ->toEqualCanonicalizing(array_slice($orderIds, 0, 2));
+});
+
+test('confirming after the page changed does not send the new page', function (): void {
+    Queue::fake();
+    configureReminderMail();
+    $orders = createDueReminderOrders(4);
+
+    Livewire::actingAs($this->user)
+        ->test(PaymentReminderRun::class, ['perPage' => 2])
+        ->call('gotoPage', 2)
+        ->call('sendSelected', $orders->take(2)->map(fn (Order $order): string => (string) $order->getKey())->all())
+        ->assertSet('sentOrderIds', []);
+
+    Queue::assertNotPushed(SendPaymentReminderJob::class);
+});
+
+test('deselected invoices and edited recipients survive changing the page', function (): void {
+    Queue::fake();
+    configureReminderMail();
+    $orders = createDueReminderOrders(4);
+    $deselected = $orders[0];
+    $edited = $orders[1];
+
+    Livewire::actingAs($this->user)
+        ->test(PaymentReminderRun::class, ['perPage' => 2])
+        ->call('toggleGroup', $deselected->contact_id . '-1')
+        ->set('recipientEmails.' . $edited->contact_id . '-1', 'edited@example.com')
+        ->call('gotoPage', 2)
+        ->call('gotoPage', 1)
+        ->assertSet('selectedOrders', [(string) $edited->getKey()])
+        ->assertSee('Recipient: edited@example.com')
+        ->call('sendSelected');
+
+    $jobs = Queue::pushed(SendPaymentReminderJob::class);
+
+    expect($jobs)->toHaveCount(1)
+        ->and($jobs->first()->orderId)->toBe($edited->getKey())
+        ->and($jobs->first()->recipientOverride)->toBe('edited@example.com');
 });

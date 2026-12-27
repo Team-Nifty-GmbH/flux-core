@@ -11,7 +11,11 @@
                     icon="paper-airplane"
                     size="sm"
                     loading="sendSelected"
-                    wire:click="sendSelected()"
+                    x-data="{ confirmedOrderIds: [] }"
+                    x-on:click="
+                        confirmedOrderIds = [...($wire.selectedOrders || [])]
+                    "
+                    wire:click="sendSelected(confirmedOrderIds)"
                     wire:flux-confirm.type.warning="{{ __('Send payment reminders|The payment reminders for the selected invoices are sent now. This cannot be undone.|Cancel|Send') }}"
                     x-bind:disabled="!($wire.selectedOrders || []).length"
                 />
@@ -70,12 +74,42 @@
                 {{ __('No payment reminders are due.') }}
             </div>
         @else
-            @php
-                $totalBalance = collect($groups)->sum(fn ($group) => (float) $group['total_balance']);
-            @endphp
             <div class="text-secondary-500 mt-4 mb-2 text-xs">
-                {{ count($groups) }} {{ __('Groups') }} &middot; {{ collect($groups)->sum('order_count') }} {{ __('invoice(s)') }} &middot; {{ __('Total') }}: {{ Number::currency($totalBalance, locale: app()->getLocale()) }}
+                {{ $totals['groups'] }} {{ __('Groups') }} &middot; {{ $totals['orders'] }} {{ __('invoice(s)') }} &middot; {{ __('Total') }}: {{ Number::currency((float) $totals['balance'], locale: app()->getLocale()) }}
             </div>
+            @if ($this->lastPage > 1)
+                <nav
+                    class="text-secondary-500 mb-2 flex flex-wrap items-center justify-between gap-2 text-sm"
+                    aria-label="{{ __('Page navigation') }}"
+                >
+                    <span>
+                        {{ __('Only the selected invoices on this page are sent.') }}
+                    </span>
+                    <div class="flex items-center gap-2">
+                        <x-button
+                            :text="__('Previous')"
+                            color="secondary"
+                            size="sm"
+                            flat
+                            loading="gotoPage({{ $page - 1 }})"
+                            :disabled="$page <= 1"
+                            wire:click="gotoPage({{ $page - 1 }})"
+                        />
+                        <span>
+                            {{ __('Page :page of :pages', ['page' => $page, 'pages' => $this->lastPage]) }}
+                        </span>
+                        <x-button
+                            :text="__('Next')"
+                            color="secondary"
+                            size="sm"
+                            flat
+                            loading="gotoPage({{ $page + 1 }})"
+                            :disabled="$page >= $this->lastPage"
+                            wire:click="gotoPage({{ $page + 1 }})"
+                        />
+                    </div>
+                </nav>
+            @endif
             <div
                 class="border-secondary-100 dark:border-secondary-700 divide-secondary-100 dark:divide-secondary-700 divide-y overflow-hidden rounded-lg border"
             >
@@ -133,6 +167,12 @@
                                     <span
                                         >{{ $group['max_overdue_days'] }} {{ __('days overdue') }}</span
                                     >
+                                    @if (filled($editedRecipientEmails[$group['key']] ?? null))
+                                        <span>&middot;</span>
+                                        <span>
+                                            {{ __('Recipient') }}: {{ $editedRecipientEmails[$group['key']] }}
+                                        </span>
+                                    @endif
                                 </span>
                             </div>
                             <span

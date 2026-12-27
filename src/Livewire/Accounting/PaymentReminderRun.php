@@ -66,6 +66,21 @@ class PaymentReminderRun extends Component
     #[Locked]
     public ?int $documentOrderId = null;
 
+    #[Locked]
+    public int $page = 1;
+
+    #[Locked]
+    public int $perPage = 50;
+
+    #[Locked]
+    public array $totals = [];
+
+    #[Locked]
+    public array $deselectedOrderIds = [];
+
+    #[Locked]
+    public array $editedRecipientEmails = [];
+
     public function mount(): void
     {
         $this->loadData();
@@ -79,6 +94,7 @@ class PaymentReminderRun extends Component
     public function updated(string $property): void
     {
         if (in_array($property, ['filterLevel', 'search', 'minOverdueDays', 'sort'], true)) {
+            $this->page = 1;
             $this->loadData();
         }
     }
@@ -89,8 +105,22 @@ class PaymentReminderRun extends Component
         return blank($this->groups);
     }
 
+    #[Computed]
+    public function lastPage(): int
+    {
+        return max(1, (int) ceil((data_get($this->totals, 'groups') ?? 0) / $this->perPage));
+    }
+
+    public function gotoPage(int $page): void
+    {
+        $this->page = $page;
+        $this->loadData();
+    }
+
     public function loadData(): void
     {
+        $this->rememberPageChanges();
+
         $today = Carbon::today();
 
         $orders = resolve_static(Order::class, 'query')
@@ -134,7 +164,7 @@ class PaymentReminderRun extends Component
                         )
                 )
             )
-            ->with(['contact:id,customer_number'])
+            ->with(['contact:id,customer_number', 'addressInvoice'])
             ->get();
 
         $groups = $orders
@@ -171,18 +201,35 @@ class PaymentReminderRun extends Component
             })
             ->values();
 
-        $this->groups = $this->sortGroups($groups)->all();
+        $this->totals = [
+            'groups' => $groups->count(),
+            'orders' => $orders->count(),
+            'balance' => $orders->reduce(
+                fn (string $carry, Order $order): string => bcadd($carry, $order->balance, 9),
+                '0'
+            ),
+        ];
+        unset($this->lastPage);
+        $this->page = min(max($this->page, 1), $this->lastPage);
 
-        // Default to everything selected so the user only has to deselect.
+        $this->groups = $this->sortGroups($groups->sortBy('key'))
+            ->forPage($this->page, $this->perPage)
+            ->values()
+            ->all();
+
+        // Default to everything on the page selected so the user only has to deselect.
         // Ids are kept as strings to match the checkbox `value` attributes.
-        $this->selectedOrders = collect($this->groups)
-            ->flatMap(fn (array $group) => array_column($group['orders'], 'id'))
+        $this->selectedOrders = collect($this->visibleOrderIds())
+            ->diff($this->deselectedOrderIds)
             ->map(fn (int $id) => (string) $id)
+            ->values()
             ->all();
 
         // Prefill the editable recipient with the resolved address; stays overridable.
         $this->recipientEmails = collect($this->groups)
-            ->mapWithKeys(fn (array $group) => [$group['key'] => $group['recipient_email']])
+            ->mapWithKeys(fn (array $group) => [
+                $group['key'] => data_get($this->editedRecipientEmails, $group['key']) ?? $group['recipient_email'],
+            ])
             ->all();
     }
 
@@ -286,13 +333,19 @@ class PaymentReminderRun extends Component
         $this->loadData();
     }
 
-    public function sendSelected(): void
+    public function sendSelected(?array $confirmedOrderIds = null): void
     {
-        if (! $this->selectedOrders) {
+        $orderIds = array_values(array_intersect(
+            $this->visibleOrderIds(),
+            $this->selectedOrders,
+            $confirmedOrderIds ?? $this->selectedOrders
+        ));
+
+        if (! $orderIds) {
             return;
         }
 
-        $this->handleSendResult($this->sendBundle($this->selectedOrders), $this->selectedOrders);
+        $this->handleSendResult($this->sendBundle($orderIds), $orderIds);
 
         $this->loadData();
     }
@@ -430,6 +483,26 @@ class PaymentReminderRun extends Component
         ));
     }
 
+    protected function rememberPageChanges(): void
+    {
+        $visibleOrderIds = $this->visibleOrderIds();
+
+        $this->deselectedOrderIds = array_values(array_merge(
+            array_diff($this->deselectedOrderIds, $visibleOrderIds),
+            array_diff($visibleOrderIds, $this->selectedOrders, $this->sentOrderIds)
+        ));
+
+        foreach ($this->groups as $group) {
+            $email = data_get($this->recipientEmails, $group['key']);
+
+            if ((string) $email !== (string) $group['recipient_email']) {
+                $this->editedRecipientEmails[$group['key']] = (string) $email;
+            } else {
+                unset($this->editedRecipientEmails[$group['key']]);
+            }
+        }
+    }
+
     protected function sendBundle(array $orderIds): ?array
     {
         if (! $orderIds) {
@@ -479,5 +552,10 @@ class PaymentReminderRun extends Component
             'contact_desc' => $groups->sortByDesc('contact_name')->values(),
             default => $groups->sortByDesc('max_overdue_days')->values(),
         };
+    }
+
+    protected function visibleOrderIds(): array
+    {
+        return array_column(array_merge(...array_column($this->groups, 'orders')), 'id');
     }
 }
