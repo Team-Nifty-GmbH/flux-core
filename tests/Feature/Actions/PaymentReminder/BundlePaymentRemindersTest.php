@@ -175,3 +175,55 @@ test('queues the configured orders and reports only the unconfigured ones', func
         fn (SendPaymentReminderJob $job) => $job->orderId === $this->order->getKey()
     );
 });
+
+test('holds back orders that are not due at the given reminder level', function (
+    int $currentLevel,
+    int $daysUntilDue
+): void {
+    Queue::fake();
+    ($this->configureLevel)(1);
+    ($this->configureLevel)(2);
+    Order::query()->whereKey($this->order->getKey())->update([
+        'payment_reminder_current_level' => $currentLevel,
+        'payment_reminder_next_date' => now()->addDays($daysUntilDue)->toDateString(),
+    ]);
+
+    $result = BundlePaymentReminders::make([
+        'orders' => [
+            ['id' => $this->order->getKey(), 'recipient' => null, 'reminder_level' => 1],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    expect($result['queued'])->toBe(0)
+        ->and(array_column($result['unsendable'], 'id'))->toBe([$this->order->getKey()]);
+
+    Queue::assertNotPushed(SendPaymentReminderJob::class);
+})->with([
+    'level already sent' => [1, -1],
+    'not due yet' => [0, 1],
+]);
+
+test('sends orders that are due today at the given reminder level', function (): void {
+    Queue::fake();
+    ($this->configureLevel)(1);
+    Order::query()->whereKey($this->order->getKey())->update([
+        'payment_reminder_next_date' => now()->toDateString(),
+    ]);
+
+    $result = BundlePaymentReminders::make([
+        'orders' => [
+            ['id' => $this->order->getKey(), 'recipient' => null, 'reminder_level' => 1],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    expect($result['queued'])->toBe(1);
+
+    Queue::assertPushed(
+        SendPaymentReminderJob::class,
+        fn (SendPaymentReminderJob $job): bool => $job->reminderLevel === 1
+    );
+});

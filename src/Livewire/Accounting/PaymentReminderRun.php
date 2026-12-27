@@ -305,6 +305,20 @@ class PaymentReminderRun extends Component
             return;
         }
 
+        $listedLevel = data_get(
+            collect($this->groups)->first(
+                fn (array $group): bool => in_array($order->getKey(), array_column($group['orders'], 'id'), true)
+            ),
+            'next_level'
+        );
+
+        if (is_null($listedLevel) || ! $order->isPaymentReminderDue($listedLevel)) {
+            $this->notifyListChanged([$order->getKey()]);
+            $this->loadData();
+
+            return;
+        }
+
         try {
             $reminder = CreatePaymentReminder::make([
                 'order_id' => $order->getKey(),
@@ -532,6 +546,7 @@ class PaymentReminderRun extends Component
                     $orders[] = [
                         'id' => $order['id'],
                         'recipient' => filled($email) ? $email : null,
+                        'reminder_level' => $group['next_level'],
                     ];
                 }
             }

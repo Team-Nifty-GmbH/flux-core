@@ -12,6 +12,7 @@ use FluxErp\Models\PaymentReminder;
 use FluxErp\Models\PaymentReminderText;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Spatie\Activitylog\Models\Activity;
 
@@ -121,4 +122,61 @@ test('links the sent reminder mail to the order', function (): void {
 
     expect(PaymentReminder::query()->where('order_id', $orderId)->count())->toBe(1)
         ->and(Order::query()->whereKey($orderId)->first()->communications()->count())->toBe(1);
+});
+
+test('a reminder queued twice is only sent once', function (): void {
+    $orderId = $this->order->getKey();
+
+    foreach ([1, 2] as $level) {
+        PaymentReminderText::factory()->create([
+            'reminder_level' => $level,
+            'email_template_id' => EmailTemplate::factory()->create()->getKey(),
+        ]);
+    }
+
+    Mail::fake();
+
+    (new SendPaymentReminderJob($orderId, null, 1))->handle();
+    (new SendPaymentReminderJob($orderId, null, 1))->handle();
+
+    expect(PaymentReminder::query()->where('order_id', $orderId)->pluck('reminder_level')->all())->toBe([1])
+        ->and($this->order->refresh()->payment_reminder_current_level)->toBe(1)
+        ->and($this->order->communications()->count())->toBe(1);
+});
+
+test('a reminder is not sent while another job sends one for the same invoice', function (): void {
+    $orderId = $this->order->getKey();
+    PaymentReminderText::factory()->create([
+        'reminder_level' => 1,
+        'email_template_id' => EmailTemplate::factory()->create()->getKey(),
+    ]);
+    Mail::fake();
+
+    $job = new SendPaymentReminderJob($orderId, null, 1);
+    $lock = Cache::lock($job->middleware()[0]->getLockKey($job), 60);
+    $lock->get();
+
+    dispatch_sync(new SendPaymentReminderJob($orderId, null, 1));
+
+    expect(PaymentReminder::query()->where('order_id', $orderId)->count())->toBe(0);
+
+    $lock->release();
+    dispatch_sync(new SendPaymentReminderJob($orderId, null, 1));
+
+    expect(PaymentReminder::query()->where('order_id', $orderId)->count())->toBe(1);
+});
+
+test('jobs queued without a reminder level still send', function (): void {
+    $orderId = $this->order->getKey();
+    PaymentReminderText::factory()->create([
+        'reminder_level' => 1,
+        'email_template_id' => EmailTemplate::factory()->create()->getKey(),
+    ]);
+    Mail::fake();
+
+    $job = new SendPaymentReminderJob($orderId);
+    unset($job->reminderLevel);
+    unserialize(serialize($job))->handle();
+
+    expect(PaymentReminder::query()->where('order_id', $orderId)->count())->toBe(1);
 });

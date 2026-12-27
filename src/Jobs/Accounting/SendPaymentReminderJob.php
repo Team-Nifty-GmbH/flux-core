@@ -13,6 +13,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
 use RuntimeException;
 
@@ -23,6 +24,7 @@ class SendPaymentReminderJob implements ShouldQueue
     public function __construct(
         public int $orderId,
         public ?string $recipientOverride = null,
+        public ?int $reminderLevel = null,
     ) {}
 
     public function handle(): void
@@ -37,9 +39,15 @@ class SendPaymentReminderJob implements ShouldQueue
             return;
         }
 
+        $level = (int) $order->payment_reminder_current_level + 1;
+
+        if (($this->reminderLevel ?? $level) !== $level) {
+            return;
+        }
+
         $reminder = CreatePaymentReminder::make([
             'order_id' => $order->getKey(),
-            'reminder_level' => (int) $order->payment_reminder_current_level + 1,
+            'reminder_level' => $level,
             'mark_as_sent' => false,
         ])
             ->validate()
@@ -132,6 +140,15 @@ class SendPaymentReminderJob implements ShouldQueue
         MarkPaymentReminderSent::make(['id' => $reminder->getKey()])
             ->validate()
             ->execute();
+    }
+
+    public function middleware(): array
+    {
+        return [
+            app(WithoutOverlapping::class, ['key' => $this->orderId])
+                ->dontRelease()
+                ->expireAfter(600),
+        ];
     }
 
     protected function abort(PaymentReminder $reminder, Order $order, ?string $reason, ?array $to = null): void

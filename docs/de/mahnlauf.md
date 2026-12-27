@@ -11,3 +11,5 @@ Auf jeder Seite sind zunächst alle Rechnungen ausgewählt. "Auswahl senden" ver
 Fehlt für eine Mahnstufe der Mahntext oder die E-Mail Vorlage, bleiben die betroffenen Rechnungen in der Liste und nuxbe nennt den Grund.
 
 Eine abgewählte Rechnung bleibt abgewählt und ein geänderter Empfänger bleibt geändert, wenn Sie blättern, filtern oder senden. Beides gilt, bis Sie die Seite neu laden oder verlassen.
+
+Wurde eine Rechnung inzwischen gemahnt oder verschoben, etwa in einem anderen Fenster, verschickt nuxbe nichts für sie, zeigt einen Hinweis und lädt die Liste neu.
