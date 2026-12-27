@@ -621,9 +621,31 @@ test('confirming after the page changed does not send the new page', function ()
         ->test(PaymentReminderRun::class, ['perPage' => 2])
         ->call('gotoPage', 2)
         ->call('sendSelected', $orders->take(2)->map(fn (Order $order): string => (string) $order->getKey())->all())
-        ->assertSet('sentOrderIds', []);
+        ->assertSet('sentOrderIds', [])
+        ->assertDispatched('ts-ui:toast', type: 'warning');
 
     Queue::assertNotPushed(SendPaymentReminderJob::class);
+});
+
+test('confirming a group only sends the invoices it showed', function (): void {
+    Queue::fake();
+    configureReminderMail();
+    $contact = Contact::factory()->create();
+    $orders = createDueReminderOrders(3, $contact);
+    $groupKey = $contact->getKey() . '-1';
+
+    Livewire::actingAs($this->user)
+        ->test(PaymentReminderRun::class)
+        ->set('search', $orders[0]->invoice_number)
+        ->call('sendGroup', $groupKey, [(string) $orders[1]->getKey()])
+        ->assertSet('sentOrderIds', [])
+        ->assertDispatched('ts-ui:toast', type: 'warning')
+        ->set('search', null)
+        ->call('sendGroup', $groupKey, [(string) $orders[0]->getKey()])
+        ->assertSet('sentOrderIds', [$orders[0]->getKey()]);
+
+    expect(Queue::pushed(SendPaymentReminderJob::class)->pluck('orderId')->all())
+        ->toBe([$orders[0]->getKey()]);
 });
 
 test('deselected invoices and edited recipients survive changing the page', function (): void {

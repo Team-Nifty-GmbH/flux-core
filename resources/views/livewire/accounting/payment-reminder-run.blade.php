@@ -125,7 +125,7 @@
                     @endphp
                     <div
                         wire:key="group-{{ $group['key'] }}"
-                        x-data="{ open: false }"
+                        x-data="{ open: false, confirmedOrderIds: [] }"
                     >
                         {{-- Compact group row --}}
                         <div
@@ -201,7 +201,14 @@
                                     icon="paper-airplane"
                                     size="sm"
                                     loading="sendGroup('{{ $group['key'] }}')"
-                                    wire:click="sendGroup('{{ $group['key'] }}')"
+                                    x-on:click="
+                                        const orderIds = $wire.groups
+                                            .find((group) => group.key === '{{ $group['key'] }}')
+                                            .orders.map((order) => String(order.id))
+                                        const selected = orderIds.filter((id) => ($wire.selectedOrders || []).includes(id))
+                                        confirmedOrderIds = selected.length ? selected : orderIds
+                                    "
+                                    wire:click="sendGroup('{{ $group['key'] }}', confirmedOrderIds)"
                                     wire:flux-confirm.type.warning="{{ __('Send payment reminders|The payment reminders for this group are sent now. This cannot be undone.|Cancel|Send') }}"
                                 />
                             </div>

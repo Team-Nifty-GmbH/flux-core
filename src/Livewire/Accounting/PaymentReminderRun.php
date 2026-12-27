@@ -73,7 +73,11 @@ class PaymentReminderRun extends Component
     public int $perPage = 50;
 
     #[Locked]
-    public array $totals = [];
+    public array $totals = [
+        'groups' => 0,
+        'orders' => 0,
+        'balance' => '0',
+    ];
 
     #[Locked]
     public array $deselectedOrderIds = [];
@@ -317,7 +321,7 @@ class PaymentReminderRun extends Component
         $this->loadData();
     }
 
-    public function sendGroup(string $key): void
+    public function sendGroup(string $key, ?array $confirmedOrderIds = null): void
     {
         $group = collect($this->groups)->firstWhere('key', $key);
 
@@ -326,7 +330,15 @@ class PaymentReminderRun extends Component
         }
 
         $groupIds = array_column($group['orders'], 'id');
-        $orderIds = array_values(array_intersect($groupIds, $this->selectedOrders)) ?: $groupIds;
+        $orderIds = is_null($confirmedOrderIds)
+            ? (array_values(array_intersect($groupIds, $this->selectedOrders)) ?: $groupIds)
+            : array_values(array_intersect($groupIds, $confirmedOrderIds));
+
+        if (! $orderIds) {
+            $this->notifyListChanged();
+
+            return;
+        }
 
         $this->handleSendResult($this->sendBundle($orderIds), $orderIds);
 
@@ -342,6 +354,10 @@ class PaymentReminderRun extends Component
         ));
 
         if (! $orderIds) {
+            if ($confirmedOrderIds) {
+                $this->notifyListChanged();
+            }
+
             return;
         }
 
@@ -426,7 +442,7 @@ class PaymentReminderRun extends Component
     protected function getTo(OffersPrinting $item, array $documents): array
     {
         $groupKey = $item->order->contact_id . '-' . $item->reminder_level;
-        $email = data_get($this->recipientEmails, $groupKey)
+        $email = (data_get($this->recipientEmails, $groupKey) ?? data_get($this->editedRecipientEmails, $groupKey))
             ?: $item->order->resolveMailablePaymentReminderAddress()?->email_primary;
 
         return array_filter(Arr::wrap($email));
@@ -483,6 +499,13 @@ class PaymentReminderRun extends Component
         ));
     }
 
+    protected function notifyListChanged(): void
+    {
+        $this->toast()
+            ->warning(__('The list has changed in the meantime. No reminders were sent.'))
+            ->send();
+    }
+
     protected function rememberPageChanges(): void
     {
         $visibleOrderIds = $this->visibleOrderIds();
@@ -494,11 +517,10 @@ class PaymentReminderRun extends Component
 
         foreach ($this->groups as $group) {
             $email = data_get($this->recipientEmails, $group['key']);
+            $loadedEmail = data_get($this->editedRecipientEmails, $group['key']) ?? $group['recipient_email'];
 
-            if ((string) $email !== (string) $group['recipient_email']) {
+            if ((string) $email !== (string) $loadedEmail) {
                 $this->editedRecipientEmails[$group['key']] = (string) $email;
-            } else {
-                unset($this->editedRecipientEmails[$group['key']]);
             }
         }
     }
