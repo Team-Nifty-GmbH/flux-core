@@ -463,6 +463,11 @@ class PaymentReminderRun extends Component
             return;
         }
 
+        $this->selectedOrders = array_values(array_diff(
+            $this->selectedOrders,
+            array_map('strval', $unsendableIds)
+        ));
+
         $this->toast()
             ->warning(
                 __(':count of :total reminders were not sent', [

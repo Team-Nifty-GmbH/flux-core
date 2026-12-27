@@ -78,7 +78,7 @@ class BundlePaymentReminders extends FluxAction
             $jobs[] = app(SendPaymentReminderJob::class, [
                 'orderId' => $order->getKey(),
                 'recipientOverride' => data_get($recipientById, $order->getKey()),
-                'reminderLevel' => $level,
+                'reminderLevel' => $expectedLevel,
             ]);
         }
 

@@ -13,8 +13,8 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 
 class SendPaymentReminderJob implements ShouldQueue
@@ -29,6 +29,75 @@ class SendPaymentReminderJob implements ShouldQueue
 
     public function handle(): void
     {
+        $lock = Cache::lock('payment-reminder-' . $this->orderId, 600);
+
+        if (! $lock->get()) {
+            $this->failSending(
+                resolve_static(Order::class, 'query')
+                    ->whereKey($this->orderId)
+                    ->value('invoice_number'),
+                __('Another reminder for this invoice is already being sent.')
+            );
+
+            return;
+        }
+
+        try {
+            $this->send();
+        } finally {
+            $lock->release();
+        }
+    }
+
+    protected function abort(PaymentReminder $reminder, Order $order, ?string $reason, ?array $to = null): void
+    {
+        $this->cleanup(
+            $reminder,
+            $order,
+            'payment_reminder_send_failed',
+            'Payment reminder send failed',
+            $reason,
+            $to,
+        );
+
+        // Fail the batch job so the finished-batch toast reports the delivery
+        // failure instead of telling the user every reminder went out.
+        $this->failSending($order->invoice_number, $reason);
+    }
+
+    protected function cleanup(
+        PaymentReminder $reminder,
+        Order $order,
+        string $event,
+        string $message,
+        ?string $reason,
+        ?array $to = null
+    ): void {
+        PaymentReminder::withoutEvents(fn () => $reminder->forceDelete());
+
+        activity()
+            ->event($event)
+            ->byAnonymous()
+            ->performedOn($order)
+            ->withProperties(array_filter([
+                'error' => $reason,
+                'to' => $to,
+            ]))
+            ->log($message);
+    }
+
+    protected function failSending(?string $invoiceNumber, ?string $reason): void
+    {
+        $this->fail(new RuntimeException(
+            __('Payment reminder for invoice :invoice_number could not be sent: :reason', [
+                'invoice_number' => $invoiceNumber,
+                'reason' => $reason ?? __('Unknown error'),
+            ])
+        ));
+    }
+
+    protected function send(): void
+    {
         $order = resolve_static(Order::class, 'query')
             ->whereKey($this->orderId)
             ->with(['contact'])
@@ -39,15 +108,17 @@ class SendPaymentReminderJob implements ShouldQueue
             return;
         }
 
-        $level = (int) $order->payment_reminder_current_level + 1;
+        $expectedLevel = $this->reminderLevel ?? null;
 
-        if (($this->reminderLevel ?? $level) !== $level) {
+        if (! is_null($expectedLevel) && ! $order->isPaymentReminderDue($expectedLevel)) {
+            $this->failSending($order->invoice_number, __('The reminder is no longer due at this level.'));
+
             return;
         }
 
         $reminder = CreatePaymentReminder::make([
             'order_id' => $order->getKey(),
-            'reminder_level' => $level,
+            'reminder_level' => (int) $order->payment_reminder_current_level + 1,
             'mark_as_sent' => false,
         ])
             ->validate()
@@ -140,57 +211,6 @@ class SendPaymentReminderJob implements ShouldQueue
         MarkPaymentReminderSent::make(['id' => $reminder->getKey()])
             ->validate()
             ->execute();
-    }
-
-    public function middleware(): array
-    {
-        return [
-            app(WithoutOverlapping::class, ['key' => $this->orderId])
-                ->dontRelease()
-                ->expireAfter(600),
-        ];
-    }
-
-    protected function abort(PaymentReminder $reminder, Order $order, ?string $reason, ?array $to = null): void
-    {
-        $this->cleanup(
-            $reminder,
-            $order,
-            'payment_reminder_send_failed',
-            'Payment reminder send failed',
-            $reason,
-            $to,
-        );
-
-        // Fail the batch job so the finished-batch toast reports the delivery
-        // failure instead of telling the user every reminder went out.
-        $this->fail(new RuntimeException(
-            __('Payment reminder for invoice :invoice_number could not be sent: :reason', [
-                'invoice_number' => $order->invoice_number,
-                'reason' => $reason ?? __('Unknown error'),
-            ])
-        ));
-    }
-
-    protected function cleanup(
-        PaymentReminder $reminder,
-        Order $order,
-        string $event,
-        string $message,
-        ?string $reason,
-        ?array $to = null
-    ): void {
-        PaymentReminder::withoutEvents(fn () => $reminder->forceDelete());
-
-        activity()
-            ->event($event)
-            ->byAnonymous()
-            ->performedOn($order)
-            ->withProperties(array_filter([
-                'error' => $reason,
-                'to' => $to,
-            ]))
-            ->log($message);
     }
 
     protected function skip(PaymentReminder $reminder, Order $order, ?string $reason): void
