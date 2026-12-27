@@ -4,13 +4,11 @@ namespace FluxErp\Actions\Record;
 
 use FluxErp\Actions\FluxAction;
 use FluxErp\Models\Activity;
-use FluxErp\Models\Address;
-use FluxErp\Models\Category;
-use FluxErp\Models\Contact;
-use FluxErp\Models\Industry;
-use FluxErp\Models\OrderType;
-use FluxErp\Models\RecordOrigin;
-use FluxErp\Models\Tag;
+use FluxErp\Models\Permission;
+use FluxErp\Models\Role;
+use FluxErp\Models\Tenant;
+use FluxErp\Models\Token;
+use FluxErp\Models\User;
 use FluxErp\Rulesets\Record\MergeRecordsRuleset;
 use Illuminate\Database\DetectsConcurrencyErrors;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
@@ -42,19 +40,21 @@ class MergeRecords extends FluxAction
 {
     use DetectsConcurrencyErrors;
 
-    public static function mergeableModels(): array
+    public static function isMergeable(string $model): bool
     {
-        return array_map(
-            fn (string $model) => resolve_static($model, 'class'),
-            [
-                Address::class,
-                Category::class,
-                Contact::class,
-                Industry::class,
-                OrderType::class,
-                RecordOrigin::class,
-                Tag::class,
-            ]
+        return ! in_array(
+            app($model)->getTable(),
+            array_map(
+                fn (string $protected) => app($protected)->getTable(),
+                [
+                    Permission::class,
+                    Role::class,
+                    Tenant::class,
+                    Token::class,
+                    User::class,
+                ]
+            ),
+            true
         );
     }
 
@@ -423,11 +423,7 @@ class MergeRecords extends FluxAction
     {
         parent::validateData();
 
-        if (! in_array(
-            morphed_model($this->getData('model_type')),
-            static::mergeableModels(),
-            true
-        )) {
+        if (! static::isMergeable(morphed_model($this->getData('model_type')))) {
             throw ValidationException::withMessages([
                 'model_type' => ['Records of this type cannot be merged.'],
             ]);

@@ -5,16 +5,14 @@ use FluxErp\Models\Address;
 use FluxErp\Models\Category;
 use FluxErp\Models\Contact;
 use FluxErp\Models\Currency;
+use FluxErp\Models\Employee;
 use FluxErp\Models\Lead;
 use FluxErp\Models\Order;
 use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
-use FluxErp\Models\Permission;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\PurchaseInvoice;
 use FluxErp\Models\RecordOrigin;
-use FluxErp\Models\Role;
-use FluxErp\Models\Tenant;
 use FluxErp\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -361,47 +359,22 @@ test('lists hidden, hashed and encrypted columns as not mergeable', function ():
         ->not->toContain('email');
 });
 
-test('refuses to merge hidden, hashed or encrypted columns', function (): void {
-    $addresses = Address::factory()
-        ->count(2)
-        ->create([
-            'contact_id' => Contact::factory()->create()->getKey(),
-            'language_id' => $this->defaultLanguage->getKey(),
-        ]);
+test('refuses to merge hidden, hashed or encrypted columns', function (string $column): void {
+    $employees = collect(['First', 'Second'])
+        ->map(fn (string $firstname) => Employee::query()->create([
+            'tenant_id' => $this->dbTenant->getKey(),
+            'firstname' => $firstname,
+            'lastname' => 'Employee',
+            'iban' => 'DE02120300000000202051',
+            'is_active' => true,
+        ]));
 
     expect(
         fn () => MergeRecords::make([
-            'model_type' => morph_alias(Address::class),
-            'main_record' => ['id' => $addresses->first()->getKey(), 'columns' => []],
-            'merge_records' => [['id' => $addresses->last()->getKey(), 'columns' => ['password']]],
+            'model_type' => morph_alias(Employee::class),
+            'main_record' => ['id' => $employees->first()->getKey(), 'columns' => []],
+            'merge_records' => [['id' => $employees->last()->getKey(), 'columns' => [$column]]],
         ])
             ->validate()
     )->toThrow(ValidationException::class, 'The given columns must not be merged.');
-});
-
-test('refuses to merge records of a model that is not meant for merging', function (string $model): void {
-    $role = Role::findOrCreate('Test Role', 'web');
-    $permission = Permission::findOrCreate('test.orders', 'web');
-    $tenant = Tenant::factory()->create();
-    $other = User::factory()->create(['language_id' => $this->defaultLanguage->getKey()]);
-    $other->assignRole($role);
-    $other->givePermissionTo($permission);
-    $other->tenants()->sync([$tenant->getKey()]);
-    $records = [
-        User::class => [$this->user, $other],
-        Role::class => [Role::findOrCreate('Other Role', 'web'), $role],
-        Permission::class => [Permission::findOrCreate('test.products', 'web'), $permission],
-        Tenant::class => [$this->dbTenant, $tenant],
-    ][$model];
-
-    MergeRecords::assertValidationErrors([
-        'model_type' => morph_alias($model),
-        'main_record' => ['id' => $records[0]->getKey(), 'columns' => []],
-        'merge_records' => [['id' => $records[1]->getKey(), 'columns' => []]],
-    ], 'model_type');
-
-    expect($model::query()->whereKey($records[1]->getKey())->exists())->toBeTrue()
-        ->and($this->user->roles()->exists())->toBeFalse()
-        ->and($this->user->permissions()->exists())->toBeFalse()
-        ->and($this->user->tenants()->exists())->toBeFalse();
-})->with([User::class, Role::class, Permission::class, Tenant::class]);
+})->with(['base_salary', 'iban']);

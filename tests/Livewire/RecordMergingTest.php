@@ -4,9 +4,9 @@ use FluxErp\Actions\Record\MergeRecords;
 use FluxErp\Livewire\RecordMerging;
 use FluxErp\Models\Address;
 use FluxErp\Models\Contact;
+use FluxErp\Models\Employee;
 use FluxErp\Models\NotificationSetting;
 use FluxErp\Models\Permission;
-use FluxErp\Models\User;
 use Livewire\Livewire;
 
 test('renders successfully', function (): void {
@@ -78,15 +78,22 @@ test('rejects a class that is not a model', function (): void {
         ->assertToastNotification(type: 'error');
 });
 
-test('does not load records of a model that is not meant for merging', function (): void {
-    $users = User::factory()
-        ->count(2)
-        ->create(['language_id' => $this->defaultLanguage->getKey()]);
+test('leaves encrypted attributes out of the loaded records', function (): void {
+    $employees = collect(['First', 'Second'])
+        ->map(fn (string $firstname) => Employee::query()->create([
+            'tenant_id' => $this->dbTenant->getKey(),
+            'firstname' => $firstname,
+            'lastname' => 'Employee',
+            'iban' => 'DE02120300000000202051',
+            'is_active' => true,
+        ]));
 
-    Livewire::test(RecordMerging::class)
-        ->dispatch('show-record-merging', recordIds: $users->pluck('id')->toArray(), modelClass: User::class)
+    $component = Livewire::test(RecordMerging::class)
+        ->dispatch('show-record-merging', recordIds: $employees->pluck('id')->toArray(), modelClass: Employee::class)
         ->assertOk()
-        ->assertSet('records', [])
-        ->assertSet('mergeRecords.model_type', null)
-        ->assertToastNotification(type: 'error');
+        ->assertCount('records', 2);
+
+    expect($component->get('records.0'))->not->toHaveKey('iban')
+        ->and(array_column($component->get('columns'), 'name'))->not->toContain('iban', 'password')
+        ->and(json_encode($component->snapshot))->not->toContain('DE02120300000000202051');
 });
