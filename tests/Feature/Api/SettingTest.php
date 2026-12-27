@@ -39,7 +39,7 @@ test('update setting', function (): void {
         ->and($updatedSettings->formal_salutation)->toBe(true);
 });
 
-test('moving media can be switched off but not on', function (): void {
+test('moving media can be switched off', function (): void {
     $this->user->givePermissionTo($this->permissions['update']);
     Sanctum::actingAs($this->user, ['user']);
 
@@ -49,17 +49,43 @@ test('moving media can be switched off but not on', function (): void {
             'move_media_to_private_disk' => false,
         ])
         ->assertOk();
+
     expect(app(CoreSettings::class)->move_media_to_private_disk)->toBeFalse();
+});
+
+test('moving media stays on when all values are sent back', function (): void {
+    $this->user->givePermissionTo($this->permissions['update']);
+    Sanctum::actingAs($this->user, ['user']);
+
+    $this->actingAs($this->user)
+        ->put('/api/settings', array_merge(
+            app(CoreSettings::class)->toArray(),
+            ['settings_class' => CoreSettings::class, 'formal_salutation' => true]
+        ))
+        ->assertOk();
+
+    expect(app(CoreSettings::class))
+        ->formal_salutation->toBeTrue()
+        ->move_media_to_private_disk->toBeTrue();
+});
+
+test('moving media cannot be switched on', function (mixed $value): void {
+    $settings = app(CoreSettings::class);
+    $settings->move_media_to_private_disk = false;
+    $settings->save();
+    $this->user->givePermissionTo($this->permissions['update']);
+    Sanctum::actingAs($this->user, ['user']);
 
     $this->actingAs($this->user)
         ->put('/api/settings', [
             'settings_class' => CoreSettings::class,
-            'move_media_to_private_disk' => true,
+            'move_media_to_private_disk' => $value,
         ])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['move_media_to_private_disk']);
+
     expect(app(CoreSettings::class)->move_media_to_private_disk)->toBeFalse();
-});
+})->with([true, 1, '1', 'true', 'false', 'no', 'off']);
 
 test('update setting validation error', function (): void {
     $this->user->givePermissionTo($this->permissions['update']);
