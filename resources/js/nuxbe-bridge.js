@@ -3,6 +3,72 @@
  * Provides native mobile functionality when running in Capacitor
  */
 
+const parseWebUrl = (address, base) => {
+    try {
+        const url = new URL(address, base);
+
+        return ['http:', 'https:'].includes(url.protocol) ? url : null;
+    } catch {
+        return null;
+    }
+};
+
+// The open server and the ones set up in the app
+const knownServers = async (Preferences) => {
+    const servers = [window.location.origin];
+
+    try {
+        servers.push((await Preferences.get({ key: 'server_url' })).value);
+
+        const { value } = await Preferences.get({ key: 'server_history' });
+        servers.push(...JSON.parse(value || '[]').map((server) => server.url));
+    } catch {
+        // Go on with the servers read so far
+    }
+
+    return servers;
+};
+
+/**
+ * Origin of the known server a notification comes from, null for any other.
+ * Matched by host if there is no port, older servers leave it out.
+ */
+const findServer = async (address, Preferences) => {
+    const url = parseWebUrl(address);
+
+    if (!url || url.origin === window.location.origin) {
+        return url?.origin ?? null;
+    }
+
+    const servers = (await knownServers(Preferences))
+        .map((server) => parseWebUrl(server))
+        .filter(Boolean);
+    const match =
+        servers.find((server) => server.origin === url.origin) ??
+        servers.find((server) => !url.port && server.hostname === url.hostname);
+
+    return match?.origin ?? null;
+};
+
+// A path of the server itself. /login-mobile opens the path, so it cannot be one.
+const isPagePath = (path, server) => {
+    if (typeof path !== 'string' || !path.startsWith('/')) {
+        return false;
+    }
+
+    const url = parseWebUrl(path, server);
+
+    try {
+        return (
+            url?.origin === server &&
+            !url.pathname.startsWith('//') &&
+            !decodeURIComponent(url.pathname).includes('login-mobile')
+        );
+    } catch {
+        return false;
+    }
+};
+
 const initializeNativeBridge = async () => {
     // Only initialize if Capacitor is available
     if (!window.Capacitor) {
@@ -25,21 +91,21 @@ const initializeNativeBridge = async () => {
         if (PushNotifications) {
             PushNotifications.addListener(
                 'pushNotificationActionPerformed',
-                (notification) => {
-                    const data = notification.notification?.data;
+                async (notification) => {
+                    const { url, path } = notification.notification?.data ?? {};
+                    const server = await findServer(url, Preferences);
 
-                    if (data?.url && data?.path) {
-                        const currentOrigin = window.location.origin;
-                        const targetOrigin = new URL(data.url).origin;
+                    if (!server || !isPagePath(path, server)) {
+                        return;
+                    }
 
-                        if (currentOrigin === targetOrigin && window.Livewire) {
-                            window.Livewire.navigate(data.path);
-                        } else {
-                            window.location.href =
-                                data.url +
-                                '/login-mobile?redirect=' +
-                                encodeURIComponent(data.path);
-                        }
+                    if (server === window.location.origin && window.Livewire) {
+                        window.Livewire.navigate(path);
+                    } else {
+                        window.location.href =
+                            server +
+                            '/login-mobile?redirect=' +
+                            encodeURIComponent(path);
                     }
                 },
             );
