@@ -78,20 +78,15 @@ test('rejects a class that is not a model', function (): void {
         ->assertToastNotification(type: 'error');
 });
 
-test('leaves encrypted attributes out of the loaded records', function (): void {
+test('does not load records of a model that is not meant for merging', function (): void {
     $users = User::factory()
         ->count(2)
-        ->create([
-            'language_id' => $this->defaultLanguage->getKey(),
-            'iban' => 'DE02120300000000202051',
-        ]);
+        ->create(['language_id' => $this->defaultLanguage->getKey()]);
 
-    $component = Livewire::test(RecordMerging::class)
+    Livewire::test(RecordMerging::class)
         ->dispatch('show-record-merging', recordIds: $users->pluck('id')->toArray(), modelClass: User::class)
         ->assertOk()
-        ->assertCount('records', 2);
-
-    expect($component->get('records.0'))->not->toHaveKey('iban')
-        ->and(array_column($component->get('columns'), 'name'))->not->toContain('iban', 'password')
-        ->and(json_encode($component->snapshot))->not->toContain('DE02120300000000202051');
+        ->assertSet('records', [])
+        ->assertSet('mergeRecords.model_type', null)
+        ->assertToastNotification(type: 'error');
 });

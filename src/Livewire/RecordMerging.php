@@ -100,6 +100,11 @@ class RecordMerging extends Component
             ! class_exists($modelClass)
             || ! is_a($modelClass, Model::class, true)
             || is_null(morphed_model(morph_alias($modelClass)))
+            || ! in_array(
+                resolve_static($modelClass, 'class'),
+                resolve_static(MergeRecords::class, 'mergeableModels'),
+                true
+            )
         ) {
             $this->toast()
                 ->error(__('Invalid model class.'))
