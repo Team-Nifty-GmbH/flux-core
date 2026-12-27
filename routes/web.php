@@ -6,6 +6,7 @@ use FluxErp\Http\Controllers\FilePondChunkController;
 use FluxErp\Http\Controllers\LoginLinkController;
 use FluxErp\Http\Controllers\MobileController;
 use FluxErp\Http\Controllers\PasskeyBridgeController;
+use FluxErp\Http\Controllers\ShareTargetController;
 use FluxErp\Livewire\Features\SignaturePublicLink;
 use Illuminate\Support\Facades\Route;
 
@@ -58,6 +59,10 @@ Route::middleware('web')
             Route::post('/user/access-token', CreateUserAccessToken::class)
                 ->name('user.access-token');
         });
+
+        Route::middleware(['auth:web', '2fa.setup', 'throttle:30,1,share-target'])
+            ->post('/mobile/share-target/token', [ShareTargetController::class, 'token'])
+            ->name('mobile.share-target.token');
 
         Route::middleware('cache.headers:public;max_age=31536000;etag')->group(function (): void {
             Route::get('/avatar.svg', [AssetController::class, 'avatar'])

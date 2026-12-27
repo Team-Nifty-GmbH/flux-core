@@ -177,7 +177,11 @@ class CreatePurchaseInvoice extends FluxAction implements HandlesSharedFiles
                 default => null,
             };
 
-            Validator::make($this->data, ['hash' => 'required|string|unique:purchase_invoices,hash'])
+            Validator::make(
+                $this->data,
+                ['hash' => 'required|string|unique:purchase_invoices,hash'],
+                ['hash.unique' => __('This file has already been uploaded as a purchase invoice.')]
+            )
                 ->validate();
         } catch (Exception|ValidationException $e) {
             if ($e instanceof ValidationException) {

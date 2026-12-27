@@ -5,6 +5,7 @@ namespace FluxErp\Providers;
 use Carbon\Translator;
 use FluxErp\Listeners\Auth\LoginListener;
 use FluxErp\Listeners\Auth\LogoutListener;
+use FluxErp\Listeners\Auth\RevokeShareTargetToken;
 use FluxErp\Listeners\BroadcastEventSubscriber;
 use FluxErp\Listeners\CacheKeyWrittenListener;
 use FluxErp\Listeners\MailMessage\CreateMailExecutedSubscriber;
@@ -61,6 +62,7 @@ class EventServiceProvider extends ServiceProvider
         ],
         Logout::class => [
             LogoutListener::class,
+            RevokeShareTargetToken::class,
         ],
         KeyWritten::class => [
             CacheKeyWrittenListener::class,
