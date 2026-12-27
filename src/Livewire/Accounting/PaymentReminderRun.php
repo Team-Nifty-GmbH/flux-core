@@ -359,22 +359,6 @@ class PaymentReminderRun extends Component
         $this->loadData();
     }
 
-    public function toggleGroup(string $key): void
-    {
-        $group = collect($this->groups)->firstWhere('key', $key);
-
-        if (! $group) {
-            return;
-        }
-
-        $groupIds = array_map('strval', array_column($group['orders'], 'id'));
-        $allSelected = empty(array_diff($groupIds, $this->selectedOrders));
-
-        $this->selectedOrders = $allSelected
-            ? array_values(array_diff($this->selectedOrders, $groupIds))
-            : array_values(array_unique(array_merge($this->selectedOrders, $groupIds)));
-    }
-
     protected function getAttachments(OffersPrinting $item): array
     {
         $invoice = $item->order->invoice();
@@ -494,7 +478,7 @@ class PaymentReminderRun extends Component
 
     protected function notifyListChanged(array $orderIds): void
     {
-        if (! array_diff($orderIds, $this->sentOrderIds)) {
+        if (! $orderIds || array_intersect($orderIds, $this->sentOrderIds)) {
             return;
         }
 

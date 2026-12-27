@@ -128,9 +128,6 @@ test('payment reminder run lists due orders and preselects them', function (): v
     $component
         ->assertSet('groups', fn (array $groups) => count($groups) === 1)
         ->assertSet('selectedOrders', fn (array $ids) => in_array((string) $order->getKey(), $ids, true))
-        // Deselecting the whole group clears the selection.
-        ->call('toggleGroup', $contact->getKey() . '-1')
-        ->assertSet('selectedOrders', [])
         // A non-matching level filter yields no groups.
         ->set('filterLevel', '3')
         ->assertSet('groups', []);
@@ -657,7 +654,7 @@ test('deselected invoices and edited recipients survive changing the page', func
 
     Livewire::actingAs($this->user)
         ->test(PaymentReminderRun::class, ['perPage' => 2])
-        ->call('toggleGroup', $deselected->contact_id . '-1')
+        ->set('selectedOrders', [(string) $edited->getKey()])
         ->set('recipientEmails.' . $edited->contact_id . '-1', 'edited@example.com')
         ->call('gotoPage', 2)
         ->call('gotoPage', 1)
@@ -703,4 +700,19 @@ test('an emptied recipient shows the default address again', function (): void {
         ->set('recipientEmails.' . $groupKey, '')
         ->call('loadData')
         ->assertSet('recipientEmails.' . $groupKey, 'customer-' . $order->contact_id . '@example.com');
+});
+
+test('confirming twice does not claim that nothing was sent when only some invoices were sent', function (): void {
+    Queue::fake();
+    configureReminderMail();
+    $orders = createDueReminderOrders(2);
+    $orderIds = $orders->map(fn (Order $order): string => (string) $order->getKey())->all();
+
+    Livewire::actingAs($this->user)
+        ->test(PaymentReminderRun::class)
+        ->set('search', $orders[0]->invoice_number)
+        ->call('sendSelected', $orderIds)
+        ->assertSet('sentOrderIds', [$orders[0]->getKey()])
+        ->call('sendSelected', $orderIds)
+        ->assertNotDispatched('ts-ui:toast', type: 'warning');
 });

@@ -136,7 +136,13 @@
                             <div x-on:click.stop>
                                 <x-checkbox
                                     x-bind:checked="[{{ implode(',', $groupOrderIds) }}].map(String).every(id => ($wire.selectedOrders || []).includes(id))"
-                                    x-on:click.stop.prevent="$wire.toggleGroup('{{ $group['key'] }}')"
+                                    x-on:click.stop="
+                                        const groupIds = ($wire.groups.find((group) => group.key === '{{ $group['key'] }}')?.orders ?? []).map((order) => String(order.id));
+                                        const selected = $wire.selectedOrders || [];
+                                        $wire.selectedOrders = groupIds.every((id) => selected.includes(id))
+                                            ? selected.filter((id) => ! groupIds.includes(id))
+                                            : [...new Set([...selected, ...groupIds])];
+                                    "
                                     :title="__('Select all')"
                                 />
                             </div>
