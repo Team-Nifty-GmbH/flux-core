@@ -177,9 +177,10 @@
                                     >
                                     @if (filled($recipient))
                                         <span>&middot;</span>
-                                        <span>
-                                            {{ __('Recipient') }}: {{ $recipient }}
-                                        </span>
+                                        <span
+                                            x-text="@js(__('Recipient') . ': ') + ($wire.recipientEmails['{{ $group['key'] }}'] || @js($group['recipient_email'] ?? ''))"
+                                            >{{ __('Recipient') }}: {{ $recipient }}</span
+                                        >
                                     @endif
                                 </span>
                             </div>
