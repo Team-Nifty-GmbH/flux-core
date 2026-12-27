@@ -42,6 +42,8 @@ class CoreSettings extends FluxSettings
                     )
                 ),
             ],
+            // Switching it on needs a backup first, only the command does that
+            'move_media_to_private_disk' => ['sometimes', 'declined'],
         ];
     }
 }

@@ -174,7 +174,7 @@ class MoveMediaToPrivateDiskCommand extends Command
             && realpath($public->path('')) === realpath($target->path(''));
     }
 
-    protected function logMove(Media $media, string $targetDisk, array $files): void
+    protected function logMove(Media $media, string $targetDisk, array $files, array $attributes): void
     {
         Log::build([
             'driver' => 'single',
@@ -184,6 +184,7 @@ class MoveMediaToPrivateDiskCommand extends Command
                 'media_id' => $media->getKey(),
                 'from' => 'public',
                 'to' => $targetDisk,
+                'changed' => $attributes,
                 'files' => $files,
             ]);
     }
@@ -273,7 +274,7 @@ class MoveMediaToPrivateDiskCommand extends Command
             'conversions_disk' => $hasPublicConversions ? $targetDisk : null,
         ]);
 
-        $this->logMove($media, $targetDisk, $files);
+        $this->logMove($media, $targetDisk, $files, $attributes);
 
         if ($attributes && ! $this->switchDisk($media, $attributes)) {
             if ($media->fresh()?->disk !== $targetDisk) {
@@ -289,26 +290,6 @@ class MoveMediaToPrivateDiskCommand extends Command
 
         $this->mediaCount++;
         $this->fileCount += count($files);
-    }
-
-    protected function resolveTargetDisk(Media $media, bool $isFolder): string
-    {
-        $class = morphed_model($media->model_type);
-
-        if (! $class || ! method_exists($class, 'storesMediaPrivately')) {
-            return 'public';
-        }
-
-        $model = $isFolder
-            ? resolve_static(MediaFolder::class, 'query')
-                ->withTrashed()
-                ->whereKey($media->model_id)
-                ->first()
-            : app($class);
-
-        return $model?->storesMediaPrivately()
-            ? $model->getMediaDiskName($media->collection_name)
-            : 'public';
     }
 
     protected function switchDisk(Media $media, array $attributes): bool
@@ -331,7 +312,7 @@ class MoveMediaToPrivateDiskCommand extends Command
             $media->collection_name,
         ]);
 
-        $privateDisk = $this->targetDisks[$key] ??= $this->resolveTargetDisk($media, $isFolder);
+        $privateDisk = $this->targetDisks[$key] ??= $media->getTargetDiskName();
 
         return $privateDisk !== 'public' && $media->disk !== 'public' ? $media->disk : $privateDisk;
     }

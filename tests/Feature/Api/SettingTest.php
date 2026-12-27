@@ -39,6 +39,28 @@ test('update setting', function (): void {
         ->and($updatedSettings->formal_salutation)->toBe(true);
 });
 
+test('moving media can be switched off but not on', function (): void {
+    $this->user->givePermissionTo($this->permissions['update']);
+    Sanctum::actingAs($this->user, ['user']);
+
+    $this->actingAs($this->user)
+        ->put('/api/settings', [
+            'settings_class' => CoreSettings::class,
+            'move_media_to_private_disk' => false,
+        ])
+        ->assertOk();
+    expect(app(CoreSettings::class)->move_media_to_private_disk)->toBeFalse();
+
+    $this->actingAs($this->user)
+        ->put('/api/settings', [
+            'settings_class' => CoreSettings::class,
+            'move_media_to_private_disk' => true,
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['move_media_to_private_disk']);
+    expect(app(CoreSettings::class)->move_media_to_private_disk)->toBeFalse();
+});
+
 test('update setting validation error', function (): void {
     $this->user->givePermissionTo($this->permissions['update']);
     Sanctum::actingAs($this->user, ['user']);

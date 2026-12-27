@@ -13,6 +13,7 @@
     ":count document(s) queued for processing.": ":count Dokument(e) zur Verarbeitung eingereiht.",
     ":count Document(s) Ready": ":count Dokument(e) bereit",
     ":count document(s) successfully uploaded.": ":count Dokument(e) erfolgreich hochgeladen.",
+    ":count existing files are not in the private storage yet. Back up the files, then run :command.": ":count vorhandene Dateien liegen noch nicht im privaten Speicher. Erst die Dateien sichern, dann :command ausführen.",
     ":count files exported": ":count Dateien exportiert",
     ":count jobs have failed": ":count Jobs sind fehlgeschlagen",
     ":count jobs succeeded": ":count Jobs erfolgreich",
