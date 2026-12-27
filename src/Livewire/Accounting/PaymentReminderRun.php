@@ -70,7 +70,7 @@ class PaymentReminderRun extends Component
     public int $page = 1;
 
     #[Locked]
-    public int $perPage = 50;
+    public ?int $perPage = null;
 
     #[Locked]
     public array $totals = [
@@ -87,6 +87,8 @@ class PaymentReminderRun extends Component
 
     public function mount(): void
     {
+        $this->perPage ??= 50;
+
         $this->loadData();
     }
 
@@ -112,7 +114,9 @@ class PaymentReminderRun extends Component
     #[Computed]
     public function lastPage(): int
     {
-        return max(1, (int) ceil((data_get($this->totals, 'groups') ?? 0) / $this->perPage));
+        return $this->perPage
+            ? max(1, (int) ceil((data_get($this->totals, 'groups') ?? 0) / $this->perPage))
+            : 1;
     }
 
     public function gotoPage(int $page): void
@@ -217,7 +221,7 @@ class PaymentReminderRun extends Component
         $this->page = min(max($this->page, 1), $this->lastPage);
 
         $this->groups = $this->sortGroups($groups->sortBy('key'))
-            ->forPage($this->page, $this->perPage)
+            ->when($this->perPage, fn (Collection $groups) => $groups->forPage($this->page, $this->perPage))
             ->values()
             ->all();
 

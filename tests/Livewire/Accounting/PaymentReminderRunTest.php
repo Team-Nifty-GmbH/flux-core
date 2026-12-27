@@ -133,6 +133,18 @@ test('payment reminder run lists due orders and preselects them', function (): v
         ->assertSet('groups', []);
 });
 
+test('only the page itself is paginated', function (): void {
+    createDueReminderOrders(51);
+
+    Livewire::test(PaymentReminderRun::class)
+        ->assertCount('groups', 50);
+
+    $paymentReminderRun = app(PaymentReminderRun::class);
+    $paymentReminderRun->loadData();
+
+    expect($paymentReminderRun->groups)->toHaveCount(51);
+});
+
 test('searches due orders by the contact name', function (): void {
     $contact = Contact::factory()->create();
     $address = Address::factory()->create([
