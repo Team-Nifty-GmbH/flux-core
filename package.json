@@ -37,7 +37,7 @@
         "filepond": "^5.0.7",
         "gridstack": "^14.1.1",
         "laravel-echo": "^2.6.3",
-        "laravel-vite-plugin": "^3.2.1",
+        "laravel-vite-plugin": "^3.2.2",
         "leaflet": "^1.9.4",
         "leaflet.markercluster": "^2.0.0",
         "playwright": "^1.65.2",
