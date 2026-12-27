@@ -801,3 +801,16 @@ test('confirming an outdated list twice does not send the next reminder level th
 
     Queue::assertNotPushed(SendPaymentReminderJob::class);
 });
+
+test('invoices held back for a missing reminder text stay selected', function (): void {
+    Queue::fake();
+    $orderIds = [(string) createDueReminderOrders(1)->first()->getKey()];
+
+    Livewire::actingAs($this->user)
+        ->test(PaymentReminderRun::class)
+        ->call('sendSelected', $orderIds)
+        ->assertSet('sentOrderIds', [])
+        ->assertSet('selectedOrders', $orderIds);
+
+    Queue::assertNotPushed(SendPaymentReminderJob::class);
+});
