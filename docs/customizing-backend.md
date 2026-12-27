@@ -132,3 +132,21 @@ public function register(): void
     );
 }
 ```
+
+## Text templates
+
+Templates kept in the settings (email templates, payment reminder texts, texts of order types, payment types and VAT rates) are checked before they are rendered. They may read the record, call methods on it, use `@if` and `@foreach` and a fixed list of functions. Static calls work on models, enums, `Number`, `Str`, `Carbon` and the classes of your application namespace, except for methods that take a callback or change settings of the class. A method such as `map` or `filter` takes an arrow function (`fn`), but not the name of a function. `@lang` is not available, use `{{ __('...') }}`.
+
+To make more available, register it in a service provider:
+
+```php
+// App\Providers\AppServiceProvider.php
+
+public function boot(): void
+{
+    \FluxErp\Support\Editor\TemplateGuard::allowFunctions(['my_helper']);
+    \FluxErp\Support\Editor\TemplateGuard::allowClasses([\Vendor\Package\Support\Formatter::class]);
+}
+```
+
+Expressions of variables registered through the `Editor` facade are not checked.

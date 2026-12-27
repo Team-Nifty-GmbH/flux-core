@@ -98,7 +98,7 @@ test('cancellation text variables are replaced', function (): void {
     // Use the Editor's blade variable format
     $cancellationText = '<p>Dear <span data-type="blade-variable" data-value="$order-&gt;contact?-&gt;mainAddress?-&gt;name">Customer Name</span>, '
         . 'your contract <span data-type="blade-variable" data-value="$order-&gt;order_number">Contract Number</span> '
-        . 'ends on <span data-type="blade-variable" data-value="$order-&gt;calculateSubscriptionEndDate()-&gt;locale(app()-&gt;getLocale())-&gt;isoFormat(\'L\')">Subscription End Date</span>.</p>';
+        . 'ends on <span data-type="blade-variable" data-value="$order-&gt;calculateSubscriptionEndDate()-&gt;isoFormat(\'L\')">Subscription End Date</span>.</p>';
 
     SubscriptionSettings::fake([
         'cancellation_text' => $cancellationText,

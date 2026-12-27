@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use Laravel\SerializableClosure\SerializableClosure;
 use Laravel\SerializableClosure\Serializers\Signed;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
@@ -140,6 +141,8 @@ class SendMail extends DispatchableFluxAction
                     $this->data[$field] = $templateData
                         ? (string) render_editor_blade($templateValue, $templateData, true)
                         : $templateValue;
+                } catch (InvalidArgumentException $exception) {
+                    $errors[$field] = [$exception->getMessage()];
                 } catch (Throwable) {
                     $errors[$field] = ['The template could not be rendered, check the variables it uses.'];
                 }

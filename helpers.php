@@ -688,9 +688,11 @@ if (! function_exists('render_editor_blade')) {
             return new Illuminate\Support\HtmlString('');
         }
 
+        // Expressions of registered variables come from code, so the template check leaves them out
+        $registered = [];
         $converted = preg_replace_callback(
             '/<span[^>]*data-type="blade-variable"[^>]*data-value="([^"]*)"[^>]*>.*?<\/span>/',
-            function (array $matches) use ($data, $isTemplate): string {
+            function (array $matches) use ($data, $isTemplate, &$registered): string {
                 $value = html_entity_decode($matches[1]);
                 $expression = FluxErp\Facades\Editor::resolveById($value)
                     ?? (
@@ -709,6 +711,10 @@ if (! function_exists('render_editor_blade')) {
                     return $matches[0];
                 }
 
+                if ($expression !== $value || FluxErp\Facades\Editor::isRegisteredExpression($value)) {
+                    $registered[] = '{{ ' . $expression . ' }}';
+                }
+
                 return $isTemplate
                     ? '{{ ' . $expression . ' }}'
                     : Illuminate\Support\Facades\Blade::render('{{ ' . $expression . ' }}', $data);
@@ -720,11 +726,20 @@ if (! function_exists('render_editor_blade')) {
             // The editor writes a variable as {{ <id> }} when it turns its content into plain text
             $converted = preg_replace_callback(
                 '/\{\{\s*([\w.\-]+)\s*\}\}/',
-                fn (array $matches): string => ($expression = FluxErp\Facades\Editor::resolveById($matches[1]))
-                    ? '{{ ' . $expression . ' }}'
-                    : $matches[0],
+                function (array $matches) use (&$registered): string {
+                    if ($expression = FluxErp\Facades\Editor::resolveById($matches[1])) {
+                        return $registered[] = '{{ ' . $expression . ' }}';
+                    }
+
+                    return $matches[0];
+                },
                 $converted
             ) ?? $converted;
+
+            // Text pasted from Word carries <?xml, which PHP reads as code when short_open_tag is on
+            $converted = preg_replace('/<\?xml\b[^>]*>/i', '', $converted) ?? $converted;
+
+            FluxErp\Support\Editor\TemplateGuard::assertSafe($converted, $registered);
         }
 
         $rendered = $isTemplate
