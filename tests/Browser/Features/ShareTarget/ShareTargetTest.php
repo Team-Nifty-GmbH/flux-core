@@ -16,6 +16,12 @@ function fakeCapacitorScript(): string
         'mimeType' => 'image/jpeg',
         'size' => 1234,
         'path' => 'shared_files/123_0_rechnung.jpeg',
+    ], [
+        'name' => 'other-server.jpeg',
+        'mimeType' => 'image/jpeg',
+        'size' => 1234,
+        'path' => 'shared_files/123_1_other-server.jpeg',
+        'server' => 'https://other-server.example',
     ]]);
     $metaJson = json_encode($meta);
 
@@ -90,5 +96,7 @@ test('reads shared files from the bridge and starts the upload', function (): vo
 
     expect($result['calls'])->toContain('get:pending_shared_files')
         ->toContain('read:shared_files/123_0_rechnung.jpeg')
+        // chosen for another server in the share sheet
+        ->not->toContain('read:shared_files/123_1_other-server.jpeg')
         ->and($result['state'])->toBeIn(['uploading', 'ready']);
 });
