@@ -38,7 +38,7 @@ class CreatePurchaseInvoiceFromMail extends FluxAction
             null,
             fn () => $subscriber
                 ->findAddress($message)
-                ->createPurchaseInvoice($message)
+                ->createPurchaseInvoice($message, $this->getData('media_ids'))
         )
             ?? throw ValidationException::withMessages([
                 'id' => [
@@ -70,7 +70,9 @@ class CreatePurchaseInvoiceFromMail extends FluxAction
 
         $errors = [];
 
-        if (! $message->getMedia('attachments')->count()) {
+        $attachments = $message->getMedia('attachments');
+
+        if (! $attachments->count()) {
             $errors['id'][] = 'The mail has no attachment.';
         } elseif (resolve_static(PurchaseInvoice::class, 'query')
             ->whereHas(
@@ -80,6 +82,8 @@ class CreatePurchaseInvoiceFromMail extends FluxAction
             ->exists()
         ) {
             $errors['id'][] = 'The mail already has a purchase invoice.';
+        } elseif ($unknownIds = array_diff($this->getData('media_ids') ?? [], $attachments->modelKeys())) {
+            $errors['media_ids'][] = 'Not an attachment of the mail: ' . implode(', ', $unknownIds);
         }
 
         if ($errors) {

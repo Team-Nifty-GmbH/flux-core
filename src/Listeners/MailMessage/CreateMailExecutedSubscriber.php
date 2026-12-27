@@ -29,6 +29,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Spatie\Activitylog\Support\CauserResolver;
+use Spatie\MediaLibrary\MediaCollections\Models\Collections\MediaCollection;
 use Throwable;
 
 class CreateMailExecutedSubscriber
@@ -74,7 +75,10 @@ class CreateMailExecutedSubscriber
         return $lead;
     }
 
-    public function createPurchaseInvoice(Communication $message): ?Collection
+    /**
+     * @param  array<int, int>|null  $mediaIds  only these attachments, null for every invoice file of the mail
+     */
+    public function createPurchaseInvoice(Communication $message, ?array $mediaIds = null): ?Collection
     {
         // Mails from one of our own domains never originate from a supplier, they
         // belong to the tenant owning that domain.
@@ -86,6 +90,10 @@ class CreateMailExecutedSubscriber
             ?? resolve_static(Tenant::class, 'default')?->getKey();
 
         $attachments = $message->getMedia('attachments')
+            ->when(
+                ! is_null($mediaIds),
+                fn (MediaCollection $attachments): MediaCollection => $attachments->whereIn('id', $mediaIds)
+            )
             ->sortBy(fn (Media $attachment): bool => $this->isXml($attachment));
 
         // A payment type of the contact that is not valid for purchases (cash, card) would refuse
@@ -106,7 +114,7 @@ class CreateMailExecutedSubscriber
         $createdPdfs = [];
         foreach ($attachments as $attachment) {
             if (
-                ! $this->isInvoiceFile($attachment)
+                (is_null($mediaIds) && ! $this->isInvoiceFile($attachment))
                 || $this->isInvoiceDataOfPdf($attachment, $createdPdfs)
             ) {
                 continue;

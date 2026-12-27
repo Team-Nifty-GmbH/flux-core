@@ -20,6 +20,8 @@ class CreatePurchaseInvoiceFromMailRuleset extends FluxRuleset
                 app(ModelExists::class, ['model' => Communication::class])
                     ->where('communication_type_enum', CommunicationTypeEnum::Mail),
             ],
+            'media_ids' => 'sometimes|array|min:1',
+            'media_ids.*' => 'required|integer|distinct',
         ];
     }
 }
