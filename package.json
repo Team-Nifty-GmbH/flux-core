@@ -36,7 +36,7 @@
         "dayjs": "^1.11.23",
         "filepond": "^5.0.7",
         "gridstack": "^14.1.1",
-        "laravel-echo": "^2.6.3",
+        "laravel-echo": "^2.6.5",
         "laravel-vite-plugin": "^3.2.1",
         "leaflet": "^1.9.4",
         "leaflet.markercluster": "^2.0.0",
