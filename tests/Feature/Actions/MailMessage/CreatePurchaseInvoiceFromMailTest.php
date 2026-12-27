@@ -253,3 +253,39 @@ test('refuses an empty choice instead of taking every attachment', function (mix
 
     expect(PurchaseInvoice::query()->exists())->toBeFalse();
 })->with(['empty list' => [[]], 'null' => [null]]);
+
+test('takes a chosen xml next to a chosen pdf of another invoice', function (): void {
+    attachInvoiceToMail($this->mail);
+    $this->mail->addMediaFromString('<?xml version="1.0" encoding="UTF-8"?><Invoice><ID>B</ID></Invoice>')
+        ->usingFileName('other-invoice.xml')
+        ->toMediaCollection('attachments');
+
+    CreatePurchaseInvoiceFromMail::make([
+        'id' => $this->mail->getKey(),
+        'media_ids' => $this->mail->getMedia('attachments')->modelKeys(),
+    ])
+        ->validate()
+        ->execute();
+
+    expect(PurchaseInvoice::query()->get()
+        ->map(fn (PurchaseInvoice $invoice) => $invoice->getFirstMedia('purchase_invoice')?->file_name)
+        ->sort()->values()->all()
+    )->toBe(['invoice.pdf', 'other-invoice.xml']);
+});
+
+test('names the attachment it left out while another one became a purchase invoice', function (): void {
+    foreach (['first', 'copy'] as $name) {
+        $this->mail->addMediaFromString("%PDF-1.4\n% same file\n%%EOF\n")
+            ->usingFileName($name . '.pdf')
+            ->toMediaCollection('attachments');
+    }
+
+    $action = CreatePurchaseInvoiceFromMail::make([
+        'id' => $this->mail->getKey(),
+        'media_ids' => $this->mail->getMedia('attachments')->modelKeys(),
+    ])->validate();
+
+    expect($action->execute())->toHaveCount(1)
+        ->and($action->getAttachmentErrors())->toHaveCount(1)
+        ->and($action->getAttachmentErrors()[0])->toStartWith('copy.pdf: ');
+});

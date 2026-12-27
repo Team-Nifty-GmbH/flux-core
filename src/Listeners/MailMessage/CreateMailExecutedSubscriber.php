@@ -114,8 +114,11 @@ class CreateMailExecutedSubscriber
         $createdPdfs = [];
         foreach ($attachments as $attachment) {
             if (
-                (is_null($mediaIds) && ! $this->isInvoiceFile($attachment))
-                || $this->isInvoiceDataOfPdf($attachment, $createdPdfs)
+                is_null($mediaIds)
+                && (
+                    ! $this->isInvoiceFile($attachment)
+                    || $this->isInvoiceDataOfPdf($attachment, $createdPdfs)
+                )
             ) {
                 continue;
             }
