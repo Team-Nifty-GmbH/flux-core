@@ -4,8 +4,14 @@
  * Loads the bridge into the page with stubbed Capacitor plugins, taps a notification
  * and returns where the page wants to go. {origin} and {host} stand for the open server.
  */
-function tapNotification(array $data, array $servers = [], bool $livewire = true, ?string $history = null, ?string $connected = null, bool $preferences = true): array
-{
+function tapNotification(
+    array $data,
+    array $servers = [],
+    bool $livewire = true,
+    ?string $history = null,
+    ?string $connected = null,
+    bool $preferences = true
+): array {
     $bridge = json_encode(file_get_contents(dirname(__DIR__, 4) . '/resources/js/nuxbe-bridge.js'));
     $data = json_encode($data, JSON_FORCE_OBJECT);
     $livewire = json_encode($livewire);
@@ -119,6 +125,7 @@ test('a notification without a usable target is ignored', function (array $data,
     'full address as path' => [['url' => '{origin}', 'path' => 'https://other.example/orders/1']],
     'two slashes' => [['url' => '{origin}', 'path' => '//orders/1']],
     'empty path segments' => [['url' => '{origin}', 'path' => '/.//orders/1']],
+    'empty path segments after a step back' => [['url' => '{origin}', 'path' => '/a/..//orders/1']],
     'mobile login' => [['url' => '{origin}', 'path' => '/login-mobile?platform=ios']],
     'unreadable server list' => [['url' => 'https://first.example', 'path' => '/orders/1'], '{'],
 ]);

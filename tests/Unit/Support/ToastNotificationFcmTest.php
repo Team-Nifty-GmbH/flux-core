@@ -18,5 +18,7 @@ test('a toast notification sends the server and the path of its link to fcm', fu
         ->toBe(['url' => $server, 'path' => $path]);
 })->with([
     'default port' => ['https://flux.example/orders/1?tab=a', 'https://flux.example', '/orders/1?tab=a'],
+    'start page' => ['https://flux.example', 'https://flux.example', '/'],
+    'start page with a query' => ['https://flux.example?tab=a', 'https://flux.example', '/?tab=a'],
     'own port' => ['https://flux.example:8443/orders/1', 'https://flux.example:8443', '/orders/1'],
 ]);

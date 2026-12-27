@@ -60,6 +60,7 @@ test('mobile login only follows a path of this server', function (string $redire
     'backslash' => '/orders\1',
     'line break' => "/orders\n1",
     'invalid encoding' => "/orders\xFF",
+    'empty path segments' => '/.//orders/1',
     'mobile login itself' => '/login-mobile?platform=ios',
     'mobile login itself, encoded' => '/login%2Dmobile',
 ]);

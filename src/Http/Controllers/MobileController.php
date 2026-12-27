@@ -116,7 +116,10 @@ class MobileController extends Controller
      */
     protected function isPagePath(string $path): bool
     {
-        return preg_match('/^\/(?!\/)[^\\\\[:cntrl:]]*$/Du', $path) === 1
-            && ! str_contains(rawurldecode(strtok($path, '?#')), 'login-mobile');
+        $page = strtok($path, '?#');
+
+        return preg_match('/^\/[^\\\\[:cntrl:]]*$/Du', $path) === 1
+            && ! str_contains($page, '//')
+            && ! str_contains(rawurldecode($page), 'login-mobile');
     }
 }
