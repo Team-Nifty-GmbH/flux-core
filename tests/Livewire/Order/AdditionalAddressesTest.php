@@ -3,6 +3,7 @@
 use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Livewire\Order\AdditionalAddresses;
 use FluxErp\Models\Address;
+use FluxErp\Models\AddressType;
 use FluxErp\Models\Contact;
 use FluxErp\Models\Currency;
 use FluxErp\Models\Order;
@@ -51,4 +52,21 @@ test('renders successfully', function (): void {
     Livewire::withoutLazyLoading()
         ->test(AdditionalAddresses::class, ['orderId' => $this->order->id])
         ->assertOk();
+});
+
+test('shows markup in an address line as text', function (): void {
+    $address = Address::factory()->create([
+        'contact_id' => $this->order->addressInvoice->contact_id,
+        'company' => '<b>Example Company</b>',
+    ]);
+    $this->order->addresses()->attach(
+        $address->getKey(),
+        ['address_type_id' => AddressType::factory()->create()->getKey()]
+    );
+
+    Livewire::withoutLazyLoading()
+        ->test(AdditionalAddresses::class, ['orderId' => $this->order->id])
+        ->assertOk()
+        ->assertSeeHtml('&lt;b&gt;Example Company&lt;/b&gt;')
+        ->assertDontSeeHtml('<b>Example Company</b>');
 });

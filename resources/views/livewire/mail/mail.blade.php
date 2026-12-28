@@ -138,6 +138,7 @@
                 class="w-full rounded-md border bg-white"
                 style="height: 70vh"
                 id="mail-body"
+                title="{{ __('Message') }}"
                 wire:ignore
                 sandbox="allow-popups allow-popups-to-escape-sandbox"
             ></iframe>

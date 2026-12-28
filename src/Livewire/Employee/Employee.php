@@ -25,7 +25,7 @@ class Employee extends Component
 {
     use Actions, WithFileUploads, WithTabs;
 
-    public ?string $avatar = null;
+    public $avatar;
 
     public EmployeeForm $employee;
 

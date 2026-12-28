@@ -2,6 +2,7 @@
 
 namespace FluxErp\Models;
 
+use FluxErp\Contracts\ExcludedFromSearch;
 use FluxErp\Enums\ToastType;
 use FluxErp\Support\Html\RichTextSanitizer;
 use FluxErp\Support\TallstackUI\Interactions\Toast;
@@ -15,7 +16,7 @@ use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizerAction;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
 
-class Notification extends DatabaseNotification
+class Notification extends DatabaseNotification implements ExcludedFromSearch
 {
     use MassPrunable, ResolvesRelationsThroughContainer;
 

@@ -445,6 +445,14 @@ export const loadSharedFiles = async () => {
     const files = [];
 
     for (const meta of metas) {
+        // Chosen for another server in the native share sheet
+        if (
+            meta.server &&
+            new URL(meta.server).origin !== window.location.origin
+        ) {
+            continue;
+        }
+
         try {
             const { data } = await plugins.Filesystem.readFile({
                 path: meta.path,
@@ -487,6 +495,79 @@ export const clearSharedFiles = async () => {
         });
     } catch (error) {
         console.error('[SHARE TARGET] Cleanup failed:', error);
+    }
+};
+
+const SHARE_TARGET_TOKEN_KEY = 'share-target-token-issued';
+
+let runningShareTargetSync = null;
+
+/**
+ * The native share sheet uploads without opening the app. It gets a token of its
+ * own that only works for the share target, one per app start, and loses it as
+ * soon as nobody is signed in.
+ */
+export const syncShareTargetToken = () => {
+    // Page load and livewire:navigated overlap. A second token would revoke the
+    // first one while it is still on its way to the plugin.
+    runningShareTargetSync ??= issueShareTargetToken().finally(() => {
+        runningShareTargetSync = null;
+    });
+
+    return runningShareTargetSync;
+};
+
+const issueShareTargetToken = async () => {
+    const plugins = window.Capacitor?.Plugins;
+
+    if (!plugins?.NuxbeShare) {
+        return;
+    }
+
+    const meta = (name) =>
+        document.head.querySelector(`meta[name="${name}"]`)?.content;
+
+    try {
+        if (meta('user-authenticated') !== 'true') {
+            sessionStorage.removeItem(SHARE_TARGET_TOKEN_KEY);
+            await plugins.NuxbeShare.clearCredentials();
+
+            return;
+        }
+
+        if (
+            sessionStorage.getItem(SHARE_TARGET_TOKEN_KEY) &&
+            (await plugins.NuxbeShare.hasCredentials()).value
+        ) {
+            return;
+        }
+
+        const { identifier } = await plugins.Device.getId();
+        const response = await fetch('/mobile/share-target/token', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+                'X-CSRF-TOKEN': meta('csrf-token') || '',
+            },
+            body: JSON.stringify({ device_id: identifier }),
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+
+        const { data } = await response.json();
+
+        await plugins.NuxbeShare.setCredentials({
+            serverUrl: window.location.origin,
+            token: data.token,
+        });
+        sessionStorage.setItem(SHARE_TARGET_TOKEN_KEY, '1');
+    } catch (error) {
+        sessionStorage.removeItem(SHARE_TARGET_TOKEN_KEY);
+        console.error('[SHARE TARGET] Token sync failed:', error);
     }
 };
 

@@ -158,6 +158,7 @@ class CreateDocumentsJob implements ShouldQueue
                         'size' => $this->printerSize,
                         'quantity' => $this->printerQuantity,
                     ])
+                        ->force()
                         ->validate()
                         ->execute();
                 } catch (Throwable $e) {
@@ -206,7 +207,7 @@ class CreateDocumentsJob implements ShouldQueue
 
             $media = $downloadFiles[0];
             $filePath = $folder . $media->file_name;
-            $disk->put($filePath, file_get_contents($media->getPath()));
+            $disk->put($filePath, stream_get_contents($media->stream()));
 
             return $filePath;
         }
@@ -232,10 +233,12 @@ class CreateDocumentsJob implements ShouldQueue
             }
 
             foreach ($downloadFiles as $media) {
-                $zip->addFile(
-                    $media->getPath(),
-                    $this->deduplicateFileName($media->file_name, $usedNames)
-                );
+                $fileName = $this->deduplicateFileName($media->file_name, $usedNames);
+
+                // Remote disks have no local path to add the file from
+                is_file($media->getPath())
+                    ? $zip->addFile($media->getPath(), $fileName)
+                    : $zip->addFromString($fileName, stream_get_contents($media->stream()));
             }
 
             $zip->close();

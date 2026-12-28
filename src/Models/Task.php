@@ -100,6 +100,29 @@ class Task extends FluxModel implements Calendarable, HasMedia, InteractsWithDat
         });
 
         static::saved(function (Task $task): void {
+            if (! $task->wasRecentlyCreated
+                && ! $task->wasChanged(['project_id', 'state', 'progress', 'total_cost'])
+            ) {
+                return;
+            }
+
+            if ($task->wasChanged('project_id')) {
+                $task->unsetRelation('project');
+
+                resolve_static(Project::class, 'query')
+                    ->whereKey($task->getOriginal('project_id'))
+                    ->first()
+                    ?->calculateProgress();
+            }
+
+            $task->project?->calculateProgress();
+        });
+
+        static::deleted(function (Task $task): void {
+            $task->project?->calculateProgress();
+        });
+
+        static::restored(function (Task $task): void {
             $task->project?->calculateProgress();
         });
     }
@@ -291,6 +314,11 @@ class Task extends FluxModel implements Calendarable, HasMedia, InteractsWithDat
             ->optimize()
             ->nonQueued()
             ->performOnCollections('files');
+    }
+
+    public function storesMediaPrivately(): bool
+    {
+        return true;
     }
 
     public function toCalendarEvent(?array $info = null): array

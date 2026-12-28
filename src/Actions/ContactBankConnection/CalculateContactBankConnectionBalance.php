@@ -22,9 +22,13 @@ class CalculateContactBankConnectionBalance extends FluxAction
     {
         $contactBankConnection = resolve_static(ContactBankConnection::class, 'query')
             ->whereKey($this->getData('id'))
+            ->lockForUpdate()
             ->first();
 
-        $contactBankConnection->balance = $contactBankConnection->transactions()->sum('amount');
+        // A locking read sees bookings committed after this transaction started.
+        $contactBankConnection->balance = $contactBankConnection->transactions()
+            ->sharedLock()
+            ->sum('amount');
         $contactBankConnection->save();
 
         return $contactBankConnection->withoutRelations()->fresh();

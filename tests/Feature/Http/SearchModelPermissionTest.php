@@ -85,7 +85,7 @@ test('search does not call model methods that are no relation', function (): voi
 test('search allows a model without model permissions', function (string $model): void {
     $this->post(route('search', $model), ['searchFields' => ['id'], 'search' => '1'])
         ->assertOk();
-})->with(['activity', 'permission', 'role', 'media', 'notification']);
+})->with(['activity', 'permission', 'role', 'media']);
 
 test('search allows tags without a model permission', function (): void {
     Tag::factory()->create(['type' => 'contact']);
