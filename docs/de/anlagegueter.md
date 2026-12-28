@@ -51,7 +51,7 @@ Manche Buchhaltungen schreiben pro Jahr ganze Beträge ab. Mit **Jahresabschreib
 
 ## Abschreibungen buchen
 
-Am Ersten jedes Monats bucht nuxbe alle fälligen Abschreibungen, jeweils auf den Monatsletzten. Mit **Bis heute buchen** stoßen Sie das für ein einzelnes Anlagegut selbst an.
+Am Ersten jedes Monats bucht nuxbe alle fälligen Abschreibungen, jeweils auf den Monatsletzten. Mit **Bis heute buchen** stoßen Sie das für ein einzelnes Anlagegut selbst an. Vor dem Buchen fragt nuxbe einmal nach.
 
 > **Hinweis:** Kann auf eines der Konten nicht mehr gebucht werden, zum Beispiel weil sein Typ geändert wurde, überspringt der monatliche Lauf das Anlagegut. Seine Monate bleiben auf **Fällig**.
 

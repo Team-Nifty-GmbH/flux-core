@@ -9,6 +9,7 @@ import {
 import nuxbeAppBridge, {
     loadSharedFiles,
     clearSharedFiles,
+    syncShareTargetToken,
 } from './nuxbe-bridge.js';
 
 // Import all modules into single bundle
@@ -19,6 +20,8 @@ import './components/widget-live-updates.js';
 
 window.nuxbeAppBridge = nuxbeAppBridge;
 window.nuxbeShareTarget = { loadSharedFiles, clearSharedFiles };
+syncShareTargetToken();
+document.addEventListener('livewire:navigated', syncShareTargetToken);
 window.browserSupportsWebAuthn = browserSupportsWebAuthn;
 window.startAuthentication = startAuthentication;
 window.startRegistration = startRegistration;

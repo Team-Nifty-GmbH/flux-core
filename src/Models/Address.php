@@ -622,6 +622,11 @@ class Address extends FluxAuthenticatable implements Calendarable, HasLocalePref
         );
     }
 
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
+
     public function toCalendarEvent(?array $info = null): array
     {
         $currentBirthday = null;

@@ -47,6 +47,7 @@ pest()
             'dashboard_time_frame' => TimeFrameEnum::ThisMonth,
             'license_key' => null,
             'formal_salutation' => false,
+            'move_media_to_private_disk' => true,
             'notification_popups' => true,
             'show_work_time_corrections' => false,
         ]);
@@ -409,4 +410,30 @@ function makeForeignTransferRun(): FluxErp\Models\PaymentRun
     $paymentRun->orders()->attach($order->getKey(), ['amount' => 100.5]);
 
     return $paymentRun->refresh();
+}
+
+/**
+ * Stores media on a disk without local paths, like S3: path() only returns the object key.
+ */
+function useRemoteMediaDisk(): void
+{
+    Illuminate\Support\Facades\Storage::extend('remote', function ($app, array $config) {
+        $adapter = new League\Flysystem\Local\LocalFilesystemAdapter($config['root']);
+
+        return new class(new League\Flysystem\Filesystem($adapter), $adapter, $config) extends Illuminate\Filesystem\FilesystemAdapter
+        {
+            public function path($path): string
+            {
+                return $path;
+            }
+        };
+    });
+
+    config([
+        'filesystems.disks.remote' => [
+            'driver' => 'remote',
+            'root' => sys_get_temp_dir() . '/flux-remote-disk-' . getmypid(),
+        ],
+        'media-library.disk_name' => 'remote',
+    ]);
 }

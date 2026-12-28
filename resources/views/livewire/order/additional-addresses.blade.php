@@ -52,7 +52,7 @@
     @foreach ($form->addresses as $address)
         <x-card :header="$address['address_type']">
             <div class="text-sm">
-                {!! implode('<br>', $address['address']) !!}
+                {!! implode('<br>', array_map('e', $address['address'])) !!}
             </div>
             <x-slot:header>
                 <div class="flex gap-1.5">

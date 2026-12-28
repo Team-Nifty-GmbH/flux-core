@@ -107,6 +107,12 @@ class PurchaseInvoice extends FluxModel implements HasMedia, HasMediaForeignKey
     }
 
     // Public methods
+    public function allowsMediaAccess(): bool
+    {
+        return user_can_access_route('accounting.purchase-invoices')
+            && auth()->user()->canAccessTenant($this->tenant_id);
+    }
+
     public function calculateTotalGrossPrice(bool $roundPerVatRate = false): ?string
     {
         $vatRates = resolve_static(VatRate::class, 'query')
@@ -137,5 +143,10 @@ class PurchaseInvoice extends FluxModel implements HasMedia, HasMediaForeignKey
         $this->addMediaCollection('purchase_invoice')
             ->acceptsMimeTypes(['application/pdf', 'image/jpeg', 'image/png', 'application/xml', 'text/xml'])
             ->singleFile();
+    }
+
+    public function storesMediaPrivately(): bool
+    {
+        return true;
     }
 }

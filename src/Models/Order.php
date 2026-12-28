@@ -25,6 +25,7 @@ use FluxErp\Models\Pivots\OrderProject;
 use FluxErp\Models\Pivots\OrderSchedule;
 use FluxErp\Models\Pivots\OrderTransaction;
 use FluxErp\Models\Pivots\OrderUser;
+use FluxErp\Models\Scopes\UserTenantScope;
 use FluxErp\Rules\Numeric;
 use FluxErp\Settings\SubscriptionSettings;
 use FluxErp\States\Order\DeliveryState\DeliveryState;
@@ -639,7 +640,9 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
 
     public function ledgerBookings(): MorphMany
     {
-        return $this->morphMany(LedgerBooking::class, 'source');
+        // The balance is made of all of them, whoever looks at the order
+        return $this->morphMany(LedgerBooking::class, 'source')
+            ->withoutGlobalScope(UserTenantScope::class);
     }
 
     public function lead(): BelongsTo
@@ -1531,7 +1534,7 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
 
                 UNION ALL
 
-                SELECT /*+ INDEX(c order_positions_parent_id_foreign) */
+                SELECT /*+ INDEX(c order_positions_parent_id_deleted_at_index) */
                     c.id,
                     c.parent_id,
                     c.order_id,
@@ -1687,6 +1690,11 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
         return $this->resolveMailableInvoiceAddress();
     }
 
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
+
     public function totalPaid(): string|float|int
     {
         $paid = $this->transactions()
@@ -1708,12 +1716,36 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
     /**
      * Ledger bookings pointing at this order settle it without a bank transaction,
      * e.g. an invoice paid directly by a loan. Their amount is always positive, so
-     * the order type decides the direction it settles in.
+     * the order type decides the direction it settles in. A booking that names the
+     * accounts of an earlier one the other way round is its counter booking and
+     * takes the settlement back.
      */
     public function totalSettledByLedgerBookings(): string
     {
+        $settled = '0';
+        $settlements = [];
+
+        $ledgerBookings = $this->ledgerBookings()
+            ->orderBy('id')
+            ->get(['id', 'credit_ledger_account_id', 'debit_ledger_account_id', 'amount']);
+
+        foreach ($ledgerBookings as $ledgerBooking) {
+            $debit = $ledgerBooking->debit_ledger_account_id;
+            $credit = $ledgerBooking->credit_ledger_account_id;
+            $amount = $ledgerBooking->getRawOriginal('amount');
+
+            if (isset($settlements[$credit][$debit])) {
+                $settled = bcsub($settled, $amount, 9);
+
+                continue;
+            }
+
+            $settlements[$debit][$credit] = true;
+            $settled = bcadd($settled, $amount, 9);
+        }
+
         return bcmul(
-            (string) $this->ledgerBookings()->sum('amount'),
+            $settled,
             $this->orderType?->order_type_enum?->multiplier() ?? '1',
             9
         );

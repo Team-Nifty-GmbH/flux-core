@@ -22,7 +22,14 @@ class UpdateMediaFolderModel extends FluxAction
     {
         $model = morph_to($this->getData('model_type'), $this->getData('model_id'));
 
-        return $model->mediaFolders()->{$this->getData('method')}($this->getData('media_folders'));
+        $result = $model->mediaFolders()->{$this->getData('method')}($this->getData('media_folders'));
+
+        resolve_static(MediaFolder::class, 'query')
+            ->whereKey($this->getData('media_folders'))
+            ->get()
+            ->each(fn (MediaFolder $mediaFolder) => $mediaFolder->moveMediaToPrivateDisk());
+
+        return $result;
     }
 
     protected function prepareForValidation(): void

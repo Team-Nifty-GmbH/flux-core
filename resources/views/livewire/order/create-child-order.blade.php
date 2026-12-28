@@ -165,7 +165,7 @@
                                                 <div
                                                     class="text-sm text-gray-600 dark:text-gray-400"
                                                 >
-                                                    {!! data_get($position, "description") !!}
+                                                    {!! resolve_static(\FluxErp\Support\Html\RichTextSanitizer::class, "sanitize", ["html" => data_get($position, "description")]) !!}
                                                 </div>
                                             </div>
                                             <div class="ml-4 text-right">

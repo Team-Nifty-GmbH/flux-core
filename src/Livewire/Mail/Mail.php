@@ -61,6 +61,10 @@ class Mail extends CommunicationList
     #[Renderless]
     public function createLead(Communication $communication): void
     {
+        if (! $this->isOwnMail($communication)) {
+            return;
+        }
+
         resolve_static(CreateLead::class, 'canPerformAction');
 
         $ticket = app(CreateMailExecutedSubscriber::class)
@@ -86,6 +90,10 @@ class Mail extends CommunicationList
     #[Renderless]
     public function createPurchaseInvoice(Communication $communication): void
     {
+        if (! $this->isOwnMail($communication)) {
+            return;
+        }
+
         resolve_static(CreatePurchaseInvoice::class, 'canPerformAction');
 
         $purchaseInvoices = app(CreateMailExecutedSubscriber::class)
@@ -111,6 +119,10 @@ class Mail extends CommunicationList
     #[Renderless]
     public function createTicket(Communication $communication): void
     {
+        if (! $this->isOwnMail($communication)) {
+            return;
+        }
+
         resolve_static(CreateTicket::class, 'canPerformAction');
 
         $ticket = app(CreateMailExecutedSubscriber::class)
@@ -148,6 +160,11 @@ class Mail extends CommunicationList
     public function showMail(Communication $message): void
     {
         $this->skipRender();
+
+        if (! $this->isOwnMail($message)) {
+            return;
+        }
+
         $this->mailMessage->fill($message);
         $this->mailMessage->text_body = nl2br($this->mailMessage->text_body);
 
@@ -203,6 +220,11 @@ class Mail extends CommunicationList
             ->when($this->folderId, function (Builder $builder): void {
                 $builder->whereIntegerInRaw('mail_folder_id', $this->selectedFolderIds);
             });
+    }
+
+    protected function isOwnMail(Communication $communication): bool
+    {
+        return in_array($communication->mail_account_id, array_column($this->mailAccounts, 'id'));
     }
 
     protected function loadFolders(): void

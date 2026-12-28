@@ -13,6 +13,7 @@ use FluxErp\States\PaymentRun\Pending;
 use FluxErp\States\PaymentRun\Successful;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Renderless;
 use Spatie\Permission\Exceptions\UnauthorizedException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -30,6 +31,9 @@ class PaymentRunList extends BaseDataTable
     ];
 
     public ?string $includeBefore = 'flux::livewire.accounting.payment-run.include-before';
+
+    #[Locked]
+    public bool $isSentToBank = false;
 
     public PaymentRunForm $paymentRunForm;
 
@@ -195,6 +199,14 @@ class PaymentRunList extends BaseDataTable
             return false;
         }
 
+        if ($paymentRun->isSentToBank()) {
+            $this->toast()
+                ->error(__('The payment run was already sent to the bank.'))
+                ->send();
+
+            return false;
+        }
+
         // The pivot takes the order out of its payment run state
         $paymentRun->orders()->detach($id);
 
@@ -240,6 +252,7 @@ class PaymentRunList extends BaseDataTable
                     ->withPivot('amount'),
             ]);
 
+        $this->isSentToBank = $paymentRun->isSentToBank();
         $this->paymentRunForm->fill($paymentRun);
         $this->paymentRunForm->orders = $paymentRun->orders
             ->map(fn (Order $order) => array_merge(

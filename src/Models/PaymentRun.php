@@ -7,6 +7,8 @@ use FluxErp\Enums\PaymentRunTypeEnum;
 use FluxErp\Enums\SepaMandateTypeEnum;
 use FluxErp\Models\Pivots\OrderPaymentRun;
 use FluxErp\States\PaymentRun\PaymentRunState;
+use FluxErp\States\PaymentRun\Pending;
+use FluxErp\States\PaymentRun\Successful;
 use FluxErp\Traits\Model\HasFrontendAttributes;
 use FluxErp\Traits\Model\HasUserModification;
 use FluxErp\Traits\Model\HasUuid;
@@ -43,6 +45,7 @@ class PaymentRun extends FluxModel
             'instructed_execution_date' => 'date',
             'exported_at' => 'datetime',
             'is_instant_payment' => 'boolean',
+            'is_single_booking' => 'boolean',
             'total_amount' => Money::class,
         ];
     }
@@ -59,6 +62,11 @@ class PaymentRun extends FluxModel
     public function bankConnection(): BelongsTo
     {
         return $this->belongsTo(BankConnection::class);
+    }
+
+    public function isSentToBank(): bool
+    {
+        return $this->state instanceof Pending || $this->state instanceof Successful;
     }
 
     public function recalculateTotalAmount(): static

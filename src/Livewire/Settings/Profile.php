@@ -254,7 +254,7 @@ class Profile extends Component
     public function onPushError(string $message): void
     {
         $this->toast()
-            ->error($message)
+            ->error(__($message))
             ->send();
     }
 

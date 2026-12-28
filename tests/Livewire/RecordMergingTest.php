@@ -1,9 +1,12 @@
 <?php
 
+use FluxErp\Actions\Record\MergeRecords;
 use FluxErp\Livewire\RecordMerging;
 use FluxErp\Models\Address;
 use FluxErp\Models\Contact;
 use FluxErp\Models\NotificationSetting;
+use FluxErp\Models\Permission;
+use FluxErp\Models\User;
 use Livewire\Livewire;
 
 test('renders successfully', function (): void {
@@ -54,4 +57,41 @@ test('shows the user why a merge failed instead of reporting success', function 
         ->assertHasErrors('notificationSettings');
 
     expect(Address::query()->whereKey($merge->getKey())->exists())->toBeTrue();
+});
+
+test('does not load records without the merge permission', function (): void {
+    $contacts = Contact::factory()->count(2)->create();
+    Permission::findOrCreate('action.' . MergeRecords::name(), 'web');
+
+    Livewire::test(RecordMerging::class)
+        ->dispatch('show-record-merging', recordIds: $contacts->pluck('id')->toArray(), modelClass: Contact::class)
+        ->assertOk()
+        ->assertSet('records', [])
+        ->assertToastNotification(type: 'error');
+});
+
+test('rejects a class that is not a model', function (): void {
+    Livewire::test(RecordMerging::class)
+        ->dispatch('show-record-merging', recordIds: [1, 2], modelClass: MergeRecords::class)
+        ->assertOk()
+        ->assertSet('records', [])
+        ->assertToastNotification(type: 'error');
+});
+
+test('leaves encrypted attributes out of the loaded records', function (): void {
+    $users = User::factory()
+        ->count(2)
+        ->create([
+            'language_id' => $this->defaultLanguage->getKey(),
+            'iban' => 'DE02120300000000202051',
+        ]);
+
+    $component = Livewire::test(RecordMerging::class)
+        ->dispatch('show-record-merging', recordIds: $users->pluck('id')->toArray(), modelClass: User::class)
+        ->assertOk()
+        ->assertCount('records', 2);
+
+    expect($component->get('records.0'))->not->toHaveKey('iban')
+        ->and(array_column($component->get('columns'), 'name'))->not->toContain('iban', 'password')
+        ->and(json_encode($component->snapshot))->not->toContain('DE02120300000000202051');
 });

@@ -59,7 +59,10 @@
                         <x-slot:actions>
                             <x-button
                                 x-cloak
-                                x-show="!$wire.paymentRunForm.exported_at"
+                                x-show="
+                                    !$wire.isSentToBank &&
+                                    !$wire.paymentRunForm.exported_at
+                                "
                                 color="red"
                                 :text="__('Delete')"
                                 x-on:click="
@@ -180,7 +183,9 @@
         <div class="flex justify-between">
             <x-button
                 x-cloak
-                x-show="!$wire.paymentRunForm.exported_at"
+                x-show="
+                    !$wire.isSentToBank && !$wire.paymentRunForm.exported_at
+                "
                 flat
                 color="red"
                 :text="__('Delete')"

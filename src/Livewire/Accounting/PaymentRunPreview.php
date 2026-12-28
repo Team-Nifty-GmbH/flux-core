@@ -21,6 +21,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Renderless;
 use Livewire\Component;
 use Spatie\Permission\Exceptions\UnauthorizedException;
+use function Illuminate\Support\enum_value;
 
 class PaymentRunPreview extends Component
 {
@@ -82,6 +83,8 @@ class PaymentRunPreview extends Component
         $this->orders = $orders
             ->map(fn (Order $order) => [
                 'id' => $order->getKey(),
+                'currency_id' => $order->currency_id,
+                'tenant_id' => $order->tenant_id,
                 'invoice_number' => $order->invoice_number,
                 'contact_name' => $order->contact?->name,
                 'address_name' => $order->addressInvoice?->name,
@@ -192,7 +195,8 @@ class PaymentRunPreview extends Component
             return;
         }
 
-        $orderPayments = collect($this->orders)
+        // A run holds the orders of one tenant in one currency, direct debits of one mandate type
+        $groupedPayments = collect($this->orders)
             ->only($payableOrders->keys()->all())
             ->map(fn (array $order, int $orderId) => [
                 'order_id' => $orderId,
@@ -200,32 +204,35 @@ class PaymentRunPreview extends Component
                     bcabs(bcround(data_get($order, 'amount'), 2)),
                     data_get($order, 'multiplier')
                 ),
-                'type' => data_get($order, 'type', '__NO_TYPE__'),
+                'type' => $paymentRunTypeEnum === PaymentRunTypeEnum::DirectDebit
+                    ? enum_value(data_get($order, 'type'))
+                    : null,
+                'payment_run_type' => $paymentRunTypeEnum !== PaymentRunTypeEnum::DirectDebit
+                    && $payableOrders->get($orderId)->requiresForeignTransfer()
+                        ? PaymentRunTypeEnum::ForeignTransfer->value
+                        : $paymentRunTypeEnum->value,
+                'tenant_id' => $payableOrders->get($orderId)->tenant_id,
+                'currency_id' => $payableOrders->get($orderId)->currency_id,
             ])
-            ->values();
-
-        $groupedPayments = $paymentRunTypeEnum === PaymentRunTypeEnum::DirectDebit
-            ? $orderPayments->groupBy('type')
-                ->map(fn ($payments, $type) => [
-                    'payment_run_type_enum' => $paymentRunTypeEnum,
-                    'sepa_mandate_type_enum' => SepaMandateTypeEnum::tryFrom($type) ?? SepaMandateTypeEnum::BASIC,
-                    'orders' => $payments->toArray(),
-                ])
-            : $orderPayments
-                ->groupBy(fn (array $payment) => $payableOrders->get($payment['order_id'])->requiresForeignTransfer()
-                    ? PaymentRunTypeEnum::ForeignTransfer->value
-                    : $paymentRunTypeEnum->value
-                )
-                ->map(fn ($payments, $type) => [
-                    'payment_run_type_enum' => PaymentRunTypeEnum::from($type),
-                    'sepa_mandate_type_enum' => null,
-                    'orders' => $payments->toArray(),
-                ]);
+            ->groupBy(fn (array $payment): string => implode('-', [
+                $payment['tenant_id'],
+                $payment['currency_id'],
+                $payment['payment_run_type'],
+                $payment['type'],
+            ]))
+            ->toArray();
 
         $paymentRuns = [];
-        foreach ($groupedPayments as $paymentRunData) {
+        foreach ($groupedPayments as $payments) {
             try {
-                $paymentRuns[] = CreatePaymentRun::make(array_merge(['state' => Open::$name], $paymentRunData))
+                $paymentRuns[] = CreatePaymentRun::make([
+                    'state' => Open::$name,
+                    'payment_run_type_enum' => PaymentRunTypeEnum::from(data_get($payments, '0.payment_run_type')),
+                    'sepa_mandate_type_enum' => $paymentRunTypeEnum === PaymentRunTypeEnum::DirectDebit
+                        ? SepaMandateTypeEnum::tryFrom((string) data_get($payments, '0.type')) ?? SepaMandateTypeEnum::BASIC
+                        : null,
+                    'orders' => $payments,
+                ])
                     ->checkPermission()
                     ->validate()
                     ->execute();
