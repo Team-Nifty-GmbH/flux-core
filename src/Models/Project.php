@@ -140,10 +140,10 @@ class Project extends FluxModel implements Calendarable, HasMedia, InteractsWith
     // Public methods
     public function calculateProgress(): void
     {
-        $this->progress = bcdiv(
-            $this->tasks()->sum('progress'),
-            $this->tasks()->count()
-        );
+        $taskCount = $this->tasks()->count();
+        $this->progress = $taskCount
+            ? bcdiv($this->tasks()->sum('progress'), $taskCount)
+            : 0;
         $this->total_cost = $this->tasks()->sum('total_cost');
 
         $this->save();
@@ -173,6 +173,11 @@ class Project extends FluxModel implements Calendarable, HasMedia, InteractsWith
     public function getUrl(): ?string
     {
         return $this->detailRoute();
+    }
+
+    public function storesMediaPrivately(): bool
+    {
+        return true;
     }
 
     public function toCalendarEvent(?array $info = null): array

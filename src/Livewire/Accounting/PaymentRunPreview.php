@@ -22,6 +22,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Renderless;
 use Livewire\Component;
 use Spatie\Permission\Exceptions\UnauthorizedException;
+use function Illuminate\Support\enum_value;
 
 class PaymentRunPreview extends Component
 {
@@ -132,7 +133,11 @@ class PaymentRunPreview extends Component
 
         $positions = collect($this->groups)
             ->map(fn (array $group) => [
-                'type' => data_get($group, 'type'),
+                'type' => $paymentRunTypeEnum === PaymentRunTypeEnum::DirectDebit
+                    ? enum_value(data_get($group, 'type'))
+                    : null,
+                'tenant_id' => data_get($group, 'tenant_id'),
+                'currency_id' => data_get($group, 'currency_id'),
                 'orders' => collect(data_get($group, 'orders') ?? [])
                     ->reject(fn (array $row) => bccomp(
                         bcround(data_get($row, 'amount') ?? '0', 2),
@@ -156,20 +161,25 @@ class PaymentRunPreview extends Component
             return;
         }
 
-        $groupedPositions = $paymentRunTypeEnum === PaymentRunTypeEnum::DirectDebit
-            ? $positions->groupBy('type')->toArray()
-            : [null => $positions->toArray()];
+        // A run holds the orders of one tenant in one currency, direct debits of one mandate type
+        $groupedPositions = $positions
+            ->groupBy(fn (array $position): string => implode('-', [
+                $position['tenant_id'],
+                $position['currency_id'],
+                $position['type'],
+            ]))
+            ->toArray();
 
         $paymentRuns = [];
-        foreach ($groupedPositions as $type => $positionsForType) {
+        foreach ($groupedPositions as $groupPositions) {
             try {
                 $paymentRuns[] = CreatePaymentRun::make([
                     'state' => Open::$name,
                     'payment_run_type_enum' => $paymentRunTypeEnum,
                     'sepa_mandate_type_enum' => $paymentRunTypeEnum === PaymentRunTypeEnum::DirectDebit
-                        ? SepaMandateTypeEnum::tryFrom($type) ?? SepaMandateTypeEnum::BASIC
+                        ? SepaMandateTypeEnum::tryFrom((string) data_get($groupPositions, '0.type')) ?? SepaMandateTypeEnum::BASIC
                         : null,
-                    'positions' => $positionsForType,
+                    'positions' => $groupPositions,
                 ])
                     ->checkPermission()
                     ->validate()

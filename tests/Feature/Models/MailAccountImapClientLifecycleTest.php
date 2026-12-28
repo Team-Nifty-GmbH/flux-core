@@ -2,6 +2,7 @@
 
 use FluxErp\Models\MailAccount;
 use Webklex\PHPIMAP\Client;
+use Webklex\PHPIMAP\Connection\Protocols\ImapProtocol;
 
 function setImapClient(MailAccount $mailAccount, ?Client $client): void
 {
@@ -40,6 +41,34 @@ test('a logout on a dead socket does not escape the disconnect', function (): vo
     $mailAccount->disconnectImapClient();
 
     expect(getImapClientProperty($mailAccount))->toBeNull();
+});
+
+test('a failed logout leaves no stream for the logout of the destructor', function (): void {
+    $mailAccount = MailAccount::factory()->create();
+
+    $client = Mockery::mock(Client::class);
+    $client->shouldReceive('disconnect')
+        ->once()
+        ->andThrow(new ErrorException('fwrite(): SSL: Broken pipe'));
+    $client->connection = Mockery::mock(ImapProtocol::class);
+    $client->connection->shouldReceive('reset')->once();
+
+    setImapClient($mailAccount, $client);
+
+    $mailAccount->disconnectImapClient();
+});
+
+test('a skipped logout leaves no stream for the logout of the destructor', function (): void {
+    $mailAccount = MailAccount::factory()->create();
+
+    $client = Mockery::mock(Client::class);
+    $client->shouldReceive('disconnect')->once();
+    $client->connection = Mockery::mock(ImapProtocol::class);
+    $client->connection->shouldReceive('reset')->once();
+
+    setImapClient($mailAccount, $client);
+
+    $mailAccount->disconnectImapClient();
 });
 
 test('disconnecting without a client does nothing', function (): void {

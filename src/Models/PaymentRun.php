@@ -7,6 +7,8 @@ use FluxErp\Enums\PaymentRunTypeEnum;
 use FluxErp\Enums\SepaMandateTypeEnum;
 use FluxErp\Models\Pivots\OrderPaymentRun;
 use FluxErp\States\PaymentRun\PaymentRunState;
+use FluxErp\States\PaymentRun\Pending;
+use FluxErp\States\PaymentRun\Successful;
 use FluxErp\Traits\Model\HasFrontendAttributes;
 use FluxErp\Traits\Model\HasPackageFactory;
 use FluxErp\Traits\Model\HasUserModification;
@@ -29,6 +31,7 @@ class PaymentRun extends FluxModel
             'sepa_mandate_type_enum' => SepaMandateTypeEnum::class,
             'instructed_execution_date' => 'date',
             'is_instant_payment' => 'boolean',
+            'is_single_booking' => 'boolean',
             'total_amount' => Money::class,
         ];
     }
@@ -48,6 +51,11 @@ class PaymentRun extends FluxModel
     public function positions(): HasMany
     {
         return $this->hasMany(PaymentRunPosition::class);
+    }
+
+    public function isSentToBank(): bool
+    {
+        return $this->state instanceof Pending || $this->state instanceof Successful;
     }
 
     public function recalculateTotalAmount(): static

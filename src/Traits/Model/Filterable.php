@@ -4,11 +4,11 @@ namespace FluxErp\Traits\Model;
 
 use FluxErp\Exceptions\InvalidFilter;
 use FluxErp\Helpers\QueryBuilder;
+use FluxErp\Support\Database\TableColumnCache;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use ReflectionClass;
 use ReflectionMethod;
 
@@ -21,9 +21,17 @@ trait Filterable
 
     public static function getColumns(bool $showHidden = false): Collection
     {
-        $collection = collect(DB::select('DESCRIBE `' . (app(static::class))->getTable() . '`;'));
+        $model = app(static::class);
+        $connection = $model->getConnection();
+        $table = $model->getTable();
 
-        return $showHidden ? $collection : $collection->whereNotIn('Field', (app(static::class))->getHidden());
+        $collection = collect(TableColumnCache::remember(
+            $connection->getName() . '.' . $connection->getDatabaseName(),
+            $table,
+            fn (): array => $connection->select('DESCRIBE `' . $table . '`;')
+        ));
+
+        return $showHidden ? $collection : $collection->whereNotIn('Field', $model->getHidden());
     }
 
     /**

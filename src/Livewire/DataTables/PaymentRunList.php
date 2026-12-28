@@ -32,6 +32,9 @@ class PaymentRunList extends BaseDataTable
 
     public ?string $includeBefore = 'flux::livewire.accounting.payment-run.include-before';
 
+    #[Locked]
+    public bool $isSentToBank = false;
+
     public PaymentRunForm $paymentRunForm;
 
     #[Locked]
@@ -140,6 +143,14 @@ class PaymentRunList extends BaseDataTable
                 ->first()
             : null;
 
+        if ($paymentRun->isSentToBank()) {
+            $this->toast()
+                ->error(__('The payment run was already sent to the bank.'))
+                ->send();
+
+            return false;
+        }
+
         // The pivot takes the order out of its payment run state
         $paymentRun->orders()->detach($id);
 
@@ -199,6 +210,7 @@ class PaymentRunList extends BaseDataTable
                     ->with(['contactBankConnection:id,iban', 'addressInvoice:id,name']),
             ]);
 
+        $this->isSentToBank = $paymentRun->isSentToBank();
         $this->paymentRunForm->fill($paymentRun);
         $this->paymentRunForm->positions = $paymentRun->positions->toArray();
     }

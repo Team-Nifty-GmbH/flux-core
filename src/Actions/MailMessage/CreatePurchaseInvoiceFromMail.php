@@ -7,10 +7,12 @@ use FluxErp\Listeners\MailMessage\CreateMailExecutedSubscriber;
 use FluxErp\Models\Communication;
 use FluxErp\Models\PurchaseInvoice;
 use FluxErp\Rulesets\MailMessage\CreatePurchaseInvoiceFromMailRuleset;
+use FluxErp\Support\MediaLibrary\MediaAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
 use Spatie\Activitylog\Support\CauserResolver;
+use Spatie\Permission\Exceptions\UnauthorizedException;
 
 class CreatePurchaseInvoiceFromMail extends FluxAction
 {
@@ -30,14 +32,19 @@ class CreatePurchaseInvoiceFromMail extends FluxAction
             ->whereKey($this->getData('id'))
             ->first();
 
+        $subscriber = app(CreateMailExecutedSubscriber::class);
+
         return app(CauserResolver::class)->withCauser(
             null,
-            fn () => app(CreateMailExecutedSubscriber::class)
+            fn () => $subscriber
                 ->findAddress($message)
                 ->createPurchaseInvoice($message)
         )
             ?? throw ValidationException::withMessages([
-                'id' => ['No attachment of the mail could be stored as a purchase invoice.'],
+                'id' => [
+                    'No attachment of the mail could be stored as a purchase invoice.',
+                    ...$subscriber->getPurchaseInvoiceErrors(),
+                ],
             ])
                 ->errorBag('createPurchaseInvoiceFromMail');
     }
@@ -49,6 +56,17 @@ class CreatePurchaseInvoiceFromMail extends FluxAction
         $message = resolve_static(Communication::class, 'query')
             ->whereKey($this->getData('id'))
             ->first(['id']);
+
+        if (
+            resolve_static(MediaAccess::class, 'appliesToUser')
+            && ! resolve_static(
+                MediaAccess::class,
+                'allowsRecord',
+                ['modelType' => $message->getMorphClass(), 'modelId' => $message->getKey()]
+            )
+        ) {
+            throw UnauthorizedException::forPermissions(['action.' . static::name()]);
+        }
 
         $errors = [];
 

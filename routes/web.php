@@ -6,6 +6,7 @@ use FluxErp\Http\Controllers\FilePondChunkController;
 use FluxErp\Http\Controllers\LoginLinkController;
 use FluxErp\Http\Controllers\MobileController;
 use FluxErp\Http\Controllers\PasskeyBridgeController;
+use FluxErp\Http\Controllers\ShareTargetController;
 use FluxErp\Livewire\Features\SignaturePublicLink;
 use Illuminate\Support\Facades\Route;
 
@@ -51,13 +52,17 @@ Route::middleware('web')
             Route::get('/signature-public/{uuid}', SignaturePublicLink::class)->name('signature.public');
         });
 
-        Route::middleware(['auth:web', 'throttle:300,1,file-pond'])->group(function (): void {
+        Route::middleware(['auth:web', '2fa.setup', 'throttle:300,1,file-pond'])->group(function (): void {
             Route::match(['POST', 'PATCH'], '/file-pond/chunk', [FilePondChunkController::class, 'handle'])
                 ->name('file-pond.chunk');
 
             Route::post('/user/access-token', CreateUserAccessToken::class)
                 ->name('user.access-token');
         });
+
+        Route::middleware(['auth:web', '2fa.setup', 'throttle:30,1,share-target'])
+            ->post('/mobile/share-target/token', [ShareTargetController::class, 'token'])
+            ->name('mobile.share-target.token');
 
         Route::middleware('cache.headers:public;max_age=31536000;etag')->group(function (): void {
             Route::get('/avatar.svg', [AssetController::class, 'avatar'])

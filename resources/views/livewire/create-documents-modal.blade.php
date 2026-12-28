@@ -14,6 +14,7 @@
         >
             <iframe
                 id="preview-iframe"
+                title="{{ __('Preview') }}"
                 src="data:text/html;charset=utf-8,%3Chtml%3E%3Cbody%3E%3C%2Fbody%3E%3C%2Fhtml%3E"
                 loading="lazy"
                 class="min-h-screen w-full"

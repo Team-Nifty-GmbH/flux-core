@@ -132,7 +132,7 @@ class CreatePaymentRun extends FluxAction
                     ->whereIn('state', [Open::$name, Pending::$name])
                     ->where('order_payment_run.is_settled', false),
             ])
-            ->get(['id', 'contact_id', 'invoice_number', 'balance', 'payment_state'])
+            ->get(['id', 'tenant_id', 'contact_id', 'currency_id', 'invoice_number', 'balance', 'payment_state'])
             ->keyBy(fn (Order $order) => $order->getKey());
 
         $errors = [];
@@ -169,6 +169,15 @@ class CreatePaymentRun extends FluxAction
                     'A payment run position must not point against the direction of the run.',
                 ];
             }
+        }
+
+        // One run is one order to the bank, paid from one account in one currency
+        if ($models->unique('tenant_id')->count() > 1) {
+            $errors['orders'][] = 'All orders of a payment run must belong to the same tenant.';
+        }
+
+        if ($models->unique('currency_id')->count() > 1) {
+            $errors['orders'][] = 'All orders of a payment run must have the same currency.';
         }
 
         if ($errors) {

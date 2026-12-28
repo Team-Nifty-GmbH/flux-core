@@ -25,7 +25,11 @@ class LoginLinkController extends Controller
                 ? morphed_model($login['user_type'])::query()->whereKey($login['user_id'])->first()
                 : ($login['user'] ?? null);
 
-            if ($user) {
+            if (
+                $user
+                && data_get($user, 'is_active') !== false
+                && data_get($user, 'can_login') !== false
+            ) {
                 Auth::guard($login['guard'])->login($user);
             }
         } catch (Exception) {
