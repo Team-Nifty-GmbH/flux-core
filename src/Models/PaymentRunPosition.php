@@ -67,6 +67,11 @@ class PaymentRunPosition extends FluxModel implements HasMedia, OffersPrinting
             : $this->contact?->mainAddress;
     }
 
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
+
     public function getEmailTemplateModelType(): ?string
     {
         return $this->getMorphClass();
