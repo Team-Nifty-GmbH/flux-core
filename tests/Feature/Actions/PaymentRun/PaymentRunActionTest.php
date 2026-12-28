@@ -310,7 +310,7 @@ test('delete payment run accepts a run the bank refused', function (string $stat
         'payment_run_type_enum' => 'money_transfer',
         'iban' => 'DE89370400440532013000',
         'orders' => [
-            ['order_id' => $order->getKey(), 'amount' => 100.00],
+            ['order_id' => $order->getKey(), 'amount' => -100.00],
         ],
     ])->validate()->execute();
 
@@ -975,8 +975,8 @@ test('create payment run refuses orders of different tenants or currencies', fun
     $data = [
         'payment_run_type_enum' => 'money_transfer',
         'orders' => [
-            ['order_id' => $order->getKey(), 'amount' => 100],
-            ['order_id' => $otherOrder->getKey(), 'amount' => 100],
+            ['order_id' => $order->getKey(), 'amount' => -100],
+            ['order_id' => $otherOrder->getKey(), 'amount' => -100],
         ],
     ];
 
