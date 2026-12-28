@@ -3,12 +3,14 @@
 namespace FluxErp\Models;
 
 use FluxErp\Models\Pivots\MediaFolderModel;
+use FluxErp\Support\MediaLibrary\MediaAccess;
 use FluxErp\Traits\Model\CascadeSoftDeletes;
 use FluxErp\Traits\Model\HasParentChildRelations;
 use FluxErp\Traits\Model\HasUserModification;
 use FluxErp\Traits\Model\HasUuid;
 use FluxErp\Traits\Model\InteractsWithMedia;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Spatie\MediaLibrary\HasMedia;
@@ -80,6 +82,26 @@ class MediaFolder extends FluxModel implements HasMedia
         return $this->hasOne(MediaFolderModel::class, 'media_folder_id');
     }
 
+    // Public methods
+
+    /**
+     * A folder follows the records it or a folder above it hangs on, without one it is listed on the media page only.
+     */
+    public function allowsMediaAccess(): bool
+    {
+        $links = resolve_static(MediaFolderModel::class, 'query')
+            ->whereIntegerInRaw('media_folder_id', [$this->getKey(), ...$this->ancestorKeys()])
+            ->get(['model_type', 'model_id']);
+
+        return $links->isEmpty()
+            ? user_can_access_route('media-grid')
+            : $links->contains(fn (MediaFolderModel $link): bool => resolve_static(
+                MediaAccess::class,
+                'allowsRecord',
+                ['modelType' => $link->model_type, 'modelId' => $link->model_id]
+            ));
+    }
+
     public function isReadOnly(): bool
     {
         return $this->is_readonly
@@ -100,5 +122,35 @@ class MediaFolder extends FluxModel implements HasMedia
                     ->toString(),
             ])
         );
+    }
+
+    public function moveMediaToPrivateDisk(): void
+    {
+        $mediaIds = resolve_static(Media::class, 'query')
+            ->withoutGlobalScopes()
+            ->where('model_type', $this->getMorphClass())
+            ->whereIntegerInRaw('model_id', array_merge([$this->getKey()], $this->descendantKeys()))
+            ->pluck('id')
+            ->all();
+
+        if ($mediaIds) {
+            Artisan::queue('flux:move-media-to-private-disk', ['--media' => $mediaIds, '--max-seconds' => 45])
+                ->afterCommit();
+        }
+    }
+
+    public function storesMediaPrivately(): bool
+    {
+        return resolve_static(MediaFolderModel::class, 'query')
+            ->whereIntegerInRaw('media_folder_id', array_merge([$this->getKey()], $this->ancestorKeys()))
+            ->distinct()
+            ->pluck('model_type')
+            ->contains(function (string $modelType): bool {
+                $model = morphed_model($modelType);
+
+                return $model
+                    && method_exists($model, 'storesMediaPrivately')
+                    && app($model)->storesMediaPrivately();
+            });
     }
 }

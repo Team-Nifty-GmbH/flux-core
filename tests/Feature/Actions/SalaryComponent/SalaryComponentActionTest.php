@@ -5,6 +5,7 @@ use FluxErp\Actions\SalaryComponent\DeleteSalaryComponent;
 use FluxErp\Actions\SalaryComponent\UpdateSalaryComponent;
 use FluxErp\Enums\PaymentIntervalEnum;
 use FluxErp\Models\Employee;
+use FluxErp\Models\WageType;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
@@ -77,3 +78,77 @@ test('update rejects a validity that ends before the stored start', function ():
         ->validate();
 })
     ->throws(ValidationException::class);
+
+test('create requires a start for intervals that are anchored on it', function (PaymentIntervalEnum $paymentInterval): void {
+    CreateSalaryComponent::make([
+        'employee_id' => $this->employee->getKey(),
+        'name' => 'Bonus',
+        'amount' => 50,
+        'payment_interval' => $paymentInterval->value,
+    ])
+        ->validate();
+})
+    ->with([PaymentIntervalEnum::Once, PaymentIntervalEnum::Quarterly, PaymentIntervalEnum::Annual])
+    ->throws(ValidationException::class);
+
+test('update can not drop the start of an anchored component', function (PaymentIntervalEnum $paymentInterval): void {
+    $salaryComponent = CreateSalaryComponent::make([
+        'employee_id' => $this->employee->getKey(),
+        'name' => 'Bonus',
+        'amount' => 50,
+        'payment_interval' => $paymentInterval->value,
+        'valid_from' => '2026-03-01',
+    ])
+        ->validate()
+        ->execute();
+
+    expect(fn () => UpdateSalaryComponent::make([
+        'id' => $salaryComponent->getKey(),
+        'valid_from' => null,
+    ])->validate()->execute())
+        ->toThrow(ValidationException::class);
+
+    expect($salaryComponent->refresh()->valid_from->toDateString())->toBe('2026-03-01');
+})
+    ->with([
+        PaymentIntervalEnum::Once,
+        PaymentIntervalEnum::Quarterly,
+        PaymentIntervalEnum::Annual,
+    ]);
+
+test('update keeps an assigned wage type that was deactivated since', function (): void {
+    $wageType = app(WageType::class)->create(['name' => 'Bonus', 'code' => '1200']);
+    $salaryComponent = CreateSalaryComponent::make([
+        'employee_id' => $this->employee->getKey(),
+        'wage_type_id' => $wageType->getKey(),
+        'name' => 'Bonus',
+        'amount' => 50,
+        'payment_interval' => PaymentIntervalEnum::Monthly->value,
+    ])
+        ->validate()
+        ->execute();
+
+    $wageType->update(['is_active' => false]);
+
+    $salaryComponent = UpdateSalaryComponent::make([
+        'id' => $salaryComponent->getKey(),
+        'wage_type_id' => $wageType->getKey(),
+        'amount' => 60,
+    ])
+        ->validate()
+        ->execute();
+
+    expect($salaryComponent->wage_type_id)->toBe($wageType->getKey());
+
+    $otherInactive = app(WageType::class)->create([
+        'name' => 'Old',
+        'code' => '1300',
+        'is_active' => false,
+    ]);
+
+    expect(fn () => UpdateSalaryComponent::make([
+        'id' => $salaryComponent->getKey(),
+        'wage_type_id' => $otherInactive->getKey(),
+    ])->validate())
+        ->toThrow(ValidationException::class);
+});

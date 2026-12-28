@@ -25,6 +25,7 @@ use FluxErp\Models\Pivots\OrderProject;
 use FluxErp\Models\Pivots\OrderSchedule;
 use FluxErp\Models\Pivots\OrderTransaction;
 use FluxErp\Models\Pivots\OrderUser;
+use FluxErp\Models\Scopes\UserTenantScope;
 use FluxErp\Rules\Numeric;
 use FluxErp\Settings\SubscriptionSettings;
 use FluxErp\States\Order\DeliveryState\DeliveryState;
@@ -227,12 +228,12 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                 }
             }
 
-            if ($order->isDirty('payment_discount_percent')) {
-                $order->calculateBalanceDueDiscount();
-            }
-
             if ($order->isDirty('contract_total_amount')) {
                 $order->calculateBalance();
+            }
+
+            if ($order->isDirty(['payment_discount_percent', 'balance'])) {
+                $order->calculateBalanceDueDiscount();
             }
 
             if ($order->isDirty('iban')
@@ -617,7 +618,9 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
 
     public function ledgerBookings(): MorphMany
     {
-        return $this->morphMany(LedgerBooking::class, 'source');
+        // The balance is made of all of them, whoever looks at the order
+        return $this->morphMany(LedgerBooking::class, 'source')
+            ->withoutGlobalScope(UserTenantScope::class);
     }
 
     public function lead(): BelongsTo
@@ -831,7 +834,7 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                     function (string|float|int $previous, Discount $discount) use ($multiplier): string|float|int {
                         $new = $discount->is_percentage
                             ? discount($previous, $discount->discount)
-                            : bcsub($previous, $discount->discount, 9);
+                            : bcsub($previous, $this->signedFlatDiscount($discount, $multiplier), 9);
 
                         $new = bccomp($multiplier, 1) === 0 ? max(0, $new) : min(0, $new);
 
@@ -902,17 +905,36 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
 
         // Don't reset to Open if order is in a payment run state
         // Payment run lifecycle manages InOpenPaymentRun and InPayment
-        if (
-            ! (
-                $paymentState === Open::class
-                && (
-                    $this->payment_state instanceof InOpenPaymentRun
-                    || $this->payment_state instanceof InPayment
-                )
-            )
-            && $this->payment_state->canTransitionTo($paymentState)
-        ) {
+        // A partial payment made before entering the run keeps the run state,
+        // any payment after that is shown as partial payment
+        $inPaymentRun = $this->payment_state instanceof InOpenPaymentRun
+            || $this->payment_state instanceof InPayment;
+        $keepPaymentRunState = $inPaymentRun
+            && match ($paymentState) {
+                Open::class => true,
+                PartialPaid::class => bccomp(
+                    bcround(
+                        $this->paymentRuns()
+                            ->orderByDesc('order_payment_run.pivot_id')
+                            ->value('order_payment_run.total_paid_at_entry') ?? 0,
+                        2
+                    ),
+                    $totalPaid,
+                    2
+                ) === 0,
+                default => false,
+            };
+
+        if (! $keepPaymentRunState && $this->payment_state->canTransitionTo($paymentState)) {
             $this->payment_state->transitionTo($paymentState);
+        }
+
+        // Once booked, a payment run no longer holds the order, even if the payment is returned later
+        if (in_array($paymentState, [Paid::class, Overpaid::class]) && $this->getKey()) {
+            resolve_static(OrderPaymentRun::class, 'query')
+                ->where('order_id', $this->getKey())
+                ->where('is_settled', false)
+                ->update(['is_settled' => true]);
         }
 
         $this->calculateBalance();
@@ -1277,7 +1299,7 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                 );
 
                 if (bccomp($multiplier, -1) === 0) {
-                    $remainingTotal = min(0, bcsub($total, $discount->discount, 9));
+                    $remainingTotal = min(0, bcsub($total, $this->signedFlatDiscount($discount, $multiplier), 9));
                 } else {
                     $remainingTotal = max(0, bcsub($total, $discount->discount, 9));
                 }
@@ -1457,6 +1479,8 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                 'slug_position' => DB::raw('LPAD(sort_number, 8, "0")'),
             ]);
 
+        // The update reads the hierarchy with locks. Looking up the children through the order would read every position
+        // of the order once per position, which takes seconds after other writes in the same transaction.
         $query = "
             WITH RECURSIVE position_hierarchy AS (
                 SELECT
@@ -1473,7 +1497,7 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
 
                 UNION ALL
 
-                SELECT
+                SELECT /*+ INDEX(c order_positions_parent_id_deleted_at_index) */
                     c.id,
                     c.parent_id,
                     c.order_id,
@@ -1619,6 +1643,11 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
         return $this->resolveMailableInvoiceAddress();
     }
 
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
+
     public function totalPaid(): string|float|int
     {
         $paid = $this->transactions()
@@ -1640,12 +1669,36 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
     /**
      * Ledger bookings pointing at this order settle it without a bank transaction,
      * e.g. an invoice paid directly by a loan. Their amount is always positive, so
-     * the order type decides the direction it settles in.
+     * the order type decides the direction it settles in. A booking that names the
+     * accounts of an earlier one the other way round is its counter booking and
+     * takes the settlement back.
      */
     public function totalSettledByLedgerBookings(): string
     {
+        $settled = '0';
+        $settlements = [];
+
+        $ledgerBookings = $this->ledgerBookings()
+            ->orderBy('id')
+            ->get(['id', 'credit_ledger_account_id', 'debit_ledger_account_id', 'amount']);
+
+        foreach ($ledgerBookings as $ledgerBooking) {
+            $debit = $ledgerBooking->debit_ledger_account_id;
+            $credit = $ledgerBooking->credit_ledger_account_id;
+            $amount = $ledgerBooking->getRawOriginal('amount');
+
+            if (isset($settlements[$credit][$debit])) {
+                $settled = bcsub($settled, $amount, 9);
+
+                continue;
+            }
+
+            $settlements[$debit][$credit] = true;
+            $settled = bcadd($settled, $amount, 9);
+        }
+
         return bcmul(
-            (string) $this->ledgerBookings()->sum('amount'),
+            $settled,
             $this->orderType?->order_type_enum?->multiplier() ?? '1',
             9
         );
@@ -1905,5 +1958,13 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
                 'addresses',
             ]
         );
+    }
+
+    // Orders with a negative multiplier store their amounts negative, a flat discount has to reduce the absolute amount
+    protected function signedFlatDiscount(Discount $discount, int $multiplier): string
+    {
+        return bccomp($multiplier, -1) === 0
+            ? bcmul(bcabs((string) $discount->discount), -1, 9)
+            : (string) $discount->discount;
     }
 }

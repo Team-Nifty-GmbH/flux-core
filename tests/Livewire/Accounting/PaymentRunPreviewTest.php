@@ -14,6 +14,7 @@ use FluxErp\Models\PaymentRun;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\SepaMandate;
+use FluxErp\Models\Tenant;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -394,3 +395,61 @@ test('direct debit creates separate payment runs per sepa mandate type', functio
 
     expect(PaymentRun::count())->toEqual(2);
 });
+
+test('the discounted amount is proposed on the last day of the discount period', function (): void {
+    $this->travelTo(now()->setTime(12, 0));
+    $this->orders[0]->update([
+        'payment_discount_percent' => 0.02,
+        'payment_discount_target_date' => today(),
+    ]);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    expect(Livewire::test(PaymentRunPreview::class)->get('orders.' . $this->orders[0]->id . '.amount'))
+        ->toEqual(98.49);
+});
+
+test('the discounted amount follows a changed balance', function (): void {
+    $this->orders[0]->update([
+        'payment_discount_percent' => 0.02,
+        'payment_discount_target_date' => today()->addDays(5),
+    ]);
+    $this->orders[0]->update(['balance' => -50]);
+
+    expect($this->orders[0]->refresh()->balance_due_discount)->toEqual(-49);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    expect(Livewire::test(PaymentRunPreview::class)->get('orders.' . $this->orders[0]->id . '.amount'))
+        ->toEqual(49);
+});
+
+test('creates one payment run per tenant and currency', function (string $attribute): void {
+    $this->orders[1]->update([
+        $attribute => $attribute === 'tenant_id'
+            ? Tenant::factory()->create()->getKey()
+            : Currency::factory()->create()->getKey(),
+    ]);
+
+    session([
+        'payment_run_preview_orders' => [$this->orders[0]->id, $this->orders[1]->id],
+        'payment_run_type_enum' => PaymentRunTypeEnum::MoneyTransfer,
+    ]);
+
+    Livewire::test(PaymentRunPreview::class)
+        ->call('createPaymentRun')
+        ->assertHasNoErrors()
+        ->assertRedirectToRoute('accounting.payment-runs');
+
+    $runs = PaymentRun::query()->with('orders:id')->get();
+
+    expect($runs)->toHaveCount(2)
+        ->and($runs->pluck('orders')->flatten()->pluck('id')->sort()->values()->all())
+        ->toBe([$this->orders[0]->id, $this->orders[1]->id]);
+})->with(['tenant_id', 'currency_id']);

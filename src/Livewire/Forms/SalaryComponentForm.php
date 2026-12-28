@@ -27,6 +27,8 @@ class SalaryComponentForm extends FluxForm
 
     public ?string $valid_until = null;
 
+    public ?int $wage_type_id = null;
+
     protected function getActions(): array
     {
         return [

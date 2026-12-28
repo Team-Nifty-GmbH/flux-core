@@ -87,6 +87,15 @@
                 :label="__('Valid Until')"
                 wire:model="salaryComponentForm.valid_until"
             />
+            <div class="sm:col-span-2">
+                <x-select.styled
+                    :label="__('Wage Type')"
+                    wire:model="salaryComponentForm.wage_type_id"
+                    :hint="__('Used when the payroll run is exported.')"
+                    select="label:label|value:id"
+                    :options="$wageTypes"
+                />
+            </div>
         </div>
         <x-slot:footer>
             <x-button

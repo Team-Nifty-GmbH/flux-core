@@ -15,6 +15,7 @@ use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\PurchaseInvoice;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
@@ -87,6 +88,34 @@ test('rejects a media without readable file', function (): void {
 
     BlockFile::assertValidationErrors(['media_id' => $media->getKey()], 'media_id');
 });
+
+test('blocks a file on a disk without local paths', function (): void {
+    useRemoteMediaDisk();
+    $media = ($this->storeFile)('logo content', morph_alias(Contact::class), $this->contact->getKey());
+    $duplicate = ($this->storeFile)('logo content', morph_alias(Contact::class), $this->contact->getKey());
+
+    $blockedFile = BlockFile::make(['media_id' => $media->getKey()])->validate()->execute();
+
+    expect($media->disk)->toBe('remote')
+        ->and($blockedFile->hash)->toBe(md5('logo content'))
+        ->and(Media::query()->whereKey($media->getKey())->exists())->toBeFalse()
+        ->and(fn () => BlockFile::make(['media_id' => $duplicate->getKey()])->validate())
+        ->toThrow(ValidationException::class, 'The file is already blocked.');
+});
+
+test('rejects a media whose file is missing on a disk without local paths', function (bool $throw): void {
+    useRemoteMediaDisk();
+    config(['filesystems.disks.remote.throw' => $throw]);
+    $media = ($this->storeFile)('logo content', morph_alias(Contact::class), $this->contact->getKey());
+    Storage::disk('remote')->delete($media->getPathRelativeToRoot());
+
+    expect(fn () => BlockFile::make(['media_id' => $media->getKey()])->validate())
+        ->toThrow(ValidationException::class, 'The file could not be read.')
+        ->and(Media::query()->whereKey($media->getKey())->exists())->toBeTrue();
+})->with([
+    'disk returns null' => [false],
+    'disk throws' => [true],
+]);
 
 test('unblocking allows the file to be stored again', function (): void {
     $media = ($this->storeFile)('logo content', morph_alias(Contact::class), $this->contact->getKey());

@@ -103,9 +103,16 @@ class ReplicateOrder extends FluxAction
             ->validate()
             ->execute();
 
+        // Documents that continue the original order keep its vat rate, a rate passed for a new one wins
+        $keepsVatRate = in_array($orderTypeEnum, [OrderTypeEnum::Retoure, OrderTypeEnum::Refund])
+            || (
+                is_null($this->getData('vat_rate_id'))
+                && ($orderTypeEnum === OrderTypeEnum::SplitOrder || $this->getData('set_new_as_parent'))
+            );
+
         if (
-            $originalOrder->contact_id === $order->contact_id
-            && in_array($orderTypeEnum, [OrderTypeEnum::Retoure, OrderTypeEnum::Refund])
+            $keepsVatRate
+            && $originalOrder->contact_id === $order->contact_id
             && $order->vat_rate_id !== $originalOrder->vat_rate_id
         ) {
             $order->vat_rate_id = $originalOrder->vat_rate_id;

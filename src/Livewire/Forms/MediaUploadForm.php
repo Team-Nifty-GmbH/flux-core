@@ -101,7 +101,9 @@ class MediaUploadForm extends MediaForm
             $id = filter_var(data_get($file, 'id'), FILTER_VALIDATE_INT) ?: null;
             $shouldDelete = (bool) data_get($file, 'shouldDelete');
 
-            if ($shouldDelete && ! $id) {
+            if ($shouldDelete
+                && (! $id || resolve_static(MediaModel::class, 'query')->whereKey($id)->doesntExist())
+            ) {
                 continue;
             }
 

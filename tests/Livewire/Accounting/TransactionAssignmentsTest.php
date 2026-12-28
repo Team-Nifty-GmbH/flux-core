@@ -27,8 +27,10 @@ test('renders successfully', function (): void {
 
 test('assign orders from selectedOrders property', function (): void {
     $bankConnection = BankConnection::factory()->create();
+    // The factory amount is random, and below half a cent nothing is left to assign.
     $transaction = Transaction::factory()->create([
         'bank_connection_id' => $bankConnection->getKey(),
+        'amount' => 100,
     ]);
 
     $contact = Contact::factory()->create();
@@ -716,4 +718,13 @@ test('an attachment of the transaction can be deleted', function (): void {
         ->assertHasNoErrors();
 
     expect($own->fresh())->toBeNull();
+});
+
+test('the assignment state of a transaction is named and not only coloured', function (): void {
+    Livewire::test(TransactionAssignments::class)
+        ->assertSeeHtml([
+            'title="Fully assigned"',
+            'title="Partially assigned"',
+            'title="Not assigned"',
+        ]);
 });

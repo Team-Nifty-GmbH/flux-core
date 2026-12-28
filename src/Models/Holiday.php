@@ -46,6 +46,7 @@ class Holiday extends FluxModel
     protected function scopeIsHoliday(Builder $query, Carbon $date, ?int $locationId = null): void
     {
         $query
+            ->where('is_active', true)
             ->where(fn (Builder $query) => $query
                 ->whereValueBetween($date->year, ['effective_from', 'effective_until'])
                 ->orWhere(fn (Builder $query) => $query

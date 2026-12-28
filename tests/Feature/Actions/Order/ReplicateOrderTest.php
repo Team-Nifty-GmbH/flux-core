@@ -1700,7 +1700,9 @@ test('applies the vat rate fitting the replicated document after the contact bec
     OrderTypeEnum $sourceEnum,
     OrderTypeEnum $targetEnum,
     bool $positionHasOwnRate,
-    bool $keepsInvoiceRate
+    bool $keepsInvoiceRate,
+    bool $isFinalInvoice = false,
+    bool $passesVatRate = false
 ): void {
     $reducedRate = VatRate::factory()->create(['rate_percentage' => 0.07]);
     $exemptRate = VatRate::factory()->create(['rate_percentage' => 0, 'is_tax_exemption' => true]);
@@ -1713,7 +1715,7 @@ test('applies the vat rate fitting the replicated document after the contact bec
 
     $sourceOrderType = OrderType::factory()->create(['order_type_enum' => $sourceEnum, 'is_active' => true]);
     $targetOrderType = OrderType::factory()->create(['order_type_enum' => $targetEnum, 'is_active' => true]);
-    $isInvoiced = in_array($targetEnum, [OrderTypeEnum::Refund, OrderTypeEnum::Retoure]);
+    $isInvoiced = $isFinalInvoice || in_array($targetEnum, [OrderTypeEnum::Refund, OrderTypeEnum::Retoure]);
 
     $order = Order::factory()->create([
         'address_invoice_id' => $address->getKey(),
@@ -1755,6 +1757,8 @@ test('applies the vat rate fitting the replicated document after the contact bec
         'id' => $order->getKey(),
         'address_invoice_id' => $address->getKey(),
         'order_type_id' => $targetOrderType->getKey(),
+        'set_new_as_parent' => $isFinalInvoice,
+        ...($passesVatRate ? ['vat_rate_id' => $exemptRate->getKey()] : []),
     ])
         ->validate()
         ->execute();
@@ -1773,8 +1777,12 @@ test('applies the vat rate fitting the replicated document after the contact bec
     'refund, product rate' => [OrderTypeEnum::Order, OrderTypeEnum::Refund, false, true],
     'retoure, own rate' => [OrderTypeEnum::Order, OrderTypeEnum::Retoure, true, true],
     'retoure, product rate' => [OrderTypeEnum::Order, OrderTypeEnum::Retoure, false, true],
-    'split order, own rate' => [OrderTypeEnum::Order, OrderTypeEnum::SplitOrder, true, false],
-    'split order, product rate' => [OrderTypeEnum::Order, OrderTypeEnum::SplitOrder, false, false],
+    'split order, own rate' => [OrderTypeEnum::Order, OrderTypeEnum::SplitOrder, true, true],
+    'split order, product rate' => [OrderTypeEnum::Order, OrderTypeEnum::SplitOrder, false, true],
+    'split order, given rate' => [OrderTypeEnum::Order, OrderTypeEnum::SplitOrder, true, false, false, true],
+    'final invoice, own rate' => [OrderTypeEnum::Order, OrderTypeEnum::Order, true, true, true],
+    'final invoice, product rate' => [OrderTypeEnum::Order, OrderTypeEnum::Order, false, true, true],
+    'final invoice, given rate' => [OrderTypeEnum::Order, OrderTypeEnum::Order, true, false, true, true],
     'subscription invoice, own rate' => [OrderTypeEnum::Subscription, OrderTypeEnum::Order, true, false],
     'subscription invoice, product rate' => [OrderTypeEnum::Subscription, OrderTypeEnum::Order, false, false],
     'copy, own rate' => [OrderTypeEnum::Order, OrderTypeEnum::Order, true, false],

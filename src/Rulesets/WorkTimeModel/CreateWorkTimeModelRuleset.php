@@ -22,7 +22,7 @@ class CreateWorkTimeModelRuleset extends FluxRuleset
                 'required',
                 app(Numeric::class, ['min' => 0, 'max' => 365]),
             ],
-            'work_days_per_week' => 'nullable|integer|min:1|max:7',
+            'work_days_per_week' => 'nullable|required_if_accepted:has_flexible_work_days|integer|min:1|max:7',
             'max_overtime_hours' => [
                 'nullable',
                 app(Numeric::class, ['min' => 0]),
@@ -32,7 +32,20 @@ class CreateWorkTimeModelRuleset extends FluxRuleset
                 Rule::enum(OvertimeCompensationEnum::class),
             ],
             'has_fixed_hours' => 'boolean',
+            'has_flexible_work_days' => 'boolean',
             'is_active' => 'boolean',
+
+            'break_rules' => 'nullable|array',
+            'break_rules.*.after_hours' => [
+                'required',
+                'distinct',
+                app(Numeric::class, ['min' => 0, 'max' => 24]),
+            ],
+            'break_rules.*.value' => [
+                'required',
+                app(Numeric::class, ['min' => 0, 'max' => 1440]),
+            ],
+            'break_rules.*.is_percentage' => 'boolean',
         ];
     }
 }

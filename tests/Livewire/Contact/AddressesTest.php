@@ -226,3 +226,13 @@ test('an update of the selected address after it left the contact does not show 
             array_column($addresses, 'id')
         ));
 });
+
+test('address list binds the postal address as text', function (): void {
+    $html = Livewire::test(Addresses::class)
+        ->assertOk()
+        ->html();
+
+    expect($html)
+        ->not->toMatch('/x-html="\s*addressItem\.postal_address/')
+        ->toMatch('/x-text="\s*addressItem\.postal_address/');
+});

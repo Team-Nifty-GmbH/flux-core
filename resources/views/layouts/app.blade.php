@@ -11,7 +11,7 @@
     lang="{{ str_replace('_', '-', app()->getLocale()) }}"
 >
 <head>
-    <title>{{ $title ?? config('app.name', 'Flux ERP') }}</title>
+    <title>{{ $title ?? config('app.name', 'nuxbe') }}</title>
     <x-flux::layouts.head.head />
 </head>
 <body
@@ -84,6 +84,7 @@
                             height="100%"
                             width="100%"
                             id="detail-modal-iframe"
+                            title="{{ __('Details') }}"
                             src="data:text/html;charset=utf-8,%3Chtml%3E%3Cbody%3E%3C%2Fbody%3E%3C%2Fhtml%3E"
                         ></iframe>
                     </div>

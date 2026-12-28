@@ -85,3 +85,59 @@ test('delete transaction', function (): void {
     expect(DeleteTransaction::make(['id' => $tx->getKey()])
         ->validate()->execute())->toBeTrue();
 });
+
+describe('cash book', function (): void {
+    beforeEach(function (): void {
+        $this->cashBook = BankConnection::factory()->create(['is_cash_book' => true]);
+        $this->booking = CreateTransaction::make([
+            'bank_connection_id' => $this->cashBook->getKey(),
+            'value_date' => '2026-04-01',
+            'booking_date' => '2026-04-01',
+            'amount' => 50,
+            'purpose' => 'Deposit',
+        ])->validate()->execute();
+    });
+
+    test('a booking cannot be changed', function (string $field, mixed $value): void {
+        UpdateTransaction::assertValidationErrors(['id' => $this->booking->getKey(), $field => $value], $field);
+
+        expect($this->booking->refresh())
+            ->purpose->toBe('Deposit')
+            ->is_ignored->toBeFalse()
+            ->and(bccomp($this->booking->amount, 50))->toBe(0);
+    })->with([
+        'amount' => ['amount', 40],
+        'booking date' => ['booking_date', '2026-04-02'],
+        'value date' => ['value_date', '2026-04-02'],
+        'purpose' => ['purpose', 'Something else'],
+        'ignored' => ['is_ignored', true],
+    ]);
+
+    test('a booking saved with its own values takes the other fields', function (): void {
+        UpdateTransaction::make([
+            'id' => $this->booking->getKey(),
+            'amount' => 50.0,
+            'booking_date' => '2026-04-01',
+            'value_date' => '2026-04-01',
+            'purpose' => 'Deposit',
+            'is_ignored' => false,
+            'counterpart_name' => 'Jane Doe',
+        ])->validate()->execute();
+
+        expect($this->booking->refresh()->counterpart_name)->toBe('Jane Doe');
+    });
+
+    test('a booking cannot be deleted, a counter booking corrects it', function (): void {
+        DeleteTransaction::assertValidationErrors(['id' => $this->booking->getKey()], 'id');
+
+        CreateTransaction::make([
+            'bank_connection_id' => $this->cashBook->getKey(),
+            'value_date' => '2026-04-02',
+            'booking_date' => '2026-04-02',
+            'amount' => -50,
+        ])->validate()->execute();
+
+        expect($this->cashBook->transactions()->count())->toBe(2)
+            ->and(bccomp($this->cashBook->transactions()->sum('amount'), 0))->toBe(0);
+    });
+});

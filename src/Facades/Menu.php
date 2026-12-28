@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static void unregister(string $name)
  * @method static void clear()
  * @method static array all()
+ * @method static array conditionStates()
  * @method static array|null get(string $name)
  * @method static array forGuard(string $guard, string $group = null, bool $ignorePermissions = false)
  *

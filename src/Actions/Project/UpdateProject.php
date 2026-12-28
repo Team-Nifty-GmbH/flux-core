@@ -77,7 +77,9 @@ class UpdateProject extends FluxAction
         $errors = [];
 
         if (! $hasSupplementaryOrders) {
-            if ($orders->contains(fn (Order $order): bool => $order->contact_id !== $contactId)) {
+            if (! is_null($contactId)
+                && $orders->contains(fn (Order $order): bool => $order->contact_id !== $contactId)
+            ) {
                 $errors['contact_id'][] =
                     'The project has supplementary orders of another contact. Remove them before changing the contact.';
             }
@@ -93,7 +95,9 @@ class UpdateProject extends FluxAction
                 $errors['supplementary_orders'][] = 'A purchase order cannot be a supplementary order.';
             }
 
-            if ($orders->contains(fn (Order $order): bool => $order->contact_id !== $contactId)) {
+            if (! is_null($contactId)
+                && $orders->contains(fn (Order $order): bool => $order->contact_id !== $contactId)
+            ) {
                 $errors['supplementary_orders'][] =
                     'A supplementary order must belong to the contact of the project.';
             }

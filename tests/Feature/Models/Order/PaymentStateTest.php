@@ -1,22 +1,32 @@
 <?php
 
 use FluxErp\Actions\Order\ToggleLock;
+use FluxErp\Actions\PaymentRun\CreatePaymentRun;
+use FluxErp\Actions\PaymentRun\DeletePaymentRun;
+use FluxErp\Actions\PaymentRun\UpdatePaymentRun;
 use FluxErp\Actions\Transaction\DeleteTransaction;
 use FluxErp\Enums\OrderTypeEnum;
+use FluxErp\Livewire\DataTables\PaymentRunList;
 use FluxErp\Models\Address;
 use FluxErp\Models\Contact;
 use FluxErp\Models\Currency;
 use FluxErp\Models\Order;
 use FluxErp\Models\OrderPosition;
 use FluxErp\Models\OrderType;
+use FluxErp\Models\PaymentRun;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\Pivots\OrderTransaction;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\Transaction;
+use FluxErp\States\Order\PaymentState\InOpenPaymentRun;
+use FluxErp\States\Order\PaymentState\InPayment;
 use FluxErp\States\Order\PaymentState\Open;
 use FluxErp\States\Order\PaymentState\Overpaid;
 use FluxErp\States\Order\PaymentState\Paid;
 use FluxErp\States\Order\PaymentState\PartialPaid;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 
 beforeEach(function (): void {
     $contact = Contact::factory()
@@ -262,3 +272,258 @@ test('recalculating a locked invoice settles a stale overpaid state once the bal
     expect(bccomp((string) $order->balance, '0', 2))->toBe(0)
         ->and($order->payment_state)->toBeInstanceOf(Paid::class);
 });
+
+test('a partially paid invoice enters a payment run with its open balance', function (): void {
+    ($this->assignPayment)(100);
+
+    $paymentRun = CreatePaymentRun::make([
+        'payment_run_type_enum' => 'direct_debit',
+        'orders' => [
+            ['order_id' => $this->order->getKey(), 'amount' => 304.12],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    expect($this->order->refresh()->payment_state)->toBeInstanceOf(InOpenPaymentRun::class);
+
+    $this->order->calculatePaymentState()->save();
+
+    expect($this->order->refresh()->payment_state)->toBeInstanceOf(InOpenPaymentRun::class)
+        ->and($paymentRun->orders()->whereKey($this->order->getKey())->exists())->toBeTrue();
+});
+
+test('a partially paid invoice returns to partially paid when its payment run ends', function (Closure $end): void {
+    ($this->assignPayment)(100);
+
+    $paymentRun = CreatePaymentRun::make([
+        'payment_run_type_enum' => 'direct_debit',
+        'orders' => [
+            ['order_id' => $this->order->getKey(), 'amount' => 304.12],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    $end($paymentRun, $this->order);
+
+    expect($this->order->refresh()->payment_state)->toBeInstanceOf(PartialPaid::class)
+        ->and($this->order->balance)->toEqual(304.12);
+})->with([
+    'deleted' => function ($paymentRun): void {
+        DeletePaymentRun::make(['id' => $paymentRun->getKey()])->validate()->execute();
+    },
+    'discarded' => function ($paymentRun): void {
+        UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'pending'])->validate()->execute();
+        UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'discarded'])->validate()->execute();
+    },
+    'not successful' => function ($paymentRun): void {
+        UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'pending'])->validate()->execute();
+        UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'not_successful'])->validate()->execute();
+    },
+    'order removed' => function ($paymentRun, $order): void {
+        $paymentRun->orders()->detach($order->getKey());
+    },
+]);
+
+test('an invoice in a sent payment run becomes partially paid when part of the run amount arrives', function (): void {
+    $paymentRun = CreatePaymentRun::make([
+        'payment_run_type_enum' => 'direct_debit',
+        'orders' => [
+            ['order_id' => $this->order->getKey(), 'amount' => 100],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'pending'])->validate()->execute();
+
+    expect($this->order->refresh()->payment_state)->toBeInstanceOf(InPayment::class);
+
+    ($this->assignPayment)(100);
+
+    expect($this->order->refresh()->payment_state)->toBeInstanceOf(PartialPaid::class)
+        ->and($this->order->balance)->toEqual(304.12);
+});
+
+test('saving an open payment run refuses an amount above the open balance', function (): void {
+    $paymentRun = CreatePaymentRun::make([
+        'payment_run_type_enum' => 'direct_debit',
+        'orders' => [
+            ['order_id' => $this->order->getKey(), 'amount' => 404.12],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    ($this->assignPayment)(100);
+
+    expect(fn () => UpdatePaymentRun::make([
+        'id' => $paymentRun->getKey(),
+        'instructed_execution_date' => now()->addDay()->toDateString(),
+    ])
+        ->validate()
+        ->execute()
+    )->toThrow(ValidationException::class, 'RE-1');
+
+    expect($paymentRun->refresh()->state->getValue())->toBe('open');
+});
+
+test('a bank answer is recorded on a payment run whatever was paid since', function (): void {
+    $paymentRun = CreatePaymentRun::make([
+        'payment_run_type_enum' => 'direct_debit',
+        'orders' => [
+            ['order_id' => $this->order->getKey(), 'amount' => 404.12],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    ($this->assignPayment)(100);
+
+    UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'pending'])->validate()->execute();
+
+    expect($paymentRun->refresh()->state->getValue())->toBe('pending');
+});
+
+test('an invoice in an active payment run cannot enter a second one', function (): void {
+    $paymentRun = CreatePaymentRun::make([
+        'payment_run_type_enum' => 'direct_debit',
+        'orders' => [
+            ['order_id' => $this->order->getKey(), 'amount' => 404.12],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'pending'])->validate()->execute();
+
+    ($this->assignPayment)(50);
+
+    expect($this->order->refresh()->payment_state)->toBeInstanceOf(PartialPaid::class);
+
+    CreatePaymentRun::assertValidationErrors([
+        'payment_run_type_enum' => 'direct_debit',
+        'orders' => [
+            ['order_id' => $this->order->getKey(), 'amount' => 354.12],
+        ],
+    ], 'orders.0.order_id');
+});
+
+test('removing a partially paid invoice from a payment run keeps it partially paid', function (): void {
+    ($this->assignPayment)(100);
+
+    $paymentRun = CreatePaymentRun::make([
+        'payment_run_type_enum' => 'direct_debit',
+        'orders' => [
+            ['order_id' => $this->order->getKey(), 'amount' => 304.12],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    Livewire::test(PaymentRunList::class)
+        ->call('edit', $paymentRun)
+        ->call('removeOrder', $this->order->getKey())
+        ->assertOk();
+
+    expect($this->order->refresh()->payment_state)->toBeInstanceOf(PartialPaid::class)
+        ->and($this->order->balance)->toEqual(304.12);
+});
+
+test('a returned debit can be collected again', function (): void {
+    $paymentRun = CreatePaymentRun::make([
+        'payment_run_type_enum' => 'direct_debit',
+        'orders' => [
+            ['order_id' => $this->order->getKey(), 'amount' => 404.12],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'pending'])->validate()->execute();
+
+    ($this->assignPayment)(404.12);
+
+    expect($this->order->refresh()->payment_state)->toBeInstanceOf(Paid::class);
+
+    ($this->assignPayment)(-404.12);
+
+    expect($this->order->refresh()->payment_state)->toBeInstanceOf(Open::class);
+
+    $secondRun = CreatePaymentRun::make([
+        'payment_run_type_enum' => 'direct_debit',
+        'orders' => [
+            ['order_id' => $this->order->getKey(), 'amount' => 404.12],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    expect($secondRun->orders()->whereKey($this->order->getKey())->exists())->toBeTrue();
+});
+
+test('a payment run that is sent again is checked again', function (Closure $meanwhile): void {
+    $paymentRun = CreatePaymentRun::make([
+        'payment_run_type_enum' => 'direct_debit',
+        'orders' => [
+            ['order_id' => $this->order->getKey(), 'amount' => 404.12],
+        ],
+    ])
+        ->validate()
+        ->execute();
+
+    UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'pending'])->validate()->execute();
+    UpdatePaymentRun::make(['id' => $paymentRun->getKey(), 'state' => 'not_successful'])->validate()->execute();
+
+    $meanwhile($this);
+
+    expect(fn () => UpdatePaymentRun::make([
+        'id' => $paymentRun->getKey(),
+        'instructed_execution_date' => now()->addDay()->toDateString(),
+    ])
+        ->validate()
+        ->execute()
+    )->toThrow(ValidationException::class, 'RE-1');
+})->with([
+    'paid by transfer' => function ($test): void {
+        ($test->assignPayment)(404.12);
+    },
+    'in another run' => function ($test): void {
+        CreatePaymentRun::make([
+            'payment_run_type_enum' => 'direct_debit',
+            'orders' => [
+                ['order_id' => $test->order->getKey(), 'amount' => 404.12],
+            ],
+        ])
+            ->validate()
+            ->execute();
+    },
+]);
+
+test('existing payment runs release orders that were already booked', function (string $orderState, string $runState, bool $settled): void {
+    DB::table('orders')->where('id', $this->order->getKey())->update(['payment_state' => $orderState]);
+
+    $paymentRunId = PaymentRun::query()
+        ->create(['payment_run_type_enum' => 'direct_debit', 'state' => $runState])
+        ->getKey();
+
+    DB::table('order_payment_run')->insert([
+        'order_id' => $this->order->getKey(),
+        'payment_run_id' => $paymentRunId,
+        'amount' => 404.12,
+    ]);
+
+    (require __DIR__ . '/../../../../database/migrations/2026_12_19_000002_settle_booked_orders_in_payment_runs.php')
+        ->up();
+
+    expect((bool) DB::table('order_payment_run')->where('payment_run_id', $paymentRunId)->value('is_settled'))
+        ->toBe($settled);
+})->with([
+    'paid in a pending run' => ['paid', 'pending', true],
+    'overpaid in a successful run' => ['overpaid', 'successful', true],
+    'open after a returned debit in a pending run' => ['open', 'pending', true],
+    'open in a discarded run' => ['open', 'discarded', false],
+    'partially paid in an open run' => ['partial_paid', 'open', false],
+    'in a pending run' => ['in_payment', 'pending', false],
+]);

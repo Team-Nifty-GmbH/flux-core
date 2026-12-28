@@ -42,6 +42,14 @@ class EmailTemplate extends FluxModel implements HasMedia, InteractsWithDataTabl
     }
 
     // Public methods
+    /**
+     * Everybody who writes a mail picks from the templates and sends their files.
+     */
+    public function allowsMediaAccess(): bool
+    {
+        return true;
+    }
+
     public function getAvatarUrl(): ?string
     {
         return null;
@@ -75,6 +83,7 @@ class EmailTemplate extends FluxModel implements HasMedia, InteractsWithDataTabl
             fn (?string $value) => $value
                 ? Str::of($value)
                 : Str::of($this->html_body?->toHtml() ?? '')
+                    ->replaceMatches('/(?<=>)(?=@)|@\w+(?=<)/', "$0 \n")
                     ->stripTags()
         );
     }

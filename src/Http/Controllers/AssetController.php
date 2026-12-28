@@ -108,9 +108,17 @@ class AssetController extends Controller
 
     public function pwaIcon(string $file): BinaryFileResponse
     {
-        abort_if(! File::exists(flux_path('public/pwa/images/' . $file)), 404);
+        $directory = realpath(flux_path('public/pwa/images'));
+        $path = $directory ? realpath($directory . DIRECTORY_SEPARATOR . $file) : false;
 
-        return response()->file(flux_path('public/pwa/images/' . $file));
+        abort_if(
+            ! $path
+            || ! str_starts_with($path, $directory . DIRECTORY_SEPARATOR)
+            || ! File::isFile($path),
+            404
+        );
+
+        return response()->file($path);
     }
 
     public function pwaServiceWorker(): Response

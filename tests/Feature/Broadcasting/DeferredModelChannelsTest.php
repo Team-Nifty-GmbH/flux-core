@@ -10,6 +10,7 @@ use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\ServiceProvider;
 
 beforeEach(function (): void {
     config([
@@ -97,7 +98,7 @@ test('a model without a resolvable morph alias does not break channel authorizat
 
         protected $table = 'product_properties';
     });
-    $this->app->bind(ProductProperty::class, $bound);
+    $this->app->bind($mapped, $bound);
     $morphMap = Relation::morphMap();
     Relation::morphMap(['product_property' => $mapped]);
 
@@ -109,6 +110,38 @@ test('a model without a resolvable morph alias does not break channel authorizat
             ->and(Broadcast::driver()->getChannels())->toHaveKey($this->recordChannel)
             ->and(Broadcast::driver()->getChannels())->not->toHaveKey('product_property.{productProperty}');
         Exceptions::assertReported(ClassMorphViolationException::class);
+    } finally {
+        Relation::morphMap($morphMap, false);
+    }
+});
+
+test('a model mapped in the boot of a later provider gets its record channel', function (): void {
+    $model = get_class(new class() extends ProductProperty
+    {
+        protected $table = 'product_properties';
+    });
+    $morphMap = Relation::morphMap();
+
+    $this->app->register(new class($this->app, $model) extends ServiceProvider
+    {
+        public function __construct($app, protected string $model)
+        {
+            parent::__construct($app);
+        }
+
+        public function boot(): void
+        {
+            Relation::morphMap(['late_mapped_record' => $this->model]);
+        }
+    });
+
+    try {
+        $contact = Contact::factory()->create();
+        $channel = 'private-' . morph_alias(Contact::class) . '.' . $contact->getKey();
+
+        expect(($this->authorize)($channel))->toBe([['name' => $channel]])
+            ->and(Broadcast::driver()->getChannels())->toHaveKey('late_mapped_record.{lateMappedRecord}')
+            ->and(Broadcast::driver()->getChannels())->toHaveKey('late_mapped_record.');
     } finally {
         Relation::morphMap($morphMap, false);
     }
