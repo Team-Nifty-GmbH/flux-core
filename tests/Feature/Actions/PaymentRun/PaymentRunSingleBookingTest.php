@@ -30,14 +30,14 @@ beforeEach(function (): void {
         'currency_id' => Currency::factory()->create()->getKey(),
         'language_id' => $this->defaultLanguage->getKey(),
         'invoice_number' => 'RE-' . fake()->unique()->numberBetween(),
-        'total_gross_price' => 100,
+        'total_gross_price' => -100,
     ]);
 
     $this->data = [
         'bank_connection_id' => BankConnection::factory()->create()->getKey(),
         'payment_run_type_enum' => 'money_transfer',
         'orders' => [
-            ['order_id' => $order->getKey(), 'amount' => 100.00],
+            ['order_id' => $order->getKey(), 'amount' => -100.00],
         ],
     ];
 });
