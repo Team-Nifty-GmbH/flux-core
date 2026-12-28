@@ -18,16 +18,19 @@ class LedgerAccountTransaction extends FluxPivot
     protected static function booted(): void
     {
         static::saved(function (LedgerAccountTransaction $ledgerAccountTransaction): void {
-            if ($ledgerAccountTransaction->transaction_id && $ledgerAccountTransaction->is_accepted) {
-                $ledgerAccountTransaction->transaction->is_ignored = false;
-                $ledgerAccountTransaction->transaction->calculateBalance()->save();
+            $transaction = $ledgerAccountTransaction->transaction()->withTrashed()->first();
+
+            if ($transaction) {
+                if ($ledgerAccountTransaction->is_accepted) {
+                    $transaction->is_ignored = false;
+                }
+
+                $transaction->calculateBalance()->save();
             }
         });
 
         static::deleted(function (LedgerAccountTransaction $ledgerAccountTransaction): void {
-            if ($ledgerAccountTransaction->is_accepted) {
-                $ledgerAccountTransaction->transaction->calculateBalance()->save();
-            }
+            $ledgerAccountTransaction->transaction()->withTrashed()->first()?->calculateBalance()->save();
         });
     }
 

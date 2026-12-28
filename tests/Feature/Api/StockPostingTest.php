@@ -130,10 +130,26 @@ test('delete stock posting', function (): void {
     $this->user->givePermissionTo($this->permissions['delete']);
     Sanctum::actingAs($this->user, ['user']);
 
-    $response = $this->actingAs($this->user)->delete('/api/stock-postings/' . $this->stockPostings[0]->id);
+    $stockPosting = StockPosting::factory()->create([
+        'warehouse_id' => $this->warehouses[1]->id,
+        'product_id' => $this->products[0]->id,
+        'posting' => 5,
+    ]);
+
+    $response = $this->actingAs($this->user)->delete('/api/stock-postings/' . $stockPosting->id);
     $response->assertNoContent();
 
-    expect(StockPosting::query()->whereKey($this->stockPostings[0]->id)->exists())->toBeFalse();
+    expect(StockPosting::query()->whereKey($stockPosting->id)->exists())->toBeFalse();
+});
+
+test('delete stock posting with later postings is rejected', function (): void {
+    $this->user->givePermissionTo($this->permissions['delete']);
+    Sanctum::actingAs($this->user, ['user']);
+
+    $response = $this->actingAs($this->user)->delete('/api/stock-postings/' . $this->stockPostings[0]->id);
+    $response->assertUnprocessable();
+
+    expect(StockPosting::query()->whereKey($this->stockPostings[0]->id)->exists())->toBeTrue();
 });
 
 test('delete stock posting stock posting not found', function (): void {

@@ -29,6 +29,10 @@ class UpdateMediaFolder extends FluxAction
         $mediaFolder->fill($this->getData());
         $mediaFolder->save();
 
+        if ($mediaFolder->wasChanged('parent_id')) {
+            $mediaFolder->moveMediaToPrivateDisk();
+        }
+
         return $mediaFolder->withoutRelations()->fresh();
     }
 

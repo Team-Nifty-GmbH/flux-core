@@ -14,9 +14,11 @@ use FluxErp\Models\LedgerAccount;
 use FluxErp\Models\LedgerBooking;
 use FluxErp\Models\Order;
 use FluxErp\Models\OrderType;
+use FluxErp\Models\PaymentRun;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\Pivots\OrderTransaction;
 use FluxErp\Models\PriceList;
+use FluxErp\Models\Scopes\UserTenantScope;
 use FluxErp\Models\Tenant;
 use FluxErp\Models\Transaction;
 use FluxErp\Settings\AccountingSettings;
@@ -25,6 +27,7 @@ use FluxErp\States\Order\PaymentState\InPayment;
 use FluxErp\States\Order\PaymentState\Open;
 use FluxErp\States\Order\PaymentState\Paid;
 use FluxErp\States\Order\PaymentState\PartialPaid;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -277,7 +280,7 @@ test('delete payment run transitions orders to Open', function (): void {
     expect($order->payment_state)->toBeInstanceOf(Open::class);
 });
 
-test('delete payment run transitions InPayment orders to Open', function (): void {
+test('delete payment run refuses a run that was sent to the bank', function (string $state): void {
     [$bankConnection, $order] = createOrderForPaymentRun($this);
 
     $run = CreatePaymentRun::make([
@@ -289,20 +292,78 @@ test('delete payment run transitions InPayment orders to Open', function (): voi
         ],
     ])->validate()->execute();
 
-    UpdatePaymentRun::make([
-        'id' => $run->getKey(),
-        'state' => 'pending',
+    UpdatePaymentRun::make(['id' => $run->getKey(), 'state' => $state])->validate()->execute();
+
+    expect($order->refresh()->payment_state)->toBeInstanceOf(InPayment::class);
+
+    DeletePaymentRun::assertValidationErrors(['id' => $run->getKey()], ['state']);
+    // opening it again would make it deletable
+    UpdatePaymentRun::assertValidationErrors(['id' => $run->getKey(), 'state' => 'open'], ['state']);
+
+    expect($run->fresh())->not->toBeNull()
+        ->and($order->refresh()->payment_state)->toBeInstanceOf(InPayment::class);
+})->with(['pending', 'successful']);
+
+test('delete payment run accepts a run the bank refused', function (string $state): void {
+    [$bankConnection, $order] = createOrderForPaymentRun($this);
+
+    $run = CreatePaymentRun::make([
+        'bank_connection_id' => $bankConnection->getKey(),
+        'payment_run_type_enum' => 'money_transfer',
+        'iban' => 'DE89370400440532013000',
+        'orders' => [
+            ['order_id' => $order->getKey(), 'amount' => 100.00],
+        ],
     ])->validate()->execute();
 
-    $order->refresh();
-    expect($order->payment_state)->toBeInstanceOf(InPayment::class);
+    UpdatePaymentRun::make(['id' => $run->getKey(), 'state' => 'pending'])->validate()->execute();
+    UpdatePaymentRun::make(['id' => $run->getKey(), 'state' => $state])->validate()->execute();
 
-    DeletePaymentRun::make(['id' => $run->getKey()])
-        ->validate()->execute();
+    expect(DeletePaymentRun::make(['id' => $run->getKey()])->validate()->execute())->toBeTrue()
+        ->and($order->refresh()->payment_state)->toBeInstanceOf(Open::class);
+})->with(['not_successful', 'discarded']);
 
-    $order->refresh();
+test('a state change reaches the orders of every tenant', function (): void {
+    [$bankConnection, $order] = createOrderForPaymentRun($this);
+    $otherTenant = Tenant::factory()->create();
+    [, $otherOrder] = createOrderForPaymentRun($this);
+    $otherOrder->tenant_id = $otherTenant->getKey();
+    $otherOrder->saveQuietly();
 
-    expect($order->payment_state)->toBeInstanceOf(Open::class);
+    // Runs created before the tenant check may hold orders of several tenants
+    $run = PaymentRun::query()->create([
+        'bank_connection_id' => $bankConnection->getKey(),
+        'payment_run_type_enum' => 'money_transfer',
+        'state' => 'open',
+    ]);
+    $run->orders()->attach([
+        $order->getKey() => ['amount' => 100],
+        $otherOrder->getKey() => ['amount' => 100],
+    ]);
+    Order::query()
+        ->whereKey([$order->getKey(), $otherOrder->getKey()])
+        ->update(['payment_state' => InOpenPaymentRun::$name]);
+
+    $this->user->tenants()->sync([$this->dbTenant->getKey()]);
+    Context::forget('user_tenant_ids');
+
+    expect(Order::query()->whereKey($otherOrder->getKey())->exists())->toBeFalse();
+
+    $state = fn (Order $order) => Order::query()
+        ->withoutGlobalScope(UserTenantScope::class)
+        ->whereKey($order->getKey())
+        ->first()
+        ->payment_state;
+
+    UpdatePaymentRun::make(['id' => $run->getKey(), 'state' => 'pending'])->validate()->execute();
+
+    expect($state($order))->toBeInstanceOf(InPayment::class)
+        ->and($state($otherOrder))->toBeInstanceOf(InPayment::class);
+
+    UpdatePaymentRun::make(['id' => $run->getKey(), 'state' => 'not_successful'])->validate()->execute();
+
+    expect($state($order))->toBeInstanceOf(Open::class)
+        ->and($state($otherOrder))->toBeInstanceOf(Open::class);
 });
 
 function createNettedPaymentRun(object $testContext): array
@@ -909,7 +970,7 @@ test('an overpaid sales invoice offset in full by a supplier credit note is sett
         ->and($creditNote->fresh()->payment_state)->toBeInstanceOf(Paid::class);
 });
 
-test('a netted position with orders of two tenants books each order on the accounts of its own tenant', function (): void {
+test('netted positions of two tenants book each order on the accounts of its own tenant', function (): void {
     $otherTenant = Tenant::factory()->create();
 
     $clearing = LedgerAccount::factory()->create(['tenant_id' => $this->dbTenant->getKey()]);
@@ -955,21 +1016,21 @@ test('a netted position with orders of two tenants books each order on the accou
         ]),
     ];
 
-    CreatePaymentRun::make([
-        'payment_run_type_enum' => 'money_transfer',
-        'positions' => [
-            [
-                'contact_id' => $contact->getKey(),
-                'iban' => 'DE89370400440532013000',
-                'orders' => [
-                    ['order_id' => $orders['invoice']->getKey(), 'amount' => -500],
-                    ['order_id' => $orders['creditNote']->getKey(), 'amount' => 500],
-                    ['order_id' => $orders['otherInvoice']->getKey(), 'amount' => -300],
-                    ['order_id' => $orders['otherCreditNote']->getKey(), 'amount' => 300],
+    foreach ([['invoice', 'creditNote', 500], ['otherInvoice', 'otherCreditNote', 300]] as [$invoice, $creditNote, $amount]) {
+        CreatePaymentRun::make([
+            'payment_run_type_enum' => 'money_transfer',
+            'positions' => [
+                [
+                    'contact_id' => $contact->getKey(),
+                    'iban' => 'DE89370400440532013000',
+                    'orders' => [
+                        ['order_id' => $orders[$invoice]->getKey(), 'amount' => -$amount],
+                        ['order_id' => $orders[$creditNote]->getKey(), 'amount' => $amount],
+                    ],
                 ],
             ],
-        ],
-    ])->validate()->execute();
+        ])->validate()->execute();
+    }
 
     $bookings = LedgerBooking::query()->get()->keyBy('source_id');
 
@@ -1049,6 +1110,29 @@ test('a netted position is rejected when the tenant of an order has no clearing 
 
     expect(LedgerBooking::query()->count())->toBe(0);
 });
+
+test('create payment run refuses orders of different tenants or currencies', function (string $attribute): void {
+    [, $order] = createOrderForPaymentRun($this);
+    [, $otherOrder] = createOrderForPaymentRun($this);
+    $otherOrder->currency_id = $order->currency_id;
+    $data = [
+        'payment_run_type_enum' => 'money_transfer',
+        'orders' => [
+            ['order_id' => $order->getKey(), 'amount' => 100],
+            ['order_id' => $otherOrder->getKey(), 'amount' => 100],
+        ],
+    ];
+
+    if ($attribute === 'tenant_id') {
+        $otherOrder->tenant_id = Tenant::factory()->create()->getKey();
+    } else {
+        $otherOrder->currency_id = Currency::factory()->create()->getKey();
+    }
+
+    $otherOrder->saveQuietly();
+
+    CreatePaymentRun::assertValidationErrors($data, ['orders']);
+})->with(['tenant_id', 'currency_id']);
 
 test('create payment run refuses an order that is already in a payment run', function (): void {
     [$bankConnection, $order] = createOrderForPaymentRun($this);

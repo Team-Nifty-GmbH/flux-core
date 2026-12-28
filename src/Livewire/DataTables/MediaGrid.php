@@ -87,6 +87,10 @@ class MediaGrid extends MediaList
     {
         parent::augmentItemArray($itemArray, $item);
 
+        if (! $this->isReadable($item)) {
+            return;
+        }
+
         /** @var Media $item */
         $itemArray['url'] = $item->hasGeneratedConversion('thumb_400x400')
             ? $item->getUrl('thumb_400x400')

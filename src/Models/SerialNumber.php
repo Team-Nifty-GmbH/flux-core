@@ -89,4 +89,9 @@ class SerialNumber extends FluxModel implements HasMedia, InteractsWithDataTable
     {
         return $this->detailRoute();
     }
+
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
 }

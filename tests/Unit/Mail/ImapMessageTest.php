@@ -32,7 +32,8 @@ function imapMessageFrom(
     string $senderFull,
     string $subject,
     string $recipientPersonal,
-    array $attachments = []
+    array $attachments = [],
+    ?string $header = null
 ): ImapMessage {
     $address = new Webklex\PHPIMAP\Address((object) [
         'personal' => $recipientPersonal,
@@ -44,6 +45,7 @@ function imapMessageFrom(
 
     $message = Mockery::mock(Webklex\PHPIMAP\Message::class);
     $message->shouldReceive('parseBody')->andReturnSelf();
+    $message->shouldReceive('getHeader')->andReturn($header ? new Webklex\PHPIMAP\Header($header, Webklex\PHPIMAP\Config::make()) : null);
     $message->shouldReceive('getAttachments')->andReturn(new Webklex\PHPIMAP\Support\AttachmentCollection($attachments));
     $message->shouldReceive('getMessageId->toString')->andReturn('<broken@example.com>');
     $message->shouldReceive('getUid')->andReturn(7);
@@ -99,6 +101,7 @@ test('leaves a clean message untouched', function (): void {
 
 test('keeps a message without a from header readable', function (): void {
     $message = Mockery::mock(Webklex\PHPIMAP\Message::class);
+    $message->shouldReceive('getHeader')->andReturnNull();
     $message->shouldReceive('parseBody')->andReturnSelf();
     $message->shouldReceive('getAttachments')->andReturn(new Webklex\PHPIMAP\Support\AttachmentCollection());
     $message->shouldReceive('getMessageId->toString')->andReturn('<draft@example.com>');
@@ -135,4 +138,21 @@ test('marks inline attachments', function (): void {
         'receipt.png' => ['is_inline' => false],
         'ATT00001.png' => ['is_inline' => false],
     ]);
+});
+
+test('keeps only the authentication results of the receiving server', function (): void {
+    $header = implode("\r\n", [
+        'Return-Path: <sender@example.com>',
+        'Authentication-Results: mx.example.com;',
+        "\tdkim=fail header.d=example.com;",
+        "\tspf=softfail smtp.mailfrom=sender@example.com",
+        'Authentication-Results: sender.example.org; dkim=pass; spf=pass',
+        'From: sender@example.com',
+        '',
+        '',
+    ]);
+
+    expect(imapMessageFrom('sender@example.com', 'Subject', 'Recipient', header: $header)->authenticationResults)
+        ->toBe('mx.example.com; dkim=fail header.d=example.com; spf=softfail smtp.mailfrom=sender@example.com')
+        ->and(imapMessageFrom('sender@example.com', 'Subject', 'Recipient')->authenticationResults)->toBeNull();
 });

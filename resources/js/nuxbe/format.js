@@ -30,6 +30,20 @@ const badgeClasses = {
     rose: 'text-rose-600 bg-rose-100 dark:text-rose-400 dark:bg-slate-700',
 };
 
+export function escapeHtml(value) {
+    return String(value ?? '').replace(
+        /[&<>"']/g,
+        (character) =>
+            ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;',
+            })[character],
+    );
+}
+
 export function getLocale() {
     return document.documentElement.lang || 'en';
 }
@@ -154,7 +168,7 @@ export function badge(value, colors) {
         (typeof colors === 'object' ? colors[value] : colors) || 'neutral';
     const classes = badgeClasses[color] || badgeClasses.neutral;
 
-    return `<span class="outline-none inline-flex justify-center items-center group rounded gap-x-1 text-xs font-semibold px-2.5 py-0.5 ${classes}">${value}</span>`;
+    return `<span class="outline-none inline-flex justify-center items-center group rounded gap-x-1 text-xs font-semibold px-2.5 py-0.5 ${classes}">${escapeHtml(value)}</span>`;
 }
 
 export function state(label, colors) {

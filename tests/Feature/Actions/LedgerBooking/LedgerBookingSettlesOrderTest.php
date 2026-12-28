@@ -18,6 +18,7 @@ use FluxErp\Models\Transaction;
 use FluxErp\Models\Warehouse;
 use FluxErp\States\Order\PaymentState\Open;
 use FluxErp\States\Order\PaymentState\Paid;
+use FluxErp\States\Order\PaymentState\PartialPaid;
 
 beforeEach(function (): void {
     Warehouse::factory()->create(['is_default' => true]);
@@ -73,6 +74,18 @@ beforeEach(function (): void {
         'amount' => $amount,
         'booking_date' => '2026-07-01',
         'booking_text' => 'Umbuchung Kreditor an Darlehen',
+    ])
+        ->validate()
+        ->execute();
+
+    $this->bookCounter = fn (Order $order, float $amount) => CreateLedgerBooking::make([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'debit_ledger_account_id' => $this->creditAccount->getKey(),
+        'credit_ledger_account_id' => $this->debitAccount->getKey(),
+        'source_type' => $order->getMorphClass(),
+        'source_id' => $order->getKey(),
+        'amount' => $amount,
+        'booking_date' => '2026-07-02',
     ])
         ->validate()
         ->execute();
@@ -201,4 +214,58 @@ test('moving the source to an order of the other direction settles it towards it
     expect((float) $from->refresh()->balance)->toBe(-1190.0)
         ->and((float) $to->refresh()->balance)->toBe(0.0)
         ->and($to->payment_state)->toBeInstanceOf(Paid::class);
+});
+
+test('a counter booking on an overbooked order takes back the direction of its booking', function (): void {
+    $order = ($this->createOrder)(OrderTypeEnum::Purchase, -1000);
+
+    ($this->book)($order, 1190);
+    expect((float) $order->refresh()->balance)->toBe(190.0);
+
+    ($this->bookCounter)($order, 190);
+    expect((float) $order->refresh()->balance)->toBe(0.0)
+        ->and($order->payment_state)->toBeInstanceOf(Paid::class);
+});
+
+test('a counter booking takes the settlement back', function (
+    OrderTypeEnum $orderTypeEnum,
+    float $totalGrossPrice
+): void {
+    $order = ($this->createOrder)($orderTypeEnum, $totalGrossPrice);
+
+    ($this->book)($order, abs($totalGrossPrice));
+    ($this->bookCounter)($order, abs($totalGrossPrice));
+
+    $order->refresh();
+
+    expect((float) $order->balance)->toBe($totalGrossPrice)
+        ->and($order->payment_state)->toBeInstanceOf(Open::class);
+})->with([
+    'purchase order' => [OrderTypeEnum::Purchase, -1190],
+    'sales order' => [OrderTypeEnum::Order, 1190],
+]);
+
+test('a partial counter booking leaves the rest of the settlement', function (): void {
+    $order = ($this->createOrder)(OrderTypeEnum::Purchase, -1190);
+
+    ($this->book)($order, 1190);
+    ($this->bookCounter)($order, 190);
+
+    $order->refresh();
+
+    expect((float) $order->balance)->toBe(-190.0)
+        ->and($order->payment_state)->toBeInstanceOf(PartialPaid::class);
+});
+
+test('an order booked again after a counter booking is settled', function (): void {
+    $order = ($this->createOrder)(OrderTypeEnum::Purchase, -1190);
+
+    ($this->book)($order, 1190);
+    ($this->bookCounter)($order, 1190);
+    ($this->book)($order, 1190);
+
+    $order->refresh();
+
+    expect((float) $order->balance)->toBe(0.0)
+        ->and($order->payment_state)->toBeInstanceOf(Paid::class);
 });

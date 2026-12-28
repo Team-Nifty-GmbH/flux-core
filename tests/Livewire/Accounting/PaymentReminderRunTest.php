@@ -15,6 +15,7 @@ use FluxErp\Models\PaymentReminderText;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 
 test('payment reminder run renders', function (): void {
@@ -60,7 +61,18 @@ test('payment reminder run lists due orders and preselects them', function (): v
         'payment_reminder_next_date' => now()->subDays(5)->toDateString(),
     ]);
 
-    Livewire::test(PaymentReminderRun::class)
+    $component = Livewire::test(PaymentReminderRun::class);
+
+    // Both send buttons ask before sending, and the question sits on the element that carries wire:click.
+    $confirmButtons = Str::of($component->html())
+        ->explode('<button')
+        ->map(fn (string $button) => Str::before($button, '</button>'))
+        ->filter(fn (string $button) => str_contains($button, 'wire:flux-confirm'));
+
+    expect($confirmButtons)->toHaveCount(2)
+        ->each->toContain('wire:click="send');
+
+    $component
         ->assertSet('groups', fn (array $groups) => count($groups) === 1)
         ->assertSet('selectedOrders', fn (array $ids) => in_array((string) $order->getKey(), $ids, true))
         // Deselecting the whole group clears the selection.

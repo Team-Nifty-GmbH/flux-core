@@ -38,6 +38,7 @@ class UpdatePaymentRunRuleset extends FluxRuleset
             ],
             'instructed_execution_date' => 'date',
             'is_instant_payment' => 'boolean',
+            'is_single_booking' => 'boolean',
         ];
     }
 }

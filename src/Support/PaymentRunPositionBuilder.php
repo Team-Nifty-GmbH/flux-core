@@ -111,9 +111,13 @@ class PaymentRunPositionBuilder
 
     protected function groupKey(Order $order): string
     {
-        return ($order->contact_id ?? 0) . '|' . strtoupper(
-            str_replace(' ', '', data_get($order->paymentRecipient(), 'iban') ?? '')
-        );
+        // Only orders of one tenant in one currency can be offset against each other
+        return implode('|', [
+            $order->tenant_id,
+            $order->currency_id,
+            $order->contact_id ?? 0,
+            strtoupper(str_replace(' ', '', data_get($order->paymentRecipient(), 'iban') ?? '')),
+        ]);
     }
 
     protected function row(Order $order, string $amount, bool $isCreditNote, bool $isSuggested): array
@@ -162,6 +166,8 @@ class PaymentRunPositionBuilder
 
         return [
             'key' => $key,
+            'tenant_id' => $first->tenant_id,
+            'currency_id' => $first->currency_id,
             'contact_name' => $first->addressInvoice?->name,
             'iban' => data_get($first->paymentRecipient(), 'iban'),
             'purpose' => $this->purpose(array_column($rows, 'invoice_number'), static::PLACEHOLDER_END_TO_END_ID),

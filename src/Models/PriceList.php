@@ -24,12 +24,6 @@ class PriceList extends FluxModel
     {
         static::saving(
             function (Model $model): void {
-                if ($model->isDirty('is_purchase')) {
-                    if ($model->is_purchase) {
-                        $model->setUpdatedDefault();
-                    }
-                }
-
                 if (
                     ! $model->is_purchase
                     && static::query()->where('is_purchase', true)->doesntExist()

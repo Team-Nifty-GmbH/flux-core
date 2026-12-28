@@ -54,6 +54,16 @@
         "squizlabs/php_codesniffer": "^4.0.1",
         "vlucas/phpdotenv": "^5.6"
     },
+    "conflict": {
+        "team-nifty-gmbh/flux-datev": "<5.17.0",
+        "team-nifty-gmbh/nuxbe-chat": "<2.13.0",
+        "team-nifty-gmbh/nuxbe-client-cards": "<0.5.5",
+        "team-nifty-gmbh/nuxbe-hotel": "<0.137.0",
+        "team-nifty-gmbh/nuxbe-knowledge": "<3.5.2",
+        "team-nifty-gmbh/nuxbe-letters": "<1.3.2",
+        "team-nifty-gmbh/nuxbe-pos": "<4.38.0",
+        "team-nifty-gmbh/nuxbe-social": "<0.8.3"
+    },
     "suggest": {
         "beyondcode/laravel-query-detector": "^2.3",
         "barryvdh/laravel-debugbar": "^4.4"

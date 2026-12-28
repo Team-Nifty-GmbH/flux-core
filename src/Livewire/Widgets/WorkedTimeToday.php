@@ -65,14 +65,19 @@ class WorkedTimeToday extends Component
             ->where('is_daily_work_time', true)
             ->where('is_pause', false)
             ->where(fn (Builder $query) => $query
-                ->where('is_locked', false)
+                ->where(fn (Builder $query) => $query
+                    ->where('is_locked', false)
+                    ->whereNull('ended_at')
+                )
                 ->orWhereBetween('ended_at', [$startOfToday, now()])
             )
             ->with(['children' => fn ($query) => $query->where('is_pause', true)])
             ->orderBy('started_at')
             ->get();
 
-        $running = $workDays->firstWhere('is_locked', false);
+        $running = $workDays->first(
+            fn (WorkTime $workDay): bool => ! $workDay->is_locked && is_null($workDay->ended_at)
+        );
 
         $this->workedMs = $workDays->sum(fn (WorkTime $workDay): int => $workDay->workedTimeMs());
         $this->isPaused = (bool) $running?->children->contains(

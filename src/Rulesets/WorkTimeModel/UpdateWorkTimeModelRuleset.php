@@ -42,6 +42,7 @@ class UpdateWorkTimeModelRuleset extends FluxRuleset
                 Rule::enum(OvertimeCompensationEnum::class),
             ],
             'has_fixed_hours' => 'boolean',
+            'has_flexible_work_days' => 'boolean',
             'is_active' => 'boolean',
 
             'break_rules' => 'nullable|array',

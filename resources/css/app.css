@@ -519,6 +519,33 @@
     }
 }
 
+/*
+ * TallStackUI gives flat and outline buttons and links only a dark hover colour, so
+ * at rest their light shade stays on the dark card (secondary-600 on dark-800 is 1.9:1).
+ */
+.dark :is(a, button):not([class*='dark:text-']) {
+    &.text-primary-500,
+    &.text-primary-600 {
+        @apply text-primary-400;
+    }
+
+    &.text-secondary-600 {
+        @apply text-secondary-400;
+    }
+
+    &.text-indigo-600 {
+        @apply text-indigo-400;
+    }
+
+    &.text-blue-600 {
+        @apply text-blue-400;
+    }
+
+    &.text-red-600 {
+        @apply text-red-400;
+    }
+}
+
 .dark file-pond {
     color-scheme: dark;
     --default-background-color: var(--color-dark-700);

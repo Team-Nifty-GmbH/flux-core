@@ -13,12 +13,14 @@ use FluxErp\Casts\MorphTo as MorphToCast;
 use FluxErp\Contracts\Targetable;
 use FluxErp\Enums\CalendarEventStatusEnum;
 use FluxErp\Helpers\Helper;
+use FluxErp\Support\MediaLibrary\MediaAccess;
 use FluxErp\Traits\Model\HasDefaultTargetableColumns;
 use FluxErp\Traits\Model\HasPackageFactory;
 use FluxErp\Traits\Model\HasUserModification;
 use FluxErp\Traits\Model\HasUuid;
 use FluxErp\Traits\Model\InteractsWithMedia;
 use FluxErp\Traits\Model\LogsActivity;
+use FluxErp\Traits\Model\ReadableInSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -29,7 +31,8 @@ use Spatie\MediaLibrary\HasMedia;
 
 class CalendarEvent extends FluxModel implements HasMedia, Targetable
 {
-    use HasDefaultTargetableColumns, HasPackageFactory, HasUserModification, HasUuid, InteractsWithMedia, LogsActivity;
+    use HasDefaultTargetableColumns, HasPackageFactory, HasUserModification, HasUuid, InteractsWithMedia,
+        LogsActivity, ReadableInSearch;
 
     protected static function booted(): void
     {
@@ -98,6 +101,19 @@ class CalendarEvent extends FluxModel implements HasMedia, Targetable
     }
 
     // Public methods
+    public function allowsMediaAccess(): bool
+    {
+        return resolve_static(static::class, 'query')
+            ->whereKey($this->getKey())
+            ->readable()
+            ->exists()
+            || ($this->model_type && resolve_static(
+                MediaAccess::class,
+                'allowsRecord',
+                ['modelType' => $this->model_type, 'modelId' => $this->model_id]
+            ));
+    }
+
     public function fromCalendarEventObject(array $calendarEvent): static
     {
         $mappedArray = [];
@@ -154,12 +170,24 @@ class CalendarEvent extends FluxModel implements HasMedia, Targetable
         return $this;
     }
 
+    public function storesMediaPrivately(): bool
+    {
+        return true;
+    }
+
     public function toCalendarEventObject(array $attributes = []): array
     {
+        $extendedProps = array_filter($this->extended_props ?? [], fn (mixed $item) => ! is_array($item));
+
+        // The calendar renders appendTitle as markup, a stored value is plain text.
+        if (is_string(data_get($extendedProps, 'appendTitle'))) {
+            $extendedProps['appendTitle'] = e($extendedProps['appendTitle']);
+        }
+
         $attributes = array_merge(
             [
                 'calendar_type' => $this->calendar()->value('model_type'),
-                'extendedProps' => array_filter($this->extended_props ?? [], fn ($item) => ! is_array($item)),
+                'extendedProps' => $extendedProps,
                 'is_cancelled' => $this->isCancelled,
             ],
             $attributes
