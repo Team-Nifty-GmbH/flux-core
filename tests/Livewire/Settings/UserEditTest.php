@@ -1,7 +1,9 @@
 <?php
 
+use FluxErp\Actions\User\UpdateUser;
 use FluxErp\Livewire\Settings\UserEdit;
 use FluxErp\Models\Language;
+use FluxErp\Models\Permission;
 use FluxErp\Models\User;
 use Illuminate\Support\Str;
 use Livewire\Features\SupportTesting\Testable;
@@ -49,4 +51,43 @@ test('renders successfully', function (): void {
     Livewire::actingAs($this->user)
         ->test(UserEdit::class, ['user' => $this->user])
         ->assertOk();
+});
+
+function userWithTwoFactor(): User
+{
+    $user = User::factory()
+        ->for(Language::factory())
+        ->create();
+    $user->createTwoFactorAuth();
+    $user->confirmTwoFactorAuth($user->makeTwoFactorCode());
+
+    return $user;
+}
+
+test('reset two factor requires the update permission', function (): void {
+    $user = userWithTwoFactor();
+    Permission::findOrCreate('action.' . UpdateUser::name(), 'web');
+
+    Livewire::actingAs($this->user)
+        ->test(UserEdit::class, ['user' => $user])
+        ->call('resetTwoFactor')
+        ->assertOk()
+        ->assertToastNotification(type: 'error');
+
+    expect($user->fresh()->hasTwoFactorEnabled())->toBeTrue();
+});
+
+test('reset two factor disables it with the update permission', function (): void {
+    $user = userWithTwoFactor();
+    $this->user->givePermissionTo(
+        Permission::findOrCreate('action.' . UpdateUser::name(), 'web')
+    );
+
+    Livewire::actingAs($this->user)
+        ->test(UserEdit::class, ['user' => $user])
+        ->call('resetTwoFactor')
+        ->assertOk()
+        ->assertToastNotification(type: 'success');
+
+    expect($user->fresh()->hasTwoFactorEnabled())->toBeFalse();
 });

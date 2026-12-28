@@ -17,6 +17,7 @@ use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\Permission;
 use FluxErp\Models\PriceList;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -274,4 +275,15 @@ test('only links to the order for users who may open orders', function (): void 
     $this->user->givePermissionTo($permission);
 
     expect($html())->toContain($orderUrl);
+});
+
+test('booking until today asks for confirmation first', function (): void {
+    $bookButton = Str::of(
+        Livewire::test(FixedAsset::class, ['id' => $this->fixedAsset->getKey()])->html()
+    )
+        ->explode('<button')
+        ->map(fn (string $button) => Str::before($button, '</button>'))
+        ->first(fn (string $button) => str_contains($button, 'wire:click="book()"'));
+
+    expect($bookButton)->toContain('wire:flux-confirm.type.warning=');
 });

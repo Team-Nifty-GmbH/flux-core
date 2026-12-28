@@ -63,6 +63,11 @@ class SepaMandate extends FluxModel implements HasMedia, OffersPrinting
     }
 
     // Public methods
+    public function allowsMediaAccess(): bool
+    {
+        return user_can_access_route('contacts.id?');
+    }
+
     public function getEmailTemplateModelType(): ?string
     {
         return morph_alias(static::class);
@@ -80,5 +85,10 @@ class SepaMandate extends FluxModel implements HasMedia, OffersPrinting
         $this->addMediaCollection('signed_mandate')
             ->acceptsMimeTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/svg+xml'])
             ->singleFile();
+    }
+
+    public function storesMediaPrivately(): bool
+    {
+        return true;
     }
 }

@@ -12,9 +12,11 @@ use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\PurchaseInvoice;
 use FluxErp\Models\RecordOrigin;
+use FluxErp\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Laravel\Scout\Jobs\MakeSearchable;
 
 function createMergeOrder(object $test, array $attributes = []): Order
@@ -349,3 +351,24 @@ test('merging contacts moves the purchase invoices of the merged contact', funct
 
     expect($purchaseInvoice->refresh()->contact_id)->toBe($main->getKey());
 });
+
+test('lists hidden, hashed and encrypted columns as not mergeable', function (): void {
+    expect(MergeRecords::protectedColumns(new User()))
+        ->toContain('password', 'iban')
+        ->not->toContain('email');
+});
+
+test('refuses to merge hidden, hashed or encrypted columns', function (string $column): void {
+    $users = User::factory()
+        ->count(2)
+        ->create(['language_id' => $this->defaultLanguage->getKey()]);
+
+    expect(
+        fn () => MergeRecords::make([
+            'model_type' => morph_alias(User::class),
+            'main_record' => ['id' => $users->first()->getKey(), 'columns' => []],
+            'merge_records' => [['id' => $users->last()->getKey(), 'columns' => [$column]]],
+        ])
+            ->validate()
+    )->toThrow(ValidationException::class, 'The given columns must not be merged.');
+})->with(['password', 'iban']);

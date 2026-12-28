@@ -37,6 +37,16 @@ trait InteractsWithMedia
         return $mediaCollection;
     }
 
+    /**
+     * May the current user see the files of this record? By default everybody who may open its page.
+     */
+    public function allowsMediaAccess(): bool
+    {
+        $detailRoute = method_exists($this, 'getDetailRouteName') ? $this->getDetailRouteName() : null;
+
+        return user_can_access_route(blank($detailRoute) ? 'media-grid' : $detailRoute);
+    }
+
     public function deleteAllMedia(): self
     {
         $query = $this->media()->withoutGlobalScope(ExcludeDocumentsScope::class);
@@ -154,6 +164,17 @@ trait InteractsWithMedia
         return $this->calculateTree($undotted);
     }
 
+    public function getMediaDiskName(string $collectionName = 'default'): string
+    {
+        if ($collectionDisk = $this->getMediaCollection($collectionName)?->diskName) {
+            return $collectionDisk;
+        }
+
+        $disk = config('media-library.disk_name');
+
+        return $disk === 'public' && $this->storesMediaPrivately() ? 'local' : $disk;
+    }
+
     public function getMediaModel(): string
     {
         return resolve_static(FluxMedia::class, 'class');
@@ -246,6 +267,11 @@ trait InteractsWithMedia
             ->keepOriginalImageFormat()
             ->quality(80)
             ->optimize();
+    }
+
+    public function storesMediaPrivately(): bool
+    {
+        return false;
     }
 
     protected function calculateTree(array $mediaCollections): array

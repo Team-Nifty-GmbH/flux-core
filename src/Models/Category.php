@@ -122,6 +122,14 @@ class Category extends FluxModel implements HasMedia, InteractsWithDataTables, S
     }
 
     // Public methods
+    /**
+     * Categories are master data every user picks from.
+     */
+    public function allowsMediaAccess(): bool
+    {
+        return true;
+    }
+
     public function getAvatarUrl(): ?string
     {
         return null;

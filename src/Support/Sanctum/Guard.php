@@ -2,6 +2,7 @@
 
 namespace FluxErp\Support\Sanctum;
 
+use FluxErp\Http\Controllers\ShareTargetController;
 use FluxErp\Models\Token;
 use Laravel\Sanctum\Sanctum;
 
@@ -33,6 +34,14 @@ class Guard extends \Laravel\Sanctum\Guard
             return false;
         }
 
+        // A share target token is no API token, it is only known to the share target routes.
+        if (
+            in_array(ShareTargetController::TOKEN_ABILITY, $accessToken->abilities ?? [], true)
+            && ! request()->routeIs('api.mobile.share-target.*')
+        ) {
+            return false;
+        }
+
         $accessToken->last_used_at ?? $accessToken->last_used_at = $accessToken->created_at;
 
         $tokenable = $accessToken->tokenable;
@@ -41,6 +50,7 @@ class Guard extends \Laravel\Sanctum\Guard
         $isValid =
             $ownsToken
             && (! $this->expiration || $accessToken->last_used_at->gt(now()->subMinutes($this->expiration)))
+            && (! $accessToken->expires_at || ! $accessToken->expires_at->isPast())
             && (! $tokenable instanceof Token || $tokenable->isValid());
 
         if (is_callable(Sanctum::$accessTokenAuthenticationCallback)) {

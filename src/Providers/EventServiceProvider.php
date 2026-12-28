@@ -5,6 +5,7 @@ namespace FluxErp\Providers;
 use Carbon\Translator;
 use FluxErp\Listeners\Auth\LoginListener;
 use FluxErp\Listeners\Auth\LogoutListener;
+use FluxErp\Listeners\Auth\RevokeShareTargetToken;
 use FluxErp\Listeners\BroadcastEventSubscriber;
 use FluxErp\Listeners\CacheKeyWrittenListener;
 use FluxErp\Listeners\MailMessage\CreateMailExecutedSubscriber;
@@ -31,11 +32,13 @@ use FluxErp\Notifications\Task\TaskUpdatedNotification;
 use FluxErp\Notifications\Ticket\TicketAssignedNotification;
 use FluxErp\Notifications\Ticket\TicketCreatedNotification;
 use FluxErp\Notifications\Ticket\TicketUpdatedNotification;
+use FluxErp\Support\Database\TableColumnCache;
 use FluxErp\Support\QueueMonitor\QueueMonitorManager;
 use FluxErp\Traits\Job\TracksSchedule;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\Events\KeyWritten;
+use Illuminate\Database\Events\MigrationsEnded;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobFailed;
@@ -59,6 +62,7 @@ class EventServiceProvider extends ServiceProvider
         ],
         Logout::class => [
             LogoutListener::class,
+            RevokeShareTargetToken::class,
         ],
         KeyWritten::class => [
             CacheKeyWrittenListener::class,
@@ -93,6 +97,8 @@ class EventServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Event::listen(MigrationsEnded::class, fn () => TableColumnCache::flush());
+
         Event::listen(JobQueued::class, function (JobQueued $event): void {
             QueueMonitorManager::handle($event);
         });

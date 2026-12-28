@@ -23,6 +23,8 @@ class Media extends BaseMedia
 
     public const int PRIVATE_URL_TTL_MINUTES = 5;
 
+    protected static bool $serializesLinks = true;
+
     public bool $isTemporary = false;
 
     public ?string $path = null;
@@ -64,6 +66,22 @@ class Media extends BaseMedia
                 ]);
             }
         });
+    }
+
+    // Public static methods
+    /**
+     * For output with columns picked by the client, where a link would leave without a check of its record.
+     */
+    public static function withoutLinks(callable $callback): mixed
+    {
+        $previous = self::$serializesLinks;
+        self::$serializesLinks = false;
+
+        try {
+            return $callback();
+        } finally {
+            self::$serializesLinks = $previous;
+        }
     }
 
     protected function casts(): array
@@ -125,6 +143,24 @@ class Media extends BaseMedia
     {
         $context = hash_init('sha256');
         $stream = $this->stream();
+        hash_update_stream($context, $stream);
+        fclose($stream);
+
+        return hash_final($context);
+    }
+
+    /**
+     * Reads through the disk, remote disks have no local path.
+     */
+    public function contentHash(): ?string
+    {
+        $stream = rescue(fn () => $this->stream(), report: false);
+
+        if (! is_resource($stream)) {
+            return null;
+        }
+
+        $context = hash_init('md5');
         hash_update_stream($context, $stream);
         fclose($stream);
 
@@ -196,5 +232,12 @@ class Media extends BaseMedia
     {
         $query->withoutGlobalScope(ExcludeDocumentsScope::class)
             ->whereNotNull($query->qualifyColumn('document_type_id'));
+    }
+
+    protected function getArrayableAppends(): array
+    {
+        return self::$serializesLinks
+            ? parent::getArrayableAppends()
+            : array_diff(parent::getArrayableAppends(), ['original_url', 'preview_url', 'thumb_url']);
     }
 }

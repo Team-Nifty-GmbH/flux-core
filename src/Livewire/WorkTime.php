@@ -62,6 +62,7 @@ class WorkTime extends Component
             ->where('is_daily_work_time', true)
             ->where('is_pause', false)
             ->where('is_locked', false)
+            ->whereNull('ended_at')
             ->first() ?? []);
 
         $this->dailyWorkTimePause->reset();
@@ -70,6 +71,7 @@ class WorkTime extends Component
             ->where('is_daily_work_time', true)
             ->where('is_pause', true)
             ->where('is_locked', false)
+            ->whereNull('ended_at')
             ->first() ?? []);
     }
 

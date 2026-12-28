@@ -777,3 +777,18 @@ test('saved retoure keeps alternative flag and excludes it from totals', functio
         ->and($replicatedAlternative->is_alternative)->toBeTrue()
         ->and(abs((float) $retoure->total_net_price))->toEqual(1000.0);
 });
+
+test('position description keeps formatting and drops event attributes', function (): void {
+    $this->parentOrder->orderPositions()
+        ->update(['description' => '<p onclick="run()"><strong>Example</strong> text</p>']);
+
+    Livewire::test(CreateChildOrder::class, [
+        'orderId' => $this->parentOrder->id,
+        'type' => OrderTypeEnum::Retoure->value,
+    ])
+        ->set('selectedPositions', [$this->parentOrder->orderPositions()->value('id')])
+        ->call('takeOrderPositions')
+        ->assertOk()
+        ->assertSeeHtml('<p><strong>Example</strong> text</p>')
+        ->assertDontSeeHtml('onclick="run()"');
+});

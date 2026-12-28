@@ -159,7 +159,7 @@ test('names the reason when an attachment was already stored as a purchase invoi
     expect($errors)->toBe([
         'id' => [
             'No attachment of the mail could be stored as a purchase invoice.',
-            'invoice.pdf: ' . __('validation.unique', ['attribute' => 'hash']),
+            'invoice.pdf: ' . __('This file has already been uploaded as a purchase invoice.'),
         ],
     ]);
 

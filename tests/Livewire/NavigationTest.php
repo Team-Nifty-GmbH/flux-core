@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use function Livewire\invade;
 
 function createNavigationNotification(?string $route): Notification
 {
@@ -174,4 +175,73 @@ test('packages can add entries to the user menu', function (): void {
     Livewire::actingAs($this->user)
         ->test(Navigation::class)
         ->assertSeeHtml('<span>package-user-menu-entry</span>');
+});
+
+test('counts unread notifications without loading them as models', function (): void {
+    createNavigationNotification('tickets');
+    createNavigationNotification('tickets.show');
+    createNavigationNotification('accounting.payment-reminder-run');
+
+    $retrieved = 0;
+    Notification::retrieved(function () use (&$retrieved): void {
+        $retrieved++;
+    });
+
+    Livewire::actingAs($this->user)
+        ->test(Navigation::class)
+        ->assertViewHas('notificationCounts', ['tickets' => 2, 'accounting' => 1])
+        ->assertViewHas(
+            'childNotificationCounts',
+            fn (array $counts): bool => ($counts['accounting.payment-reminder-run'] ?? 0) === 1
+        );
+
+    expect($retrieved)->toBe(0);
+});
+
+test('leaves out notifications without a menu indicator or without a route', function (): void {
+    $create = fn (array $data): Notification => $this->user->notifications()->create([
+        'id' => (string) Str::uuid(),
+        'type' => 'test',
+        'data' => $data,
+    ]);
+
+    $create(['accept' => ['route' => 'tickets'], 'menu_indicator' => false]);
+    $create(['accept' => ['route' => 'tickets'], 'menu_indicator' => 'false']);
+    $create(['accept' => ['route' => 'tickets'], 'menu_indicator' => true]);
+    $create(['accept' => ['route' => 'tickets'], 'menu_indicator' => null]);
+    $create(['accept' => ['route' => '']]);
+    $create(['accept' => ['route' => null]]);
+    $create(['accept' => ['label' => 'Open']]);
+    $create([]);
+    $create(['accept' => ['route' => 'tasks']])->markAsRead();
+
+    Livewire::actingAs($this->user)
+        ->test(Navigation::class)
+        ->assertViewHas('notificationCounts', ['tickets' => 3]);
+});
+
+test('marks only the unread notifications of the opened area as read', function (): void {
+    $ticket = createNavigationNotification('tickets');
+    $ticketDetail = createNavigationNotification('tickets.show');
+    $other = createNavigationNotification('ticketsystem');
+    $hidden = $this->user->notifications()->create([
+        'id' => (string) Str::uuid(),
+        'type' => 'test',
+        'data' => ['accept' => ['route' => 'tickets'], 'menu_indicator' => false],
+    ]);
+
+    $component = Livewire::actingAs($this->user)->test(Navigation::class);
+
+    $retrieved = 0;
+    Notification::retrieved(function () use (&$retrieved): void {
+        $retrieved++;
+    });
+
+    invade($component->instance())->markAreaRead('tickets.index');
+
+    expect($retrieved)->toBe(0)
+        ->and($ticket->refresh()->read_at)->not->toBeNull()
+        ->and($ticketDetail->refresh()->read_at)->not->toBeNull()
+        ->and($other->refresh()->read_at)->toBeNull()
+        ->and($hidden->refresh()->read_at)->toBeNull();
 });

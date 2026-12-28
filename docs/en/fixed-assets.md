@@ -51,7 +51,7 @@ Some accountings depreciate whole amounts per year. With **Round Yearly Deprecia
 
 ## Booking depreciations
 
-On the first of each month nuxbe books all depreciations that are due, each on the last day of its month. **Book Until Today** does the same for a single fixed asset.
+On the first of each month nuxbe books all depreciations that are due, each on the last day of its month. **Book Until Today** does the same for a single fixed asset. nuxbe asks once before it books.
 
 > **Note:** If one of the accounts can no longer be booked on, for example because its type was changed, the monthly run skips the fixed asset. Its months stay **Due**.
 

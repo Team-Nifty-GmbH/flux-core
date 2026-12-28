@@ -47,6 +47,7 @@ class ActiveWorkTimesWidget extends ValueList
             ->where('is_daily_work_time', true)
             ->where('is_locked', false)
             ->where('is_pause', false)
+            ->whereNull('ended_at')
             ->with([
                 'user:id,name',
                 'employee:id,name',
@@ -59,6 +60,7 @@ class ActiveWorkTimesWidget extends ValueList
             ->where('is_daily_work_time', true)
             ->where('is_locked', false)
             ->where('is_pause', true)
+            ->whereNull('ended_at')
             ->pluck('user_id')
             ->flip();
 

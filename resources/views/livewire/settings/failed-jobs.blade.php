@@ -6,7 +6,7 @@
             >
                 <template x-for="line in $wire.failedJob?.exception ?? []">
                     <div class="flex gap-1.5">
-                        <span x-html="line"></span>
+                        <span x-text="line"></span>
                     </div>
                 </template>
             </pre>
