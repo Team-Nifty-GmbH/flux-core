@@ -19,6 +19,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Renderless;
 use Livewire\Component;
 use Spatie\Permission\Exceptions\UnauthorizedException;
+use function Illuminate\Support\enum_value;
 
 class PaymentRunPreview extends Component
 {
@@ -60,6 +61,8 @@ class PaymentRunPreview extends Component
             ->keyBy('id')
             ->map(fn (Order $order) => [
                 'id' => $order->getKey(),
+                'currency_id' => $order->currency_id,
+                'tenant_id' => $order->tenant_id,
                 'invoice_number' => $order->invoice_number,
                 'contact_name' => $order->contact?->name,
                 'address_name' => $order->addressInvoice?->name,
@@ -144,29 +147,35 @@ class PaymentRunPreview extends Component
 
         $paymentRunTypeEnum = PaymentRunTypeEnum::from($this->paymentRunTypeEnum);
 
-        $orderPayments = collect($this->orders)
+        // A run holds the orders of one tenant in one currency, direct debits of one mandate type
+        $groupedPayments = collect($this->orders)
             ->map(fn (array $order, int $orderId) => [
                 'order_id' => $orderId,
                 'amount' => bcmul(
                     bcabs(bcround(data_get($order, 'amount'), 2)),
                     data_get($order, 'multiplier')
                 ),
-                'type' => data_get($order, 'type', '__NO_TYPE__'),
+                'type' => $paymentRunTypeEnum === PaymentRunTypeEnum::DirectDebit
+                    ? enum_value(data_get($order, 'type'))
+                    : null,
+                'tenant_id' => data_get($order, 'tenant_id'),
+                'currency_id' => data_get($order, 'currency_id'),
             ])
-            ->values();
-
-        $groupedPayments = $paymentRunTypeEnum === PaymentRunTypeEnum::DirectDebit
-            ? $orderPayments->groupBy('type')->toArray()
-            : [null => $orderPayments->toArray()];
+            ->groupBy(fn (array $payment): string => implode('-', [
+                $payment['tenant_id'],
+                $payment['currency_id'],
+                $payment['type'],
+            ]))
+            ->toArray();
 
         $paymentRuns = [];
-        foreach ($groupedPayments as $type => $payments) {
+        foreach ($groupedPayments as $payments) {
             try {
                 $paymentRuns[] = CreatePaymentRun::make([
                     'state' => Open::$name,
                     'payment_run_type_enum' => $paymentRunTypeEnum,
                     'sepa_mandate_type_enum' => $paymentRunTypeEnum === PaymentRunTypeEnum::DirectDebit
-                        ? SepaMandateTypeEnum::tryFrom($type) ?? SepaMandateTypeEnum::BASIC
+                        ? SepaMandateTypeEnum::tryFrom((string) data_get($payments, '0.type')) ?? SepaMandateTypeEnum::BASIC
                         : null,
                     'orders' => $payments,
                 ])

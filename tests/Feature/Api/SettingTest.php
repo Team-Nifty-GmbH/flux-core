@@ -12,6 +12,7 @@ beforeEach(function (): void {
         'dashboard_time_frame' => TimeFrameEnum::ThisMonth,
         'license_key' => null,
         'formal_salutation' => false,
+        'move_media_to_private_disk' => true,
         'notification_popups' => true,
         'show_work_time_corrections' => false,
     ]);

@@ -13,6 +13,8 @@ use FluxErp\Http\Middleware\SearchModelPermission;
 use FluxErp\Http\Middleware\TrackVisits;
 use FluxErp\Livewire\AbsenceRequest\AbsenceRequest;
 use FluxErp\Livewire\Accounting\DirectDebit;
+use FluxErp\Livewire\Accounting\FixedAsset;
+use FluxErp\Livewire\Accounting\FixedAssets;
 use FluxErp\Livewire\Accounting\LedgerBookings;
 use FluxErp\Livewire\Accounting\Loan;
 use FluxErp\Livewire\Accounting\Loans;
@@ -144,6 +146,7 @@ use FluxErp\Livewire\Ticket\Ticket;
 use FluxErp\Models\Address;
 use FluxErp\Models\Media;
 use FluxErp\Support\MediaLibrary\ContentDisposition;
+use FluxErp\Support\MediaLibrary\MediaAccess;
 use FluxErp\Support\MediaLibrary\StreamedFile;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Route;
@@ -323,6 +326,10 @@ Route::middleware('web')
                 Route::name('accounting.')->prefix('accounting')
                     ->group(function (): void {
                         Route::get('/commissions', CommissionList::class)->name('commissions');
+                        Route::get('/fixed-assets', FixedAssets::class)->name('fixed-assets');
+                        Route::get('/fixed-assets/{id}', FixedAsset::class)->where('id', '[0-9]+')
+                            ->name('fixed-assets.id')
+                            ->metadata(['model' => 'fixed_asset']);
                         Route::get('/ledger-bookings', LedgerBookings::class)->name('ledger-bookings');
                         Route::get('/loans', Loans::class)->name('loans');
                         Route::get('/loans/{id}', Loan::class)->where('id', '[0-9]+')->name('loans.id')
@@ -424,12 +431,13 @@ Route::middleware('web')
 
             Route::get('/media/{media}/{filename}', function (Media $media) {
                 abort_unless($media->model()->exists(), 404);
+                abort_unless(resolve_static(MediaAccess::class, 'allows', ['media' => $media]), 403);
 
                 return $media;
             })->name('media');
         });
 
-        Route::middleware('auth:web')->group(function (): void {
+        Route::middleware(['auth:web', '2fa.setup'])->group(function (): void {
             Route::post('/search/mentionable', MentionableSearchController::class)
                 ->name('search.mentionable');
             Route::any('/search/{model?}', SearchController::class)
@@ -453,8 +461,9 @@ Route::middleware('web')
                 ->name('media.private');
 
             Route::get('/media/{media}', function (Media $media) {
+                $isDownload = request()->boolean('download');
                 $disposition = ContentDisposition::make(
-                    request()->boolean('download')
+                    $isDownload
                         ? HeaderUtils::DISPOSITION_ATTACHMENT
                         : HeaderUtils::DISPOSITION_INLINE,
                     $media->file_name,
@@ -465,7 +474,10 @@ Route::middleware('web')
 
                 abort_unless($disk->exists($path), 404);
 
-                if ($disk->providesTemporaryUrls()) {
+                // The temporary url of a local disk ignores ResponseContentDisposition and always serves inline.
+                $streamsDownload = $isDownload && $media->getDiskDriverName() === 'local';
+
+                if (! $streamsDownload && $disk->providesTemporaryUrls()) {
                     return redirect()->away(
                         $disk->temporaryUrl(
                             $path,

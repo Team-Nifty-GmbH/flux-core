@@ -4,6 +4,7 @@ namespace FluxErp\Livewire\DataTables;
 
 use FluxErp\Actions\DataTable\ShareFilter;
 use FluxErp\Jobs\ExportDataTableJob;
+use FluxErp\Models\Media;
 use FluxErp\Traits\Livewire\Actions;
 use Illuminate\Http\Response;
 use Livewire\Attributes\Renderless;
@@ -49,6 +50,13 @@ abstract class BaseDataTable extends DataTable
     {
         return parent::isHiddenOn($model, $attribute)
             || in_array($attribute, encrypted_attributes(app($model)), true);
+    }
+
+    protected function itemToArray($item): array
+    {
+        return resolve_static(Media::class, 'withoutLinks', [
+            'callback' => fn (): array => parent::itemToArray($item),
+        ]);
     }
 
     protected function canSaveDefaultColumns(): bool

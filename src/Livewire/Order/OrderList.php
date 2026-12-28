@@ -129,7 +129,7 @@ class OrderList extends \FluxErp\Livewire\DataTables\OrderList
                         ->count() === 2
                 )
                 ->attributes([
-                    'x-cloak',
+                    'x-cloak' => true,
                     'x-show' => '$wire.selected.length > 1',
                 ])
                 ->wireClick('openCreateCollectiveOrderModal()'),

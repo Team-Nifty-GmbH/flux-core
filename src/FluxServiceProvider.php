@@ -17,6 +17,7 @@ use FluxErp\Http\Middleware\Localization;
 use FluxErp\Http\Middleware\Permissions;
 use FluxErp\Http\Middleware\SanitizeSocketId;
 use FluxErp\Http\Middleware\SetJobAuthenticatedUserMiddleware;
+use FluxErp\Jobs\PerformConversionsJob;
 use FluxErp\Livewire\Product\Product;
 use FluxErp\Mail\ImapHeaderDecoder;
 use FluxErp\Mail\MailDriverManager;
@@ -29,6 +30,7 @@ use FluxErp\Models\Permission;
 use FluxErp\Models\Role;
 use FluxErp\Models\Scopes\PayrollRunMediaScope;
 use FluxErp\Models\User;
+use FluxErp\Observers\MediaObserver;
 use FluxErp\Providers\ActionServiceProvider;
 use FluxErp\Providers\AuthServiceProvider;
 use FluxErp\Providers\BindingServiceProvider;
@@ -58,6 +60,7 @@ use GuzzleHttp\Client;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Bus\Dispatcher;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Contracts\Queue\Factory as QueueFactoryContract;
@@ -83,7 +86,6 @@ use Spatie\LaravelPasskeys\Http\Controllers\AuthenticateUsingPasskeyController a
 use Spatie\MediaLibrary\Conversions\ImageGenerators\Image as BaseImageGenerator;
 use Spatie\MediaLibrary\Conversions\ImageGenerators\Pdf as BasePdfGenerator;
 use Spatie\MediaLibrary\Conversions\ImageGenerators\Svg as BaseSvgGenerator;
-use Spatie\MediaLibrary\MediaCollections\Models\Observers\MediaObserver;
 use Spatie\Permission\Middleware\RoleMiddleware;
 use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
 use Symfony\Component\Finder\Finder;
@@ -127,6 +129,7 @@ class FluxServiceProvider extends ServiceProvider
 
         $this->bootRoutes();
         $this->bootMeilisearchClient();
+        $this->bootSchedule();
 
         resolve_static(
             Media::class,
@@ -399,6 +402,17 @@ class FluxServiceProvider extends ServiceProvider
         ], 'flux-docker');
     }
 
+    protected function bootSchedule(): void
+    {
+        // Does nothing until moving is switched on, then finishes what the queued runs left
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->command('flux:move-media-to-private-disk')
+                ->dailyAt('03:30')
+                ->withoutOverlapping(720)
+                ->runInBackground();
+        });
+    }
+
     protected function registerConfig(): void
     {
         config([
@@ -417,6 +431,7 @@ class FluxServiceProvider extends ServiceProvider
             config(['permission.display_permission_in_exception' => true]);
             config(['activitylog.activitymodel' => resolve_static(Activity::class, 'class')]);
             config(['media-library.media_downloader' => MediaLibraryDownloader::class]);
+            config(['media-library.jobs.perform_conversions' => resolve_static(PerformConversionsJob::class, 'class')]);
             config([
                 // SVGs are untrusted markup, never hand them to ImageMagick
                 'media-library.image_generators' => array_values(array_map(

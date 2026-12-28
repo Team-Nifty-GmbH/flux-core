@@ -2,6 +2,7 @@
 
 use FluxErp\Actions\StockPosting\CreateStockPosting;
 use FluxErp\Actions\StockPosting\DeleteStockPosting;
+use FluxErp\Actions\StockPosting\TransferStock;
 use FluxErp\Actions\StockPosting\UpdateStockPosting;
 use FluxErp\Models\Address;
 use FluxErp\Models\Contact;
@@ -11,6 +12,7 @@ use FluxErp\Models\SerialNumber;
 use FluxErp\Models\StockPosting;
 use FluxErp\Models\StorageArea;
 use FluxErp\Models\Warehouse;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
     $this->warehouse = Warehouse::factory()->create();
@@ -35,10 +37,76 @@ test('delete stock posting', function (): void {
     $posting = StockPosting::factory()->create([
         'warehouse_id' => $this->warehouse->getKey(),
         'product_id' => $this->product->getKey(),
+        'posting' => 10,
     ]);
 
     expect(DeleteStockPosting::make(['id' => $posting->getKey()])
         ->validate()->execute())->toBeTrue();
+});
+
+test('delete stock posting refuses a posting that others build on', function (): void {
+    $create = fn (int $posting): StockPosting => CreateStockPosting::make([
+        'warehouse_id' => $this->warehouse->getKey(),
+        'product_id' => $this->product->getKey(),
+        'posting' => $posting,
+    ])->validate()->execute();
+
+    $receipt = $create(10);
+    $later = $create(5);
+
+    DeleteStockPosting::assertValidationErrors(['id' => $receipt->getKey()], ['id']);
+
+    $withdrawal = $create(-3);
+
+    DeleteStockPosting::assertValidationErrors(['id' => $withdrawal->getKey()], ['id']);
+    DeleteStockPosting::assertValidationErrors(['id' => $later->getKey()], ['id']);
+
+    expect(StockPosting::query()->where('product_id', $this->product->getKey())->count())->toBe(3);
+});
+
+test('delete stock posting refuses the receipt of a transfer', function (): void {
+    $target = Warehouse::factory()->create();
+    CreateStockPosting::make([
+        'warehouse_id' => $this->warehouse->getKey(),
+        'product_id' => $this->product->getKey(),
+        'posting' => 10,
+    ])->validate()->execute();
+
+    $incoming = TransferStock::make([
+        'product_id' => $this->product->getKey(),
+        'warehouse_id' => $this->warehouse->getKey(),
+        'to_warehouse_id' => $target->getKey(),
+        'amount' => 5,
+    ])->validate()->execute()->first();
+
+    DeleteStockPosting::assertValidationErrors(['id' => $incoming->getKey()], ['id']);
+});
+
+test('delete stock posting checks again before it deletes', function (): void {
+    $create = fn (int $posting): StockPosting => CreateStockPosting::make([
+        'warehouse_id' => $this->warehouse->getKey(),
+        'product_id' => $this->product->getKey(),
+        'posting' => $posting,
+    ])->validate()->execute();
+
+    $receipt = $create(10);
+    $delete = DeleteStockPosting::make(['id' => $receipt->getKey()])->validate();
+    $create(-3);
+
+    expect(fn () => $delete->execute())->toThrow(ValidationException::class)
+        ->and($receipt->fresh())->not->toBeNull();
+});
+
+test('delete stock posting refuses a reserved posting', function (): void {
+    $posting = StockPosting::factory()->create([
+        'warehouse_id' => $this->warehouse->getKey(),
+        'product_id' => $this->product->getKey(),
+        'posting' => 10,
+    ]);
+    $posting->reserved_stock = 2;
+    $posting->save();
+
+    DeleteStockPosting::assertValidationErrors(['id' => $posting->getKey()], ['id']);
 });
 
 test('create stock posting round trips storage area and lot', function (): void {
