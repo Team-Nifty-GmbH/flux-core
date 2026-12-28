@@ -719,3 +719,12 @@ test('an attachment of the transaction can be deleted', function (): void {
 
     expect($own->fresh())->toBeNull();
 });
+
+test('the assignment state of a transaction is named and not only coloured', function (): void {
+    Livewire::test(TransactionAssignments::class)
+        ->assertSeeHtml([
+            'title="Fully assigned"',
+            'title="Partially assigned"',
+            'title="Not assigned"',
+        ]);
+});

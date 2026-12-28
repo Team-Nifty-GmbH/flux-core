@@ -803,7 +803,7 @@ test('rebuilding the slug positions looks up children by their parent', function
     // through the order it would read every position once per position, whatever the size of the test table suggests
     $children = collect(DB::select('EXPLAIN ' . trim($rebuild->sql), $rebuild->bindings))->firstWhere('table', 'c');
 
-    expect($children->possible_keys)->toBe('order_positions_parent_id_foreign')
+    expect($children->possible_keys)->toBe('order_positions_parent_id_deleted_at_index')
         ->and(DB::table('order_positions')->where('id', $grandchild->id)->value('slug_position'))
         ->toBe(
             collect([$group, $child, $grandchild])
@@ -1506,4 +1506,16 @@ test('a position rejects a storage area of another warehouse', function (): void
         ->set('orderPosition.storage_area_id', $storageArea->getKey())
         ->call('addOrderPosition')
         ->assertHasErrors('orderPosition.storage_area_id');
+});
+
+test('sort view shows markup in a position name as text', function (): void {
+    OrderPosition::query()
+        ->where('order_id', $this->order->id)
+        ->update(['name' => '<b>Example Position</b>']);
+
+    Livewire::test(OrderPositions::class, ['order' => $this->orderForm])
+        ->call('switchView', 'list')
+        ->assertOk()
+        ->assertSeeHtml('&lt;b&gt;Example Position&lt;/b&gt;')
+        ->assertDontSeeHtml('<b>Example Position</b>');
 });

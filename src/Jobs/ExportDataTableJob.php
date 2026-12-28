@@ -3,6 +3,7 @@
 namespace FluxErp\Jobs;
 
 use FluxErp\Contracts\ShouldBeMonitored;
+use FluxErp\Models\Media;
 use FluxErp\Support\Notification\ToastNotification\NotificationAction;
 use FluxErp\Traits\IsMonitored;
 use Illuminate\Bus\Queueable;
@@ -76,7 +77,7 @@ class ExportDataTableJob implements ShouldBeMonitored, ShouldQueue
             'model' => __(Str::plural(Str::headline(morph_alias($this->modelClass)))),
         ]));
 
-        app(
+        $export = app(
             $exportClass,
             [
                 'builder' => $query,
@@ -86,8 +87,11 @@ class ExportDataTableJob implements ShouldBeMonitored, ShouldQueue
                     ? fn (int $processed) => $this->queueProgress(min(99, (int) ($processed / $total * 100)))
                     : null,
             ]
-        )
-            ->store($filePath);
+        );
+
+        resolve_static(Media::class, 'withoutLinks', [
+            'callback' => fn () => $export->store($filePath),
+        ]);
 
         $this->accept(
             NotificationAction::make()

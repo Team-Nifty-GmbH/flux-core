@@ -343,6 +343,7 @@ use FluxErp\Http\Controllers\PrintController;
 use FluxErp\Http\Controllers\RoleController;
 use FluxErp\Http\Controllers\SearchController;
 use FluxErp\Http\Controllers\SettingController;
+use FluxErp\Http\Controllers\ShareTargetController;
 use FluxErp\Http\Middleware\SearchModelPermission;
 use FluxErp\Http\Middleware\SetAcceptHeaders;
 use FluxErp\Livewire\Widgets\Employee\CurrentWorkTimeModel;
@@ -469,6 +470,15 @@ Route::prefix('api')
         Route::get('/mobile/config', [MobileController::class, 'config']);
 
         Route::post('/auth/token', [AuthController::class, 'authenticate']);
+
+        Route::middleware(['auth:sanctum', 'ability:' . ShareTargetController::TOKEN_ABILITY, 'localization'])
+            ->name('api.mobile.share-target.')
+            ->group(function (): void {
+                Route::get('/mobile/share-target/actions', [ShareTargetController::class, 'actions'])
+                    ->name('actions');
+                Route::post('/mobile/share-target', [ShareTargetController::class, 'store'])
+                    ->name('store');
+            });
 
         Route::middleware(['auth:sanctum,token', 'ability:user,interface', 'localization', 'permission', 'api'])
             ->name('api.')

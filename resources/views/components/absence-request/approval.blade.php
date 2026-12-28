@@ -41,6 +41,7 @@
                         :text="__('Revoke')"
                         color="secondary"
                         wire:click="revoke()"
+                        wire:flux-confirm.type.warning="{{ __('Revoke absence request|The absence request is revoked. Continue?|Cancel|Revoke') }}"
                         loading="revoke()"
                         icon="no-symbol"
                         x-bind:disabled="!$wire.absenceRequestForm.comment"

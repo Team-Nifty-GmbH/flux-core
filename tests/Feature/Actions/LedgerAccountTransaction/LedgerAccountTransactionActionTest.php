@@ -96,6 +96,43 @@ test('update ledger account transaction recalculates the transaction balance', f
     expect((float) $this->transaction->fresh()->balance)->toBe(100.0);
 });
 
+test('withdrawing the acceptance restores the transaction balance', function (): void {
+    $ledgerAccountTransaction = CreateLedgerAccountTransaction::make([
+        'ledger_account_id' => $this->ledgerAccount->getKey(),
+        'transaction_id' => $this->transaction->getKey(),
+        'amount' => 203,
+        'is_accepted' => true,
+    ])
+        ->validate()
+        ->execute();
+
+    expect((float) $this->transaction->fresh()->balance)->toBe(0.0);
+
+    UpdateLedgerAccountTransaction::make([
+        'pivot_id' => $ledgerAccountTransaction->getKey(),
+        'is_accepted' => false,
+    ])
+        ->validate()
+        ->execute();
+
+    expect((float) $this->transaction->fresh()->balance)->toBe(203.0);
+});
+
+test('an unaccepted ledger account transaction keeps the transaction ignored', function (): void {
+    $this->transaction->update(['is_ignored' => true]);
+
+    CreateLedgerAccountTransaction::make([
+        'ledger_account_id' => $this->ledgerAccount->getKey(),
+        'transaction_id' => $this->transaction->getKey(),
+        'amount' => 203,
+        'is_accepted' => false,
+    ])
+        ->validate()
+        ->execute();
+
+    expect($this->transaction->fresh()->is_ignored)->toBeTrue();
+});
+
 test('delete ledger account transaction restores the transaction balance', function (): void {
     $ledgerAccountTransaction = CreateLedgerAccountTransaction::make([
         'ledger_account_id' => $this->ledgerAccount->getKey(),

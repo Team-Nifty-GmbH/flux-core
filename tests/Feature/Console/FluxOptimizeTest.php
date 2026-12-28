@@ -8,25 +8,19 @@ use FluxErp\Facades\Action;
 use FluxErp\Facades\Widget;
 use FluxErp\Jobs\ProcessSubscriptionOrderJob;
 use FluxErp\Widgets\WidgetManager;
+use Illuminate\Support\Facades\File;
 
 beforeEach(function (): void {
-    $cacheFiles = [
-        'flux-actions.php',
-        'flux-widgets.php',
-        'flux-repeatables.php',
-        'flux-view-classes.php',
-        'flux-livewire-components.php',
-        'flux-blade-components.php',
-        'flux-commands.php',
-    ];
-
-    foreach ($cacheFiles as $file) {
-        $path = app()->bootstrapPath('cache/' . $file);
-        if (file_exists($path)) {
-            unlink($path);
-        }
-    }
+    // The cache files belong to this test alone. In the shared skeleton every parallel process would boot from them.
+    $this->bootstrapPath = sys_get_temp_dir() . '/' . uniqid('flux-bootstrap-', true);
+    File::makeDirectory($this->bootstrapPath . '/cache', recursive: true);
+    $this->app->useBootstrapPath($this->bootstrapPath);
 });
+
+afterEach(function (): void {
+    File::deleteDirectory($this->bootstrapPath);
+});
+
 test('flux:optimize generates all cache files', function (): void {
     $this->artisan('flux:optimize')
         ->assertExitCode(0);
@@ -197,6 +191,7 @@ test('action manager loads actions from cache', function (): void {
         ->assertExitCode(0);
 
     $this->refreshApplication();
+    app()->useBootstrapPath($this->bootstrapPath);
 
     $actionManager = app(ActionManager::class);
     $actions = $actionManager->all();
@@ -224,6 +219,7 @@ test('widget manager loads widgets from cache', function (): void {
         ->assertExitCode(0);
 
     $this->refreshApplication();
+    app()->useBootstrapPath($this->bootstrapPath);
 
     $widgetManager = app(WidgetManager::class);
     $widgets = $widgetManager->all();
@@ -243,6 +239,7 @@ test('repeatable manager loads repeatables from cache', function (): void {
         ->assertExitCode(0);
 
     $this->refreshApplication();
+    app()->useBootstrapPath($this->bootstrapPath);
 
     $repeatableManager = app(RepeatableManager::class);
     $repeatables = $repeatableManager->all();
@@ -273,6 +270,7 @@ test('managers use cache when available and not in console', function (): void {
     putenv('APP_ENV=testing');
 
     $this->refreshApplication();
+    app()->useBootstrapPath($this->bootstrapPath);
 
     expect(file_exists(app()->bootstrapPath('cache/flux-actions.php')))->toBeTrue()
         ->and(file_exists(app()->bootstrapPath('cache/flux-widgets.php')))->toBeTrue()

@@ -40,6 +40,18 @@ class MergeRecords extends FluxAction
         return [];
     }
 
+    public static function protectedColumns(Model $model): array
+    {
+        return array_values(array_unique(array_merge(
+            $model->getHidden(),
+            array_keys(array_filter(
+                $model->getCasts(),
+                fn (mixed $cast) => is_string($cast)
+                    && ($cast === 'hashed' || str_contains(Str::lower($cast), 'encrypted'))
+            ))
+        )));
+    }
+
     protected function getRulesets(): string|array
     {
         return MergeRecordsRuleset::class;
@@ -397,6 +409,16 @@ class MergeRecords extends FluxAction
         if (count($columns) !== count(array_unique($columns))) {
             throw ValidationException::withMessages([
                 'columns' => ['The given columns must be unique.'],
+            ]);
+        }
+
+        // Validate that no column is given whose value must stay with its record
+        if (array_intersect(
+            $columns,
+            static::protectedColumns(app(morphed_model($this->getData('model_type'))))
+        )) {
+            throw ValidationException::withMessages([
+                'columns' => ['The given columns must not be merged.'],
             ]);
         }
 
