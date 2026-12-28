@@ -12,6 +12,7 @@ use FluxErp\Models\MailAccount;
 use FluxErp\Rules\MediaSource;
 use FluxErp\Rulesets\MailMessage\SendMailRuleset;
 use FluxErp\Support\MediaLibrary\MediaAccess;
+use Illuminate\Database\DetectsConcurrencyErrors;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Mail;
@@ -26,6 +27,8 @@ use Throwable;
 
 class SendMail extends DispatchableFluxAction
 {
+    use DetectsConcurrencyErrors;
+
     protected ?int $communicationId = null;
 
     protected array $dontTrim = [
@@ -104,6 +107,12 @@ class SendMail extends DispatchableFluxAction
                 'message' => __('Email(s) sent successfully!'),
             ];
         } catch (Throwable $e) {
+            // The database already rolled the transaction back, only running the action again helps.
+            // Nothing was sent yet, these errors occur while the mail and its documents are built.
+            if ($this->causedByConcurrencyError($e)) {
+                throw $e;
+            }
+
             $mail->failed($e);
 
             return [
