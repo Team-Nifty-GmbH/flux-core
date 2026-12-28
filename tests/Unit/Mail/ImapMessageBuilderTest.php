@@ -188,12 +188,14 @@ test('keeps importing a folder when one message cannot be read', function (): vo
     $folder = $mailAccount->mailFolders->first();
 
     $broken = Mockery::mock(Message::class);
+    $broken->shouldReceive('getHeader')->andReturnNull();
     $broken->shouldReceive('getSize')->andReturn(1024);
     $broken->shouldReceive('parseBody')->andReturnSelf();
     $broken->shouldReceive('getAttachments')->andReturn(new AttachmentCollection());
     $broken->shouldReceive('getMessageId->toString')->andThrow(new RuntimeException('unparsable message'));
 
     $intact = Mockery::mock(Message::class);
+    $intact->shouldReceive('getHeader')->andReturnNull();
     $intact->shouldReceive('getSize')->andReturn(1024);
     $intact->shouldReceive('parseBody')->andReturnSelf();
     $intact->shouldReceive('getAttachments')->andReturn(new AttachmentCollection());
@@ -479,6 +481,7 @@ function makeReadableImapMessage(
     int $size = 1024,
 ): Message {
     $message = Mockery::mock(Message::class);
+    $message->shouldReceive('getHeader')->andReturnNull();
     $message->shouldReceive('getSize')->andReturn($size);
     $message->shouldReceive('parseBody')->andReturnSelf();
     $message->shouldReceive('getAttachments')->andReturn(new AttachmentCollection());

@@ -53,12 +53,6 @@ class UploadMedia extends FluxAction
             ->whereKey($this->getData('model_id'))
             ->first();
 
-        $diskName = $this->getData('disk') ?? (
-            $modelInstance->getRegisteredMediaCollections()
-                ->where('name', $this->getData('collection_name'))
-                ->first()
-                ?->diskName ?: config('media-library.disk_name')
-        );
         $file = $this->getData('media');
 
         if ($this->getData('media_type') ?? false) {
@@ -97,7 +91,10 @@ class UploadMedia extends FluxAction
                 )
                 ->preservingOriginal()
                 ->storingConversionsOnDisk(config('flux.media.conversion'))
-                ->toMediaCollection(collectionName: $this->getData('collection_name'), diskName: $diskName);
+                ->toMediaCollection(
+                    collectionName: $this->getData('collection_name'),
+                    diskName: $this->getData('disk') ?? ''
+                );
         } catch (FileIsTooBig) {
             throw ValidationException::withMessages([
                 'media' => [

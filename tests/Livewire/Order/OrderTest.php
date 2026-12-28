@@ -302,6 +302,7 @@ test('saving keeps users assigned while the order was open', function (): void {
 
 test('the invoice preview carries what the lightbox needs', function (): void {
     Storage::fake();
+    $this->freezeSecond();
 
     $this->order->update(['is_locked' => false, 'invoice_number' => null]);
 
@@ -2437,4 +2438,15 @@ test('even out balance offsets a credit note only once', function (): void {
     expect(Transaction::query()->count())->toBe(2)
         ->and($this->order->refresh()->balance)->toEqual(bcsub($this->order->total_gross_price, 50, 2))
         ->and($creditNote->refresh()->balance)->toEqual(0);
+});
+
+test('order view binds address lines and discount names as text', function (): void {
+    $html = Livewire::test(OrderView::class, ['id' => $this->order->id])
+        ->assertOk()
+        ->html();
+
+    expect($html)
+        ->not->toContain("join('<br>')")
+        ->not->toMatch('/x-html="\s*discount\.name\s*"/')
+        ->toMatch('/x-text="\s*discount\.name\s*"/');
 });

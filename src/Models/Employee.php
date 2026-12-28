@@ -205,6 +205,12 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
     }
 
     // Public methods
+    public function allowsMediaAccess(): bool
+    {
+        return $this->user_id === auth()->id()
+            || user_can_access_route('human-resources.employees.id');
+    }
+
     public function getAvatarUrl(): ?string
     {
         return $this->getFirstMediaUrl('avatar', 'thumb')
@@ -580,6 +586,9 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
     public function registerMediaCollections(): void
     {
         $this->addMediaCollection('avatar')
+            ->acceptsFile(function (File $file) {
+                return str_starts_with($file->mimeType, 'image/');
+            })
             ->useDisk('public')
             ->singleFile();
 
@@ -594,6 +603,11 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
                 ]);
             })
             ->useDisk('local');
+    }
+
+    public function storesMediaPrivately(): bool
+    {
+        return true;
     }
 
     public function syncWorkTimes(): void

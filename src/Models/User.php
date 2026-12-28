@@ -262,6 +262,11 @@ class User extends FluxAuthenticatable implements HasLocalePreference, HasMedia,
     }
 
     // Public methods
+    public function allowsMediaAccess(): bool
+    {
+        return $this->getKey() === auth()->id() || user_can_access_route('settings.users');
+    }
+
     public function defaultMailAccount(): ?MailAccount
     {
         return $this->mailAccounts()
@@ -347,6 +352,11 @@ class User extends FluxAuthenticatable implements HasLocalePreference, HasMedia,
     public function sendLoginLink(): void
     {
         Mail::to($this->email)->queue(MagicLoginLink::make($this->generateLoginLink()));
+    }
+
+    public function storesMediaPrivately(): bool
+    {
+        return true;
     }
 
     // Attributes

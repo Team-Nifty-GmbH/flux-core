@@ -3,7 +3,7 @@
 namespace FluxErp\Livewire\Mobile;
 
 use FluxErp\Contracts\HandlesSharedFiles;
-use FluxErp\Facades\Action;
+use FluxErp\Support\ShareTarget\SharedFileActions;
 use Illuminate\Contracts\View\View;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
@@ -30,25 +30,12 @@ class ShareTarget extends Component
     #[Computed]
     public function actions(): array
     {
-        $mimeTypes = array_map(
-            fn (TemporaryUploadedFile $file) => $file->getMimeType(),
-            $this->files
+        return SharedFileActions::forMimeTypes(
+            array_map(
+                fn (TemporaryUploadedFile $file): ?string => $file->getMimeType(),
+                $this->files
+            )
         );
-
-        return Action::all()
-            ->pluck('class')
-            ->filter(fn (string $action): bool => is_a($action, HandlesSharedFiles::class, true)
-                && $action::canPerformAction(false))
-            ->map(fn (string $action): array => [
-                'class' => $action,
-                'label' => $action::label(),
-                'icon' => $action::icon(),
-                'enabled' => $this->files
-                    && (count($this->files) === 1 || $action::supportsMultiple())
-                    && collect($mimeTypes)->every(fn (?string $mimeType) => $action::accepts($mimeType)),
-            ])
-            ->values()
-            ->toArray();
     }
 
     #[Renderless]

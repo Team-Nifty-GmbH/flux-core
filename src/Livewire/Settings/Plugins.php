@@ -197,7 +197,7 @@ class Plugins extends Component
         $packageInfo = app('composer')->show($package);
         try {
             $readme = file_get_contents($packageInfo['path'] . DIRECTORY_SEPARATOR . 'README.md');
-            $this->readme = Str::markdown($readme);
+            $this->readme = Str::markdown($readme, ['html_input' => 'strip', 'allow_unsafe_links' => false]);
         } catch (Exception) {
             $this->readme = null;
         }
@@ -225,7 +225,10 @@ class Plugins extends Component
                 ->get('https://api.github.com/repos/' . $package . '/releases/tags/' . $version)
                 ->json('body');
 
-            $this->update['readme'] = Str::markdown($changeLog ?? '### ' . __('No changelog found'));
+            $this->update['readme'] = Str::markdown(
+                $changeLog ?? '### ' . __('No changelog found'),
+                ['html_input' => 'strip', 'allow_unsafe_links' => false]
+            );
             $this->update['readme'] = str_replace('<a', '<a target="_blank"', $this->update['readme']);
         }
 

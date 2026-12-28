@@ -23,6 +23,8 @@ class EnsureTwoFactorSetup
             && ! $request->routeIs('two-factor.setup')
             && ! $request->routeIs('logout')
         ) {
+            abort_if($request->expectsJson(), 403, __('Two factor setup required'));
+
             return redirect()->route('two-factor.setup');
         }
 

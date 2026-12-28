@@ -56,10 +56,8 @@
             />
             <x-table>
                 <x-slot:header>
-                    <table.row>
-                        <th class="text-left">{{ __('Name') }}</th>
-                        <th class="text-left">{{ __('Discount') }}</th>
-                    </table.row>
+                    <th class="text-left">{{ __('Name') }}</th>
+                    <th class="text-left">{{ __('Discount') }}</th>
                 </x-slot:header>
                 <template x-for="discount in discountGroup.discounts">
                     <x-table.row>
@@ -79,16 +77,18 @@
         </div>
         <x-slot:footer>
             <x-button
+                :text="__('Cancel')"
                 color="secondary"
                 light
                 flat
                 x-on:click="$tsui.close.modal('manage-discount-group-modal')"
-            >
-                {{ __('Cancel') }}
-            </x-button>
-            <x-button color="indigo" class="mr-2" x-on:click="saveItem()">
-                {{ __('Save') }}
-            </x-button>
+            />
+            <x-button
+                :text="__('Save')"
+                color="indigo"
+                class="mr-2"
+                x-on:click="saveItem()"
+            />
         </x-slot:footer>
     </x-modal>
     <livewire:data-tables.settings.discount-group-list />

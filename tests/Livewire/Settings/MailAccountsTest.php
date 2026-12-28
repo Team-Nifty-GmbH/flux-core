@@ -1,10 +1,17 @@
 <?php
 
+use FluxErp\Actions\MailAccount\CreateMailAccount;
 use FluxErp\Actions\MailAccount\DiscoverMailAccountSettings;
+use FluxErp\Actions\MailAccount\UpdateMailAccount;
+use FluxErp\Actions\MailFolder\UpdateMailFolder;
 use FluxErp\Livewire\Forms\Settings\MailSettingsForm;
 use FluxErp\Livewire\Settings\MailAccounts;
+use FluxErp\Mail\ImapMailSyncDriver;
 use FluxErp\Models\MailAccount;
+use FluxErp\Models\MailFolder;
+use FluxErp\Models\Permission;
 use FluxErp\Models\Tenant;
+use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 
 function fakeMailServerDiscovery(?array $result): void
@@ -165,4 +172,132 @@ test('shows the tenant select with more than one active tenant', function (): vo
 
     Livewire::test(MailAccounts::class)
         ->assertSeeHtml('FluxErp%5CModels%5CTenant');
+});
+
+test('edit requires the update permission', function (): void {
+    $mailAccount = MailAccount::factory()->create();
+    Permission::findOrCreate('action.' . UpdateMailAccount::name(), 'web');
+
+    Livewire::test(MailAccounts::class)
+        ->call('edit', $mailAccount->getKey())
+        ->assertOk()
+        ->assertSet('mailAccount.id', null)
+        ->assertToastNotification(type: 'error');
+});
+
+test('edit without a record requires the create permission', function (): void {
+    Permission::findOrCreate('action.' . CreateMailAccount::name(), 'web');
+
+    Livewire::test(MailAccounts::class)
+        ->call('edit')
+        ->assertOk()
+        ->assertToastNotification(type: 'error');
+});
+
+test('edit folders and sync folders follow the folder update permission', function (): void {
+    Queue::fake();
+    $mailAccount = MailAccount::factory()->create();
+    $guarded = new class() extends UpdateMailFolder
+    {
+        protected static bool $hasPermission = true;
+
+        public static function name(): string
+        {
+            return 'mail_folder.update';
+        }
+    };
+    app()->bind(UpdateMailFolder::class, $guarded::class);
+    Permission::findOrCreate('action.mail_folder.update', 'web');
+
+    Livewire::test(MailAccounts::class)
+        ->call('editFolders', $mailAccount->getKey())
+        ->assertOk()
+        ->assertSet('mailAccount.id', null)
+        ->assertToastNotification(type: 'error')
+        ->call('syncFolders', $mailAccount->getKey())
+        ->assertOk()
+        ->assertSet('mailAccount.id', null);
+});
+
+test('test mail and connection test require the create permission for a new account', function (): void {
+    Permission::findOrCreate('action.' . CreateMailAccount::name(), 'web');
+    $this->mock(ImapMailSyncDriver::class)->shouldNotReceive('testConnection');
+
+    Livewire::test(MailAccounts::class)
+        ->set('mailAccount.email', 'john@example.com')
+        ->set('mailAccount.smtp_email', 'john@example.com')
+        ->set('mailAccount.smtp_mailer', 'array')
+        ->call('sendTestMail', 'jane@example.com')
+        ->assertOk()
+        ->assertToastNotification(type: 'error')
+        ->call('testConnection')
+        ->assertOk();
+});
+
+test('test mail is sent with the create permission for a new account', function (): void {
+    $this->user->givePermissionTo(
+        Permission::findOrCreate('action.' . CreateMailAccount::name(), 'web')
+    );
+
+    Livewire::test(MailAccounts::class)
+        ->set('mailAccount.email', 'john@example.com')
+        ->set('mailAccount.smtp_email', 'john@example.com')
+        ->set('mailAccount.smtp_mailer', 'array')
+        ->call('sendTestMail', 'jane@example.com')
+        ->assertOk()
+        ->assertToastNotification(type: 'success');
+});
+
+test('edit loads the account with the update permission', function (): void {
+    $mailAccount = MailAccount::factory()->create();
+    $this->user->givePermissionTo(
+        Permission::findOrCreate('action.' . UpdateMailAccount::name(), 'web')
+    );
+
+    Livewire::test(MailAccounts::class)
+        ->call('edit', $mailAccount->getKey())
+        ->assertOk()
+        ->assertSet('mailAccount.id', $mailAccount->getKey());
+});
+
+test('edit mail folder follows the folder update permission', function (): void {
+    $mailFolder = MailFolder::factory()->create([
+        'mail_account_id' => MailAccount::factory()->create()->getKey(),
+    ]);
+    $guarded = new class() extends UpdateMailFolder
+    {
+        protected static bool $hasPermission = true;
+
+        public static function name(): string
+        {
+            return 'mail_folder.update';
+        }
+    };
+    app()->bind(UpdateMailFolder::class, $guarded::class);
+    $permission = Permission::findOrCreate('action.mail_folder.update', 'web');
+
+    Livewire::test(MailAccounts::class)
+        ->call('editMailFolder', $mailFolder->getKey())
+        ->assertOk()
+        ->assertSet('mailFolder.id', null)
+        ->assertToastNotification(type: 'error');
+
+    $this->user->givePermissionTo($permission);
+
+    Livewire::test(MailAccounts::class)
+        ->call('editMailFolder', $mailFolder->getKey())
+        ->assertOk()
+        ->assertSet('mailFolder.id', $mailFolder->getKey());
+});
+
+test('discover settings requires the create permission for a new account', function (): void {
+    fakeMailServerDiscovery(discoveredMailSettings());
+    Permission::findOrCreate('action.' . CreateMailAccount::name(), 'web');
+
+    Livewire::test(MailAccounts::class)
+        ->set('mailAccount.email', 'john@example.com')
+        ->call('discoverSettings')
+        ->assertOk()
+        ->assertSet('mailAccount.host', null)
+        ->assertToastNotification(type: 'error');
 });

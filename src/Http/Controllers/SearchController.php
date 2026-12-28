@@ -5,6 +5,10 @@ namespace FluxErp\Http\Controllers;
 use FluxErp\Contracts\ExcludedFromSearch;
 use FluxErp\Models\Activity;
 use FluxErp\Models\Category;
+use FluxErp\Models\Media;
+use FluxErp\Models\Scopes\ReadableInSearchScope;
+use FluxErp\Models\Token;
+use FluxErp\Support\MediaLibrary\MediaAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -43,6 +47,11 @@ class SearchController extends Controller
 
         $this->guardRequest(app($model), $request);
 
+        $request->attributes->set(
+            ReadableInSearchScope::REQUEST_ATTRIBUTE,
+            ! $request->user() instanceof Token && ! $request->user()?->hasRole('Super Admin')
+        );
+
         $isSearchable = in_array(
             Searchable::class,
             class_uses_recursive(resolve_static($model, 'class'))
@@ -78,6 +87,9 @@ class SearchController extends Controller
                 [
                     SoftDeletingScope::class,
                     SearchableScope::class,
+                    ...$request->attributes->get(ReadableInSearchScope::REQUEST_ATTRIBUTE)
+                        ? []
+                        : [ReadableInSearchScope::class],
                 ]
             )) === 0 ? 20 : 1000;
 
@@ -316,6 +328,7 @@ class SearchController extends Controller
         }
 
         $this->hideEncrypted($result->all());
+        $result = $this->visibleMedia($result);
 
         Event::dispatch('tall-datatables-searched', [$request, $result]);
 
@@ -535,6 +548,50 @@ class SearchController extends Controller
         return $values;
     }
 
+    // a file carries a signed link to itself, so it leaves with its record only
+    protected function visibleMedia(mixed $value, array &$seen = []): mixed
+    {
+        if (! resolve_static(MediaAccess::class, 'appliesToUser')) {
+            return $value;
+        }
+
+        if ($value instanceof Media) {
+            return resolve_static(MediaAccess::class, 'allows', ['media' => $value]) ? $value : null;
+        }
+
+        if ($value instanceof Model) {
+            if (isset($seen[spl_object_id($value)])) {
+                return $value;
+            }
+
+            $seen[spl_object_id($value)] = true;
+
+            foreach ($value->getRelations() as $name => $related) {
+                $value->setRelation($name, $this->visibleMedia($related, $seen));
+            }
+
+            return $value;
+        }
+
+        if ($value instanceof Enumerable && $value->first() instanceof Media) {
+            return resolve_static(MediaAccess::class, 'filter', ['media' => $value])->values();
+        }
+
+        if ($value instanceof Enumerable) {
+            return $value->map(function (mixed $item) use (&$seen): mixed {
+                return $this->visibleMedia($item, $seen);
+            });
+        }
+
+        if (is_array($value)) {
+            foreach ($value as $key => $item) {
+                $value[$key] = $this->visibleMedia($item, $seen);
+            }
+        }
+
+        return $value;
+    }
+
     protected function visibleOnly(Model $item, array $keys): array
     {
         $hidden = array_map(strtolower(...), array_merge($item->getHidden(), encrypted_attributes($item)));
@@ -553,6 +610,8 @@ class SearchController extends Controller
             return false;
         });
 
-        return $item->only($item->getVisible() ? array_intersect($keys, $item->getVisible()) : $keys);
+        return $this->visibleMedia(
+            $item->only($item->getVisible() ? array_intersect($keys, $item->getVisible()) : $keys)
+        );
     }
 }

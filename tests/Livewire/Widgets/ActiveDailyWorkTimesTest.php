@@ -77,3 +77,43 @@ test('counts overlapping pauses once and keeps counting without a running pause'
     expect($subLabel)->toContain(e(__(':time h worked', ['time' => '2:30'])))
         ->and($subLabel)->toContain('if (! true) return;');
 });
+
+test('does not list an ended but unlocked work day as running', function (): void {
+    app(WorkTime::class)->create([
+        'user_id' => $this->user->getKey(),
+        'started_at' => now()->subDay()->setTime(8, 0),
+        'ended_at' => now()->subDay()->setTime(16, 0),
+        'is_daily_work_time' => true,
+        'is_pause' => false,
+        'is_locked' => false,
+    ]);
+
+    expect(Livewire::test(ActiveDailyWorkTimes::class)->get('items'))->toBeEmpty();
+});
+
+test('does not show an ended but unlocked pause as running', function (): void {
+    $this->travelTo('2026-12-02 12:00:00');
+
+    $dailyWorkTime = app(WorkTime::class)->create([
+        'user_id' => $this->user->getKey(),
+        'started_at' => '2026-12-02 08:00:00',
+        'is_daily_work_time' => true,
+        'is_pause' => false,
+        'is_locked' => false,
+    ]);
+
+    app(WorkTime::class)->create([
+        'user_id' => $this->user->getKey(),
+        'parent_id' => $dailyWorkTime->getKey(),
+        'started_at' => '2026-12-02 09:00:00',
+        'ended_at' => '2026-12-02 09:30:00',
+        'is_daily_work_time' => true,
+        'is_pause' => true,
+        'is_locked' => false,
+    ]);
+
+    $items = Livewire::test(ActiveDailyWorkTimes::class)->get('items');
+
+    expect($items)->toHaveCount(1)
+        ->and($items[0]['label'])->not->toContain('bg-amber-400');
+});

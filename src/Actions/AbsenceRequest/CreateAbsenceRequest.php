@@ -126,6 +126,8 @@ class CreateAbsenceRequest extends FluxAction
             $this->data['state'] = $absenceType->employee_can_create === EmployeeCanCreateEnum::Yes
                 ? AbsenceRequestStateEnum::Approved->value
                 : AbsenceRequestStateEnum::Pending->value;
+        } elseif (is_null($this->getData('state'))) {
+            $this->data['state'] = AbsenceRequestStateEnum::Pending->value;
         }
 
         if ($absenceType->affects_sick_leave || $absenceType->affects_vacation) {

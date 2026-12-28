@@ -159,6 +159,44 @@ test('a session with many chats and tabs fits into one cookie', function (): voi
     expect(strlen((string) $cookie))->toBeLessThan(2800);
 });
 
+test('the cookie stays small when a session opens many pages, the newest channels are kept', function (): void {
+    foreach (range(1, 60) as $page) {
+        Broadcast::channel('some_longer_model_name_' . $page . '.{id}', fn (): bool => true);
+
+        $response = authorizeMercure($this, ['private-first', 'private-some_longer_model_name_' . $page . '.' . $page]);
+        $cookie = Arr::first(
+            $response->headers->getCookies(),
+            fn (Cookie $cookie): bool => $cookie->getName() === 'mercureAuthorization'
+        );
+
+        expect(strlen((string) $cookie))->toBeLessThan(2800);
+    }
+
+    expect(mercureTopics($response))
+        ->toContain('https://laravel.alt/echo/channel/private-first')
+        ->toContain('https://laravel.alt/echo/channel/private-some_longer_model_name_60.60')
+        ->toContain('https://laravel.alt/echo/channel/private-some_longer_model_name_59.59')
+        ->not->toContain('https://laravel.alt/echo/channel/private-some_longer_model_name_1.1');
+});
+
+test('a channel asked for again counts as new', function (): void {
+    $openPages = function (int $from, int $to): void {
+        foreach (range($from, $to) as $page) {
+            Broadcast::channel('some_longer_model_name_' . $page . '.{id}', fn (): bool => true);
+            authorizeMercure($this, ['private-some_longer_model_name_' . $page . '.' . $page]);
+        }
+    };
+
+    authorizeMercure($this, ['private-order.7']);
+    $openPages(1, 15);
+    authorizeMercure($this, ['private-order.7']);
+    $openPages(16, 24);
+
+    expect(mercureTopics(authorizeMercure($this, ['private-first'])))
+        ->toContain('https://laravel.alt/echo/channel/private-order.7')
+        ->not->toContain('https://laravel.alt/echo/channel/private-some_longer_model_name_1.1');
+});
+
 test('more than 100 requested channels are still refused', function (): void {
     authorizeMercure($this, array_map(fn (int $id): string => 'private-order.' . $id, range(1, 101)));
 })->throws(Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException::class);
