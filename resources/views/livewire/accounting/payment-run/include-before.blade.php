@@ -76,7 +76,10 @@
                                 <x-slot:actions>
                                     <x-button
                                         x-cloak
-                                        x-show="Number(position.amount) !== 0"
+                                        x-show="
+                                            Number(position.amount) !== 0 &&
+                                            !$wire.isSentToBank
+                                        "
                                         color="red"
                                         :text="__('Delete')"
                                         x-on:click="
@@ -191,6 +194,8 @@
     <x-slot:footer>
         <div class="flex justify-between">
             <x-button
+                x-cloak
+                x-show="!$wire.isSentToBank"
                 flat
                 color="red"
                 :text="__('Delete')"

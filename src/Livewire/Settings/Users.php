@@ -45,7 +45,7 @@ class Users extends UserList
                 ->color('indigo')
                 ->icon('envelope')
                 ->attributes([
-                    'x-cloak',
+                    'x-cloak' => true,
                     'x-show' => 'record.invited_at',
                     'wire:click' => 'resendInvitation(record.id)',
                     'wire:flux-confirm.type.warning' => __('Resend the invitation? The previous link stops working.'),

@@ -34,6 +34,7 @@
                     sm
                     :text="__('passkeys::passkeys.delete')"
                     wire:click="deletePasskey({{ $passkey->getKey() }})"
+                    wire:flux-confirm.type.error="{{ __('wire:confirm.delete', ['model' => __('Passkey')]) }}"
                 />
             </li>
         @endforeach

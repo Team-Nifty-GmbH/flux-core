@@ -205,6 +205,12 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
     }
 
     // Public methods
+    public function allowsMediaAccess(): bool
+    {
+        return $this->user_id === auth()->id()
+            || user_can_access_route('human-resources.employees.id');
+    }
+
     public function getAvatarUrl(): ?string
     {
         return $this->getFirstMediaUrl('avatar', 'thumb')
@@ -496,6 +502,27 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
         return $workHours;
     }
 
+    public function getWorkedDates(Carbon $start, Carbon $end): array
+    {
+        $timezone = config('flux.display_timezone') ?? config('app.timezone');
+        $from = Carbon::parse($start->toDateString(), $timezone)->setTimezone(config('app.timezone'));
+        $until = Carbon::parse($end->toDateString(), $timezone)
+            ->addDay()
+            ->setTimezone(config('app.timezone'));
+
+        return $this->workTimes()
+            ->where('is_daily_work_time', true)
+            ->where('is_pause', false)
+            ->where('total_time_ms', '>', 0)
+            ->where('started_at', '>=', $from)
+            ->where('started_at', '<', $until)
+            ->pluck('started_at')
+            ->map(fn (CarbonInterface $startedAt) => $startedAt->copy()->setTimezone($timezone)->toDateString())
+            ->unique()
+            ->values()
+            ->all();
+    }
+
     public function getWorkTimeModel(?Carbon $date = null): ?WorkTimeModel
     {
         return $this->getWorkTimeModelAssignment($date)?->workTimeModel;
@@ -526,7 +553,7 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
             && (! $this->termination_date || $this->termination_date->gte($date));
     }
 
-    public function isWorkDay(Carbon $date): bool
+    public function isWorkDay(Carbon $date, bool $forAbsences = false): bool
     {
         $assignment = $this->getWorkTimeModelAssignment($date);
 
@@ -544,12 +571,24 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
             return false;
         }
 
+        if ($forAbsences && $assignment->workTimeModel->has_flexible_work_days) {
+            return true;
+        }
+
+        if ($forAbsences && ! $assignment->workTimeModel->has_fixed_hours) {
+            return $assignment->workTimeModel->work_days_per_week
+                && $date->dayOfWeekIso <= $assignment->workTimeModel->work_days_per_week;
+        }
+
         return bccomp($assignment->workTimeModel->getDailyWorkHours($date, $assignment->valid_from), 0) === 1;
     }
 
     public function registerMediaCollections(): void
     {
         $this->addMediaCollection('avatar')
+            ->acceptsFile(function (File $file) {
+                return str_starts_with($file->mimeType, 'image/');
+            })
             ->useDisk('public')
             ->singleFile();
 
@@ -564,6 +603,11 @@ class Employee extends FluxModel implements HasMedia, InteractsWithDataTables, O
                 ]);
             })
             ->useDisk('local');
+    }
+
+    public function storesMediaPrivately(): bool
+    {
+        return true;
     }
 
     public function syncWorkTimes(): void

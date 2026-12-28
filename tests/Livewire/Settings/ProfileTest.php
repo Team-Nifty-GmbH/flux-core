@@ -36,3 +36,11 @@ test('the pop up toggle starts at the instance default and saves the choice of t
 
     expect($this->user->refresh()->notification_popups)->toBeTrue();
 });
+
+test('a push error from the browser is shown in the language of the user', function (): void {
+    app()->setLocale('de');
+
+    Livewire::test(Profile::class)
+        ->dispatch('push-error', message: 'Notification permission was not granted')
+        ->assertToastNotification(title: 'Benachrichtigungen wurden nicht erlaubt', type: 'error');
+});

@@ -93,4 +93,9 @@ class LedgerBooking extends FluxModel
     {
         return $this->morphTo();
     }
+
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
+    }
 }

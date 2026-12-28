@@ -4,6 +4,7 @@ use FluxErp\Models\Language;
 use FluxErp\Models\PriceList;
 use FluxErp\Models\VatRate;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 test('default returns the default model', function (): void {
     expect(Language::default())->not->toBeNull();
@@ -69,4 +70,72 @@ test('deleting default model invalidates cache', function (): void {
     $vatRate->delete();
 
     expect(VatRate::default()?->getKey())->not->toBe($vatRate->getKey());
+});
+
+test('changing another attribute of the default model refreshes the cached default', function (): void {
+    $priceList = PriceList::factory()->create(['is_default' => true, 'is_net' => true]);
+
+    expect(PriceList::default()->is_net)->toBeTrue();
+
+    $priceList->update(['is_net' => false]);
+
+    expect(PriceList::default()->is_net)->toBeFalse();
+});
+
+test('default is refreshed after commit when the old state was cached during the transaction', function (): void {
+    $priceList = PriceList::factory()->create(['is_default' => true, 'is_net' => true]);
+    $previousAttributes = PriceList::default()->getAttributes();
+
+    DB::transaction(function () use ($priceList, $previousAttributes): void {
+        $priceList->update(['is_net' => false]);
+
+        Cache::memo()->forever('default_' . morph_alias(PriceList::class), $previousAttributes);
+    });
+
+    expect(PriceList::default()->is_net)->toBeFalse();
+});
+
+test('default read inside a transaction does not survive a rollback', function (): void {
+    $priceList = PriceList::factory()->create(['is_default' => true, 'is_net' => true]);
+    PriceList::default();
+
+    DB::beginTransaction();
+    $priceList->update(['is_net' => false]);
+    $defaultInTransaction = PriceList::default();
+    DB::rollBack();
+
+    expect($defaultInTransaction->is_net)->toBeFalse()
+        ->and(PriceList::default()->is_net)->toBeTrue();
+});
+
+test('restoring a former default model keeps its successor as the only default', function (): void {
+    $priceList = PriceList::factory()->create(['is_default' => true]);
+    $priceList->delete();
+    $successor = PriceList::default();
+
+    PriceList::withTrashed()->whereKey($priceList->getKey())->first()->restore();
+
+    expect($successor->getKey())->not->toBe($priceList->getKey())
+        ->and(PriceList::query()->where('is_default', true)->pluck('id')->all())->toBe([$successor->getKey()])
+        ->and(PriceList::default()->getKey())->toBe($successor->getKey());
+});
+
+test('creating a purchase price list keeps the default price list', function (): void {
+    $default = PriceList::default();
+
+    $purchasePriceList = PriceList::factory()->create(['is_purchase' => true]);
+
+    expect($purchasePriceList->fresh()->is_purchase)->toBeTrue()
+        ->and(PriceList::query()->where('is_default', true)->pluck('id')->all())->toBe([$default->getKey()])
+        ->and(PriceList::default()->getKey())->toBe($default->getKey());
+});
+
+test('saving a former default model again keeps the current default', function (): void {
+    $former = VatRate::factory()->create(['is_default' => true]);
+    $current = VatRate::factory()->create(['is_default' => true]);
+
+    $former->update(['name' => 'Former default']);
+
+    expect($current->fresh()->is_default)->toBeTrue()
+        ->and(VatRate::default()->getKey())->toBe($current->getKey());
 });

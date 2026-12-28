@@ -68,6 +68,7 @@ class UpdateWorkTime extends FluxAction
                 ->where('is_daily_work_time', true)
                 ->where('is_locked', false)
                 ->where('is_pause', true)
+                ->whereNull('ended_at')
                 ->latest()
                 ->first();
 
@@ -87,13 +88,22 @@ class UpdateWorkTime extends FluxAction
                 ->where('id', '!=', $workTime->id)
                 ->get()
                 ->each(function (WorkTime $workTime): void {
-                    $workTime->ended_at = now()->toDateTimeString();
+                    if ($workTime->is_daily_work_time && ! $workTime->is_pause) {
+                        // Another open work day is closed here, the action would cascade back
+                        $workTime->ended_at ??= now();
+                        $workTime->is_locked = true;
+                        $workTime->save();
+
+                        return;
+                    }
+
+                    $workTime->ended_at ??= now()->toDateTimeString();
                     $workTime->is_locked = true;
                     UpdateWorkTime::make($workTime->toArray())->execute();
                 });
         }
 
-        if ($this->data['is_locked']) {
+        if ($workTime->is_locked) {
             $workTime->total_time_ms =
                 bcsub(
                     $workTime->started_at->diffInMilliseconds($workTime->ended_at),

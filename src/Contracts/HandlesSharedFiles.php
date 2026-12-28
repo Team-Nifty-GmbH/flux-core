@@ -2,7 +2,7 @@
 
 namespace FluxErp\Contracts;
 
-use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Illuminate\Http\UploadedFile;
 
 interface HandlesSharedFiles
 {
@@ -15,7 +15,7 @@ interface HandlesSharedFiles
     public static function supportsMultiple(): bool;
 
     /**
-     * @param  TemporaryUploadedFile[]  $files
+     * @param  UploadedFile[]  $files
      * @return string|null redirect url after successful handling
      */
     public function handleSharedFiles(array $files): ?string;

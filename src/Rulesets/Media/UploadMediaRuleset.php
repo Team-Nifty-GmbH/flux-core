@@ -33,8 +33,7 @@ class UploadMediaRuleset extends FluxRuleset
             'file_name' => 'sometimes|required|string|max:255',
             'mime_type' => 'nullable|string|max:255',
             'disk' => [
-                'sometimes',
-                'required',
+                'nullable',
                 'string',
                 'max:255',
                 Rule::in(array_keys(config('filesystems.disks'))),

@@ -1,9 +1,13 @@
 <?php
 
+use FluxErp\Models\Address;
 use FluxErp\Models\Calendar;
 use FluxErp\Models\CalendarEvent;
+use FluxErp\Models\Contact;
 use FluxErp\Models\Pivots\Calendarable;
+use FluxErp\Models\Task;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 function createCalendarWithOwner(array $attributes = []): Calendar
 {
@@ -647,4 +651,100 @@ test('calendar uses the locale data of the user language', function (): void {
     expect($moreLinkText)
         ->toContain('weitere')
         ->not->toContain('more');
+});
+
+test('calendar entries show titles as text and keep state badges', function (): void {
+    $title = 'Müller & Söhne <b>Aufbau</b> &amp;';
+    $start = Carbon::now()->startOfMonth()->addDays(9)->setTime(10, 0);
+
+    $calendar = createCalendarWithOwner(['name' => 'Büro & <i>Lager</i>']);
+    CalendarEvent::factory()->create([
+        'calendar_id' => $calendar->getKey(),
+        'title' => $title,
+        'start' => $start,
+        'end' => $start->copy()->addHour(),
+        'is_all_day' => false,
+        'repeat' => null,
+        'extended_props' => ['appendTitle' => '<b>A & B</b>'],
+    ]);
+    $task = Task::factory()->create([
+        'name' => 'Task ' . $title,
+        'start_date' => $start->copy()->addDay(),
+        'due_date' => $start->copy()->addDay(),
+    ]);
+    $address = Address::factory()->create([
+        'contact_id' => Contact::factory()->create()->getKey(),
+        'company' => null,
+        'firstname' => 'Jörg <u>',
+        'lastname' => 'Groß & Klein',
+        'date_of_birth' => $start->copy()->addDays(2)->subYears(40),
+    ]);
+    $expectedTitles = json_encode([$title, $task->name, $address->name . ' (40)']);
+
+    $page = visitCalendar();
+
+    $result = $page->script(<<<JS
+        () => new Promise((resolve) => {
+            const expectedTitles = {$expectedTitles};
+            const started = Date.now();
+            const check = () => {
+                const entries = [
+                    ...document.querySelectorAll('[calendar] span.truncate'),
+                ].map((title) => {
+                    const appended = title.parentNode.parentNode.querySelector(
+                        '.shrink-0.mr-1',
+                    );
+
+                    return {
+                        title: title.textContent,
+                        titleElements: [...title.children].map(
+                            (element) => element.className,
+                        ),
+                        appended: appended?.textContent.trim() ?? null,
+                        appendedElements: appended?.childElementCount ?? 0,
+                    };
+                });
+
+                const isComplete = expectedTitles.every((expected) =>
+                    entries.some((entry) => entry.title === expected),
+                );
+
+                if (!isComplete && Date.now() - started < 15000) {
+                    setTimeout(check, 200);
+
+                    return;
+                }
+
+                resolve({
+                    entries: entries,
+                    calendars: [
+                        ...document.querySelectorAll('.tree .truncate'),
+                    ].map((name) => name.textContent),
+                });
+            };
+            check();
+        })
+    JS);
+
+    $entries = collect(data_get($result, 'entries'))->keyBy('title');
+
+    expect($entries->get($title))->toBe([
+        'title' => $title,
+        'titleElements' => [],
+        'appended' => '<b>A & B</b>',
+        'appendedElements' => 0,
+    ])
+        ->and($entries->get($task->name))->toBe([
+            'title' => $task->name,
+            'titleElements' => [],
+            'appended' => __(Str::headline($task->state->__toString())),
+            'appendedElements' => 1,
+        ])
+        ->and($entries->get($address->name . ' (40)'))->toBe([
+            'title' => $address->name . ' (40)',
+            'titleElements' => ['ph ph-gift mr-1'],
+            'appended' => null,
+            'appendedElements' => 0,
+        ])
+        ->and(data_get($result, 'calendars'))->toContain('Büro & <i>Lager</i>');
 });

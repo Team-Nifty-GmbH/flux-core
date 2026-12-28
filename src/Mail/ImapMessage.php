@@ -25,6 +25,7 @@ readonly class ImapMessage
         public bool $isSeen,
         public array $flags,
         public array $attachments,
+        public ?string $authenticationResults = null,
     ) {}
 
     public static function fromImapMessage(Message $message, bool $withBody = true): ImapMessage
@@ -74,7 +75,18 @@ readonly class ImapMessage
             isSeen: $message->hasFlag('seen'),
             flags: $message->getFlags()->toArray(),
             attachments: $attachments,
+            authenticationResults: static::toUtf8(static::authenticationResults($message->getHeader()?->raw)),
         );
+    }
+
+    // The receiving server puts its own result on top, everything below may come from the sender.
+    protected static function authenticationResults(?string $header): ?string
+    {
+        if (! preg_match('/^Authentication-Results:((?:.*)(?:\R[ \t].*)*)/mi', $header ?? '', $matches)) {
+            return null;
+        }
+
+        return Str::squish($matches[1]) ?: null;
     }
 
     protected static function toUtf8(mixed $value): mixed

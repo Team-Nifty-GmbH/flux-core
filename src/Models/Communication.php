@@ -5,7 +5,9 @@ namespace FluxErp\Models;
 use FluxErp\Contracts\OffersPrinting;
 use FluxErp\Contracts\Targetable;
 use FluxErp\Enums\CommunicationTypeEnum;
+use FluxErp\Jobs\AssignOrderToCommunicationJob;
 use FluxErp\Models\Pivots\Communicatable;
+use FluxErp\Support\MediaLibrary\MediaAccess;
 use FluxErp\Support\Scout\ScoutCustomize;
 use FluxErp\Traits\Model\HasDefaultTargetableColumns;
 use FluxErp\Traits\Model\HasPackageFactory;
@@ -15,6 +17,7 @@ use FluxErp\Traits\Model\HasUuid;
 use FluxErp\Traits\Model\InteractsWithMedia;
 use FluxErp\Traits\Model\LogsActivity;
 use FluxErp\Traits\Model\Printable;
+use FluxErp\Traits\Model\ReadableInSearch;
 use FluxErp\Traits\Model\SoftDeletes;
 use FluxErp\Traits\Scout\Searchable;
 use FluxErp\View\Printing\Communication\CommunicationView;
@@ -27,12 +30,15 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Meilisearch\Endpoints\Indexes;
+use Meilisearch\Exceptions\CommunicationException;
+use Meilisearch\Search\SearchResult;
+use Psr\Http\Client\ClientExceptionInterface;
 use Spatie\MediaLibrary\HasMedia;
 
 class Communication extends FluxModel implements HasMedia, OffersPrinting, Targetable
 {
     use HasDefaultTargetableColumns, HasPackageFactory, HasTags, HasUserModification, HasUuid, InteractsWithMedia,
-        LogsActivity, Printable, Searchable, SoftDeletes;
+        LogsActivity, Printable, ReadableInSearch, Searchable, SoftDeletes;
 
     protected static function booted(): void
     {
@@ -132,6 +138,62 @@ class Communication extends FluxModel implements HasMedia, OffersPrinting, Targe
     }
 
     // Public methods
+    /**
+     * A mail is read in the list of all mails, in the mail accounts of the user and on every record it is linked to.
+     */
+    public function allowsMediaAccess(): bool
+    {
+        if (user_can_access_route('contacts.communications')) {
+            return true;
+        }
+
+        if (
+            $this->mail_account_id
+            && user_can_access_route('mail')
+            && auth()->user()->mailAccounts()->whereKey($this->mail_account_id)->exists()
+        ) {
+            return true;
+        }
+
+        return $this->communicatables()
+            ->whereNot('communicatable_type', morph_alias(Communication::class))
+            ->get(['communicatable_type', 'communicatable_id'])
+            ->contains(fn (Communicatable $link): bool => resolve_static(
+                MediaAccess::class,
+                'allowsRecord',
+                ['modelType' => $link->communicatable_type, 'modelId' => $link->communicatable_id]
+            ));
+    }
+
+    public function assignOrderBySubject(): void
+    {
+        if (config('scout.driver') !== 'meilisearch' || blank($this->subject)) {
+            return;
+        }
+
+        resolve_static(
+            Order::class,
+            'search',
+            [
+                'query' => $this->subject,
+                'callback' => fn (
+                    Indexes $meilisearch,
+                    string $query,
+                    array $options
+                ): SearchResult => $meilisearch->search(
+                    $query,
+                    array_merge(
+                        ['attributesToSearchOn' => ['invoice_number', 'order_number', 'commission']],
+                        $options
+                    )
+                ),
+            ]
+        )
+            ->first()
+            ?->communications()
+            ->syncWithoutDetaching([$this->getKey()]);
+    }
+
     public function autoAssign(string $type, array|string $matchAgainst): void
     {
         $matchAgainst = Arr::wrap($matchAgainst);
@@ -168,24 +230,16 @@ class Communication extends FluxModel implements HasMedia, OffersPrinting, Targe
             }
         }
 
-        if (is_string($this->subject) && ! empty($this->subject) && $type === 'email') {
-            // The mail counts more than its link to an order: an unreachable search engine is reported, the mail stays.
-            $order = rescue(fn () => resolve_static(
-                Order::class,
-                'search',
-                [
-                    'query' => $this->subject,
-                    'callback' => function (Indexes $meilisearch, string $query, array $options) {
-                        return $meilisearch->search(
-                            $query,
-                            $options + ['attributesToSearchOn' => ['invoice_number', 'order_number', 'commission']]
-                        );
-                    },
-                ]
-            )
-                ->first());
+        if ($type === 'email') {
+            try {
+                $this->assignOrderBySubject();
+            } catch (ClientExceptionInterface|CommunicationException $exception) {
+                report($exception);
 
-            $order?->communications()->attach($this->id);
+                AssignOrderToCommunicationJob::dispatch($this)
+                    ->delay(now()->addMinute())
+                    ->afterCommit();
+            }
         }
     }
 
@@ -210,6 +264,11 @@ class Communication extends FluxModel implements HasMedia, OffersPrinting, Targe
 
         $this->addMediaCollection('attachments')
             ->useDisk('local');
+    }
+
+    public function storesMediaPrivately(): bool
+    {
+        return true;
     }
 
     public function toSearchableArray(): array
@@ -270,5 +329,24 @@ class Communication extends FluxModel implements HasMedia, OffersPrinting, Targe
             'text_body',
             'html_body',
         ];
+    }
+
+    // Calls, letters and mails without an account belong to nobody in particular
+    protected function scopeReadable(Builder $query): void
+    {
+        $user = auth()->user();
+
+        $query->where(fn (Builder $query) => $query
+            ->whereNull($this->qualifyColumn('mail_account_id'))
+            ->when(
+                $user && method_exists($user, 'mailAccounts'),
+                fn (Builder $query) => $query->orWhereIn(
+                    $this->qualifyColumn('mail_account_id'),
+                    $user->mailAccounts()->select(
+                        $user->mailAccounts()->getRelated()->getQualifiedKeyName()
+                    )
+                )
+            )
+        );
     }
 }
