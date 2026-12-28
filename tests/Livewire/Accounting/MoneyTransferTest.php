@@ -3,12 +3,14 @@
 use FluxErp\Actions\PaymentRun\CreatePaymentRun;
 use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Enums\PaymentRunTypeEnum;
+use FluxErp\Livewire\Accounting\DirectDebit;
 use FluxErp\Livewire\Accounting\MoneyTransfer;
 use FluxErp\Models\Address;
 use FluxErp\Models\Contact;
 use FluxErp\Models\Currency;
 use FluxErp\Models\Order;
 use FluxErp\Models\OrderType;
+use FluxErp\Models\PaymentRun;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
 use FluxErp\States\Order\PaymentState\InOpenPaymentRun;
@@ -115,4 +117,89 @@ test('an overpaid invoice moves into the payment run when the run is created', f
         ->execute();
 
     expect($this->order->refresh()->payment_state)->toBeInstanceOf(InOpenPaymentRun::class);
+});
+
+test('lists a partially paid invoice for direct debit with its open balance', function (): void {
+    Order::query()
+        ->whereKey($this->order->getKey())
+        ->update([
+            'invoice_number' => 'RE-PARTIAL',
+            'total_gross_price' => 404.12,
+            'balance' => 100,
+            'payment_state' => PartialPaid::$name,
+        ]);
+
+    $data = Livewire::test(DirectDebit::class)
+        ->call('loadData')
+        ->assertOk()
+        ->instance()
+        ->getDataForTesting();
+
+    expect(collect(data_get($data, 'data'))->pluck('id')->all())->toBe([$this->order->getKey()]);
+});
+
+test('lists a partially paid credit for money transfer', function (): void {
+    Order::query()
+        ->whereKey($this->order->getKey())
+        ->update([
+            'invoice_number' => 'RE-PARTIAL',
+            'total_gross_price' => -404.12,
+            'balance' => -100,
+            'payment_state' => PartialPaid::$name,
+        ]);
+
+    $data = Livewire::test(MoneyTransfer::class)
+        ->call('loadData')
+        ->assertOk()
+        ->instance()
+        ->getDataForTesting();
+
+    expect(collect(data_get($data, 'data'))->pluck('id')->all())->toBe([$this->order->getKey()]);
+});
+
+test('does not list an invoice that is in an active payment run', function (): void {
+    Order::query()
+        ->whereKey($this->order->getKey())
+        ->update([
+            'invoice_number' => 'RE-PARTIAL',
+            'total_gross_price' => 404.12,
+            'balance' => 100,
+            'payment_state' => PartialPaid::$name,
+        ]);
+
+    PaymentRun::query()
+        ->create(['payment_run_type_enum' => 'direct_debit', 'state' => 'pending'])
+        ->orders()
+        ->attach($this->order->getKey(), ['amount' => 404.12]);
+
+    $data = Livewire::test(DirectDebit::class)
+        ->call('loadData')
+        ->assertOk()
+        ->instance()
+        ->getDataForTesting();
+
+    expect(data_get($data, 'data'))->toBeEmpty();
+});
+
+test('lists an invoice whose collection in a payment run was booked', function (): void {
+    Order::query()
+        ->whereKey($this->order->getKey())
+        ->update([
+            'invoice_number' => 'RE-RETURNED',
+            'total_gross_price' => 404.12,
+            'balance' => 404.12,
+        ]);
+
+    PaymentRun::query()
+        ->create(['payment_run_type_enum' => 'direct_debit', 'state' => 'pending'])
+        ->orders()
+        ->attach($this->order->getKey(), ['amount' => 404.12, 'is_settled' => true]);
+
+    $data = Livewire::test(DirectDebit::class)
+        ->call('loadData')
+        ->assertOk()
+        ->instance()
+        ->getDataForTesting();
+
+    expect(collect(data_get($data, 'data'))->pluck('id')->all())->toBe([$this->order->getKey()]);
 });

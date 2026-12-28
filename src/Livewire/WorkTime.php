@@ -62,6 +62,7 @@ class WorkTime extends Component
             ->where('is_daily_work_time', true)
             ->where('is_pause', false)
             ->where('is_locked', false)
+            ->whereNull('ended_at')
             ->first() ?? []);
 
         $this->dailyWorkTimePause->reset();
@@ -70,12 +71,15 @@ class WorkTime extends Component
             ->where('is_daily_work_time', true)
             ->where('is_pause', true)
             ->where('is_locked', false)
+            ->whereNull('ended_at')
             ->first() ?? []);
     }
 
     #[Renderless]
     public function continue(WorkTimeModel $workTime): bool
     {
+        abort_unless($workTime->user_id === auth()->id(), 403);
+
         $this->workTime->fill($workTime);
         $this->workTime->ended_at = null;
 
@@ -94,6 +98,8 @@ class WorkTime extends Component
     #[Renderless]
     public function edit(WorkTimeModel $workTime): void
     {
+        abort_unless($workTime->user_id === auth()->id(), 403);
+
         $this->workTime->reset();
         $this->workTime->fill($workTime);
 
@@ -105,6 +111,8 @@ class WorkTime extends Component
     #[Renderless]
     public function pause(WorkTimeModel $workTime): bool
     {
+        abort_unless($workTime->user_id === auth()->id(), 403);
+
         $this->workTime->fill($workTime);
         $this->workTime->ended_at = now()->toDateTimeString();
 
@@ -123,9 +131,6 @@ class WorkTime extends Component
     #[Renderless]
     public function recordSelected(array $data): void
     {
-        unset($data['id']);
-        $this->workTime->fill($data);
-
         $this->workTime->name = data_get($data, 'label') ?? data_get($data, 'name');
         $this->workTime->description = data_get($data, 'description');
         $this->workTime->contact_id = data_get($data, 'contact_id');
@@ -193,7 +198,15 @@ class WorkTime extends Component
             }
         }
 
-        $this->workTime->fill($data ?? []);
+        $this->workTime->fill(Arr::only($data ?? [], [
+            'contact_id',
+            'work_time_type_id',
+            'trackable_type',
+            'trackable_id',
+            'name',
+            'description',
+            'is_billable',
+        ]));
 
         $this->js(<<<'JS'
             $tsui.open.modal('work-time-modal');
@@ -203,6 +216,8 @@ class WorkTime extends Component
     #[Renderless]
     public function stop(WorkTimeModel $workTime): bool
     {
+        abort_unless($workTime->user_id === auth()->id(), 403);
+
         $this->workTime->fill($workTime);
         $this->workTime->ended_at = now()->toDateTimeString();
         $this->workTime->is_locked = true;

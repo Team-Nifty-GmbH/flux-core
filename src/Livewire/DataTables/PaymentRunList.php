@@ -2,14 +2,12 @@
 
 namespace FluxErp\Livewire\DataTables;
 
-use FluxErp\Actions\Order\UpdateLockedOrder;
 use FluxErp\Livewire\Forms\PaymentRunForm;
 use FluxErp\Models\BankConnection;
-use FluxErp\Models\Order;
 use FluxErp\Models\PaymentRun;
-use FluxErp\States\Order\PaymentState\Open;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Renderless;
 use Spatie\Permission\Exceptions\UnauthorizedException;
 use TeamNiftyGmbH\DataTable\Htmlables\DataTableButton;
@@ -26,6 +24,9 @@ class PaymentRunList extends BaseDataTable
     ];
 
     public ?string $includeBefore = 'flux::livewire.accounting.payment-run.include-before';
+
+    #[Locked]
+    public bool $isSentToBank = false;
 
     public PaymentRunForm $paymentRunForm;
 
@@ -99,25 +100,17 @@ class PaymentRunList extends BaseDataTable
         $paymentRun = resolve_static(PaymentRun::class, 'query')
             ->whereKey($paymentRunId)
             ->first();
-        $order = resolve_static(Order::class, 'query')
-            ->select(['id', 'payment_state'])
-            ->whereKey($id)
-            ->first();
 
-        $paymentRun->orders()->detach($id);
+        if ($paymentRun->isSentToBank()) {
+            $this->toast()
+                ->error(__('The payment run was already sent to the bank.'))
+                ->send();
 
-        if ($order?->payment_state->canTransitionTo(Open::class)) {
-            try {
-                UpdateLockedOrder::make([
-                    'id' => $order->getKey(),
-                    'payment_state' => Open::$name,
-                ])
-                    ->validate()
-                    ->execute();
-            } catch (ValidationException|UnauthorizedException $e) {
-                exception_to_notifications($e, $this);
-            }
+            return false;
         }
+
+        // The pivot takes the order out of its payment run state
+        $paymentRun->orders()->detach($id);
 
         $paymentRun = resolve_static(PaymentRun::class, 'query')
             ->whereKey($paymentRunId)
@@ -150,6 +143,7 @@ class PaymentRunList extends BaseDataTable
                     ->withPivot('amount'),
             ]);
 
+        $this->isSentToBank = $paymentRun->isSentToBank();
         $this->paymentRunForm->fill($paymentRun);
         $this->paymentRunForm->orders = $paymentRun->orders->toArray();
     }

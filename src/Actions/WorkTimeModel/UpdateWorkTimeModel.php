@@ -6,6 +6,7 @@ use FluxErp\Actions\FluxAction;
 use FluxErp\Models\WorkTimeModel;
 use FluxErp\Rulesets\WorkTimeModel\UpdateWorkTimeModelRuleset;
 use Illuminate\Support\Arr;
+use Illuminate\Validation\ValidationException;
 
 class UpdateWorkTimeModel extends FluxAction
 {
@@ -62,9 +63,40 @@ class UpdateWorkTimeModel extends FluxAction
             $this->data = array_merge($this->data, [
                 'weekly_hours' => 0,
                 'cycle_weeks' => 1,
-                'work_days_per_week' => null,
                 'max_overtime_hours' => null,
             ]);
+        }
+    }
+
+    protected function validateData(): void
+    {
+        parent::validateData();
+
+        $errors = [];
+
+        $workTimeModel = resolve_static(WorkTimeModel::class, 'query')
+            ->whereKey($this->getData('id'))
+            ->first(['id', 'work_days_per_week', 'has_flexible_work_days'])
+            ->fill(Arr::only($this->getData(), ['work_days_per_week', 'has_flexible_work_days']));
+
+        if ($workTimeModel->has_flexible_work_days && ! $workTimeModel->work_days_per_week) {
+            $errors['work_days_per_week'] = [
+                __('validation.required', ['attribute' => __('Work Days Per Week')]),
+            ];
+        }
+
+        foreach ($this->getData('break_rules') ?? [] as $index => $breakRule) {
+            // A break of 100 percent or more would leave no work time
+            if (data_get($breakRule, 'is_percentage')
+                && bccomp(data_get($breakRule, 'value'), 100) !== -1
+            ) {
+                $errors['break_rules.' . $index . '.value'] = ['A break in percent must be less than 100.'];
+            }
+        }
+
+        if ($errors) {
+            throw ValidationException::withMessages($errors)
+                ->errorBag('updateWorkTimeModel');
         }
     }
 }

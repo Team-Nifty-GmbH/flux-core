@@ -20,6 +20,7 @@ use Illuminate\Notifications\Channels\BroadcastChannel;
 use Illuminate\Notifications\Channels\DatabaseChannel;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -85,6 +86,19 @@ test('renders successfully', function (): void {
         ->assertSet('printView', array_keys($this->order->resolvePrintViews())[0])
         ->assertSet('signature.stagedFiles', [])
         ->assertSet('signature.id', null);
+});
+
+test('the signature page renders with its layout', function (): void {
+    $this->withoutVite();
+    auth()->logout();
+
+    $this->get(URL::signedRoute('signature.public', [
+        'uuid' => $this->order->uuid,
+        'model' => $this->order->getMorphClass(),
+        'print-view' => array_keys($this->order->resolvePrintViews())[0],
+    ]))
+        ->assertOk()
+        ->assertSee(__('Sign here'));
 });
 
 test('upload signature', function (): void {

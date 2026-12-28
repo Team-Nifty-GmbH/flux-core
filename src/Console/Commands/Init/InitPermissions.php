@@ -8,6 +8,7 @@ use FluxErp\Contracts\OffersPrinting;
 use FluxErp\Facades\Action;
 use FluxErp\Facades\Widget;
 use FluxErp\Http\Controllers\Controller;
+use FluxErp\Http\Middleware\SearchModelPermission;
 use FluxErp\Models\Permission;
 use FluxErp\Models\Role;
 use FluxErp\Notifications\NewActionPermissionsNotification;
@@ -56,6 +57,7 @@ class InitPermissions extends Command
         $this->registerActionPermission('token');
         $this->registerModelGetPermission();
         $this->registerRoutePermissions();
+        $this->registerSearchPermissions();
         $this->registerWidgetPermissions();
         $this->registerTabPermissions();
         $this->registerPrintPermissions();
@@ -204,6 +206,28 @@ class InitPermissions extends Command
         $this->info('Permissions initiated!');
     }
 
+    protected function registerSearchPermissions(): void
+    {
+        $this->info('Registering search permissions…');
+        $id = $this->keepPermission(resolve_static(SearchModelPermission::class, 'personnelDataPermission'));
+
+        if (array_key_exists($id, $this->preexistingPermissions)) {
+            return;
+        }
+
+        // roles that open the personnel file keep reading personnel data through the search
+        $employeePermission = route_to_permission('human-resources.employees.id', false);
+        if (! $employeePermission) {
+            return;
+        }
+
+        resolve_static(Role::class, 'query')
+            ->where('guard_name', 'web')
+            ->whereRelation('permissions', 'name', $employeePermission)
+            ->get()
+            ->each(fn (Role $role): Role => $role->givePermissionTo($id));
+    }
+
     protected function registerWidgetPermissions(): void
     {
         $this->info('Registering widget permissions…');
@@ -285,8 +309,10 @@ class InitPermissions extends Command
             return false;
         }
 
-        return str_starts_with($path, base_path('vendor'))
-            && ! str_starts_with($path, base_path('vendor/team-nifty-gmbh/flux-erp'));
+        $vendorPath = realpath(base_path('vendor')) ?: base_path('vendor');
+
+        return str_starts_with($path, $vendorPath . '/')
+            && ! str_starts_with($path, $vendorPath . '/team-nifty-gmbh/flux-erp/');
     }
 
     /**

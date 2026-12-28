@@ -528,8 +528,8 @@
                                 </div>
                                 <div class="text-sm">
                                     <p
-                                        class="truncate first-line:font-semibold"
-                                        x-html="
+                                        class="overflow-hidden text-ellipsis whitespace-pre first-line:font-semibold"
+                                        x-text="
                                             [
                                                 $wire.order.address_invoice
                                                     ?.company,
@@ -557,7 +557,7 @@
                                                     ?.country?.name,
                                             ]
                                                 .filter(Boolean)
-                                                .join('<br>')
+                                                .join('\n')
                                         "
                                     ></p>
                                 </div>
@@ -631,8 +631,8 @@
                                         }"
                                     >
                                         <p
-                                            class="truncate first-line:font-semibold"
-                                            x-html="
+                                            class="overflow-hidden text-ellipsis whitespace-pre first-line:font-semibold"
+                                            x-text="
                                                 [
                                                     $wire.order.address_delivery
                                                         ?.company,
@@ -664,7 +664,7 @@
                                                         ?.country?.name,
                                                 ]
                                                     .filter(Boolean)
-                                                    .join('<br>')
+                                                    .join('\n')
                                             "
                                         ></p>
                                     </div>
@@ -1095,7 +1095,7 @@
 
                                                             <div>
                                                                 <span
-                                                                    x-html="
+                                                                    x-text="
                                                                         discount.name
                                                                     "
                                                                 ></span>

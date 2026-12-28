@@ -350,3 +350,27 @@ test('cannot start a second daily pause while one is still running', function ()
             ->count()
     )->toBe(1);
 });
+
+test('an ended but unlocked work day and pause are not loaded as running', function (): void {
+    $workDay = app(WorkTimeModel::class)->create([
+        'user_id' => $this->user->getKey(),
+        'started_at' => now()->subDay()->setTime(8, 0),
+        'ended_at' => now()->subDay()->setTime(16, 0),
+        'is_daily_work_time' => true,
+        'is_pause' => false,
+        'is_locked' => false,
+    ]);
+    app(WorkTimeModel::class)->create([
+        'user_id' => $this->user->getKey(),
+        'parent_id' => $workDay->getKey(),
+        'started_at' => now()->subDay()->setTime(12, 0),
+        'ended_at' => now()->subDay()->setTime(12, 30),
+        'is_daily_work_time' => true,
+        'is_pause' => true,
+        'is_locked' => false,
+    ]);
+
+    Livewire::test(WorkTime::class)
+        ->assertSet('dailyWorkTime.id', null)
+        ->assertSet('dailyWorkTimePause.id', null);
+});

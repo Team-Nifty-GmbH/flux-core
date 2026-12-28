@@ -661,3 +661,105 @@ test('runs a schedule without timezone in app timezone as before', function (): 
         ->and($schedule->refresh()->due_at->toDateTimeString())->toBe('2026-07-16 06:00:00')
         ->and($schedule->timezone)->toBeNull();
 });
+
+function createScheduleWithTimeConstraint(string $timeConstraint, array $window, array $attributes = []): Schedule
+{
+    return resolve_static(Schedule::class, 'query')->create(array_merge([
+        'name' => 'Time Window Schedule',
+        'class' => ScheduleRunTestInvokable::class,
+        'type' => RepeatableTypeEnum::Invokable,
+        'cron' => [
+            'methods' => [
+                'basic' => 'hourlyAt',
+                'dayConstraint' => 'weekdays',
+                'timeConstraint' => $timeConstraint,
+            ],
+            'parameters' => [
+                'basic' => [30],
+                'dayConstraint' => [],
+                'timeConstraint' => $window,
+            ],
+        ],
+        'is_active' => true,
+    ], $attributes));
+}
+
+test('moves due_at to the next tick inside the between window', function (): void {
+    ScheduleRunTestInvokable::$invocationCount = 0;
+    // Friday 16:30, the last tick inside 08:00 to 17:00.
+    $this->travelTo(Carbon::create(2026, 12, 18, 16, 30, 0));
+
+    $schedule = createScheduleWithTimeConstraint('between', ['08:00', '17:00'], ['due_at' => now()]);
+
+    $this->artisan('schedule:run');
+
+    expect(ScheduleRunTestInvokable::$invocationCount)->toBe(1)
+        ->and($schedule->refresh()->due_at->toDateTimeString())->toBe('2026-12-21 08:30:00');
+});
+
+test('does not catch up a due_at outside the between window on a weekend', function (): void {
+    ScheduleRunTestInvokable::$invocationCount = 0;
+    // Saturday 08:00, due_at still points at the Friday 17:30 tick outside the window.
+    $this->travelTo(Carbon::create(2026, 12, 19, 8, 0, 0));
+
+    $schedule = createScheduleWithTimeConstraint(
+        'between',
+        ['08:00', '17:00'],
+        ['due_at' => Carbon::create(2026, 12, 18, 17, 30, 0)]
+    );
+
+    $this->artisan('schedule:run');
+
+    expect(ScheduleRunTestInvokable::$invocationCount)->toBe(0)
+        ->and($schedule->refresh()->due_at->toDateTimeString())->toBe('2026-12-21 08:30:00');
+});
+
+test('does not run at the window start when due_at lies before the window', function (): void {
+    ScheduleRunTestInvokable::$invocationCount = 0;
+    // Monday 08:00, due_at points at the 00:30 tick before the window.
+    $this->travelTo(Carbon::create(2026, 12, 21, 8, 0, 0));
+
+    $schedule = createScheduleWithTimeConstraint(
+        'between',
+        ['08:00', '17:00'],
+        ['due_at' => Carbon::create(2026, 12, 21, 0, 30, 0)]
+    );
+
+    $this->artisan('schedule:run');
+
+    expect(ScheduleRunTestInvokable::$invocationCount)->toBe(0)
+        ->and($schedule->refresh()->due_at->toDateTimeString())->toBe('2026-12-21 08:30:00');
+
+    $this->app->forgetInstance(Illuminate\Console\Scheduling\Schedule::class);
+    $this->travelTo(Carbon::create(2026, 12, 21, 8, 30, 0));
+
+    $this->artisan('schedule:run');
+
+    expect(ScheduleRunTestInvokable::$invocationCount)->toBe(1)
+        ->and($schedule->refresh()->due_at->toDateTimeString())->toBe('2026-12-21 09:30:00');
+});
+
+test('moves due_at past the unlessBetween window', function (): void {
+    ScheduleRunTestInvokable::$invocationCount = 0;
+    $this->travelTo(Carbon::create(2026, 12, 21, 11, 30, 0));
+
+    $schedule = createScheduleWithTimeConstraint('unlessBetween', ['12:00', '13:00'], ['due_at' => now()]);
+
+    $this->artisan('schedule:run');
+
+    expect(ScheduleRunTestInvokable::$invocationCount)->toBe(1)
+        ->and($schedule->refresh()->due_at->toDateTimeString())->toBe('2026-12-21 13:30:00');
+});
+
+test('moves due_at past a between window spanning midnight', function (): void {
+    ScheduleRunTestInvokable::$invocationCount = 0;
+    // Friday 02:30, window 22:00 to 03:00: next ticks inside are Friday 22:30 and later.
+    $this->travelTo(Carbon::create(2026, 12, 18, 2, 30, 0));
+
+    $schedule = createScheduleWithTimeConstraint('between', ['22:00', '03:00'], ['due_at' => now()]);
+
+    $this->artisan('schedule:run');
+
+    expect(ScheduleRunTestInvokable::$invocationCount)->toBe(1)
+        ->and($schedule->refresh()->due_at->toDateTimeString())->toBe('2026-12-18 22:30:00');
+});

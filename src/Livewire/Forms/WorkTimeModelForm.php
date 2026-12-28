@@ -15,9 +15,13 @@ class WorkTimeModelForm extends FluxForm
 
     public ?float $annual_vacation_days = null;
 
+    public ?array $break_rules = [];
+
     public ?int $cycle_weeks = 1;
 
     public bool $has_fixed_hours = true;
+
+    public bool $has_flexible_work_days = false;
 
     #[Locked]
     public ?int $id = null;

@@ -6,6 +6,7 @@ use FluxErp\Models\User;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\View\Factory;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Modelable;
@@ -71,7 +72,7 @@ abstract class Activities extends Component
 
     protected function mapActivity(Activity $item): array
     {
-        $itemArray = $item->toArray();
+        $itemArray = Arr::except($item->toArray(), 'attribute_changes');
         $itemArray['causer']['name'] = $item->causer?->getLabel() ?: __('Unknown');
         $itemArray['causer']['avatar_url'] = $item->causer?->getAvatarUrl() ?: Icon::make('user')->getUrl();
         $itemArray['event'] = __($item->event);
@@ -87,6 +88,7 @@ abstract class Activities extends Component
             }
 
             $changes[$changeKey] = collect($changes[$changeKey])
+                ->except(encrypted_attributes(app($this->modelType)))
                 ->mapWithKeys(fn (mixed $value, string $key) => [__(Str::headline($key)) => $value])
                 ->toArray();
         }

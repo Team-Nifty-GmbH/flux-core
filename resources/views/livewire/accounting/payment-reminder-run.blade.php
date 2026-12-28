@@ -11,7 +11,8 @@
                     icon="paper-airplane"
                     size="sm"
                     loading="sendSelected"
-                    x-on:click="$wire.sendSelected()"
+                    wire:click="sendSelected()"
+                    wire:flux-confirm.type.warning="{{ __('Send payment reminders|The payment reminders for the selected invoices are sent now. This cannot be undone.|Cancel|Send') }}"
                     x-bind:disabled="!($wire.selectedOrders || []).length"
                 />
             </div>
@@ -161,6 +162,7 @@
                                     size="sm"
                                     loading="sendGroup('{{ $group['key'] }}')"
                                     wire:click="sendGroup('{{ $group['key'] }}')"
+                                    wire:flux-confirm.type.warning="{{ __('Send payment reminders|The payment reminders for this group are sent now. This cannot be undone.|Cancel|Send') }}"
                                 />
                             </div>
                         </div>
@@ -243,6 +245,7 @@
         @if ($previewSrc)
             <iframe
                 src="{{ $previewSrc }}"
+                title="{{ __('Preview') }}"
                 class="h-[85vh] w-full rounded-lg border-0"
             ></iframe>
         @endif

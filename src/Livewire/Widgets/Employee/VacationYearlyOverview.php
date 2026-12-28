@@ -123,25 +123,17 @@ class VacationYearlyOverview extends Component
                     $query->where('affects_vacation', true);
                 })
                 ->get()
-                ->sum(function (AbsenceRequest $absenceRequest) use ($yearStart, $yearEnd, $employee) {
+                ->sum(function (AbsenceRequest $absenceRequest) use ($employee, $yearStart, $yearEnd) {
+                    $absenceRequest->setRelation('employee', $employee);
                     $start = max($absenceRequest->start_date, $yearStart);
                     $end = min($absenceRequest->end_date, $yearEnd);
 
-                    $days = 0;
-                    $current = $start->copy();
-                    while ($current->lte($end)) {
-                        if ($employee->isWorkDay($current)) {
-                            $days += match ($absenceRequest->day_part?->value) {
-                                DayPartEnum::FullDay => 1,
-                                DayPartEnum::FirstHalf, DayPartEnum::SecondHalf => 0.5,
-                                default => 0,
-                            };
-                        }
-
-                        $current->addDay();
-                    }
-
-                    return $days;
+                    return $absenceRequest->getAffectedWorkDays($start, $end)->count()
+                        * match ($absenceRequest->day_part?->value) {
+                            DayPartEnum::FullDay => 1,
+                            DayPartEnum::FirstHalf, DayPartEnum::SecondHalf => 0.5,
+                            default => 0,
+                        };
                 });
 
             $adjustmentsDays = $employee->employeeBalanceAdjustments()

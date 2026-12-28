@@ -36,7 +36,7 @@ class CreateAbsenceRequestRuleset extends FluxRuleset
                 app(EnumRule::class, ['type' => AbsenceRequestDayPartEnum::class]),
             ],
             'start_date' => 'required|date',
-            'end_date' => 'required|date|after_or_equal:start',
+            'end_date' => 'required|date|after_or_equal:start_date',
             'start_time' => [
                 'required_if:day_part,time',
                 'exclude_unless:day_part,time',

@@ -76,19 +76,6 @@ class RevenuePurchasesProfitChart extends LineChart implements HasWidgetOptions
         $purchases->mergeLabels($keys);
         $profit->mergeLabels($keys);
 
-        // remove all values that are zero in all series
-        foreach ($keys as $key) {
-            $revenueValue = data_get($revenue->getCombinedData(), $key) ?? 0;
-            $purchasesValue = data_get($purchases->getCombinedData(), $key) ?? 0;
-            $profitValue = data_get($profit->getCombinedData(), $key) ?? 0;
-
-            if ($revenueValue === 0 && $purchasesValue === 0 && $profitValue === 0) {
-                $revenue->removeLabel($key);
-                $purchases->removeLabel($key);
-                $profit->removeLabel($key);
-            }
-        }
-
         $this->series = [
             [
                 'name' => __('Revenue'),

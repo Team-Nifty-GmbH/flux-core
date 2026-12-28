@@ -54,6 +54,8 @@ class UserForm extends FluxForm
 
     public ?string $name = null;
 
+    public ?bool $notification_popups = null;
+
     public ?int $parent_id = null;
 
     public ?string $password = null;

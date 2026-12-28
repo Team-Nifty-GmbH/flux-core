@@ -167,11 +167,11 @@ class Trend extends Metric
             $diff = $this->startingDate?->diffInDays($this->endingDate ?? now()->addCenturies(2));
 
             $unit = match (true) {
-                $this->startingDate?->isStartOfYear() && $diff > 92 => 'month',
-                $this->startingDate?->isStartOfQuarter() && $diff > 31 => 'week',
-                $this->startingDate?->isStartOfMonth() || $diff <= 31 => 'day',
+                $this->startingDate?->isStartOfYear() && $diff > 92 && $diff <= 1827 => 'month',
+                $this->startingDate?->isStartOfQuarter() && $diff > 31 && $diff <= 366 => 'week',
+                ($this->startingDate?->isStartOfMonth() && $diff <= 92) || $diff <= 31 => 'day',
                 $diff <= 92 => 'week',
-                $diff <= 365 => 'month',
+                $diff <= 365 || ($this->startingDate?->isStartOfMonth() && $diff <= 1827) => 'month',
                 default => 'year',
             };
         }

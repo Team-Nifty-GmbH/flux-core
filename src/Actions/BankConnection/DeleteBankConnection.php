@@ -5,6 +5,7 @@ namespace FluxErp\Actions\BankConnection;
 use FluxErp\Actions\FluxAction;
 use FluxErp\Models\BankConnection;
 use FluxErp\Rulesets\BankConnection\DeleteBankConnectionRuleset;
+use Illuminate\Validation\ValidationException;
 
 class DeleteBankConnection extends FluxAction
 {
@@ -24,5 +25,22 @@ class DeleteBankConnection extends FluxAction
             ->whereKey($this->data['id'])
             ->first()
             ->delete();
+    }
+
+    protected function validateData(): void
+    {
+        parent::validateData();
+
+        if (resolve_static(BankConnection::class, 'query')
+            ->whereKey($this->getData('id'))
+            ->where('is_cash_book', true)
+            ->whereHas('transactions')
+            ->exists()
+        ) {
+            throw ValidationException::withMessages([
+                'id' => ['A cash book with bookings cannot be deleted.'],
+            ])
+                ->errorBag('deleteBankConnection');
+        }
     }
 }

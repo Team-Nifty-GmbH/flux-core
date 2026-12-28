@@ -181,6 +181,16 @@ test('a sanctum role cannot mirror itself', function (): void {
     expect(Role::query()->where('name', 'Api Client')->exists())->toBeFalse();
 });
 
+test('a sanctum role can be created without naming the mirror switch', function (): void {
+    $role = CreateRole::make([
+        'name' => 'Api Client',
+        'guard_name' => 'sanctum',
+    ])->validate()->execute();
+
+    expect($role->guard_name)->toBe('sanctum')
+        ->and($role->has_sanctum_mirror)->toBeFalse();
+});
+
 test('the sanctum role is linked to the role it mirrors', function (): void {
     $role = CreateRole::make([
         'name' => 'Front Desk',

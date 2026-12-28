@@ -1,4 +1,6 @@
-import { getLocale } from './format.js';
+import { escapeHtml, getLocale } from './format.js';
+
+export { escapeHtml };
 
 export function formatFileSize(bytes) {
     const units = ['B', 'KB', 'MB', 'GB'];
@@ -18,20 +20,6 @@ export function formatFileSize(bytes) {
     }).format(size);
 
     return `${formatted} ${units[unit]}`;
-}
-
-export function escapeHtml(value) {
-    return String(value ?? '').replace(
-        /[&<>"']/g,
-        (character) =>
-            ({
-                '&': '&amp;',
-                '<': '&lt;',
-                '>': '&gt;',
-                '"': '&quot;',
-                "'": '&#039;',
-            })[character],
-    );
 }
 
 function parseAccept(accept) {

@@ -123,6 +123,29 @@ test('download media private media', function (): void {
     $download->assertDownload($media->file_name);
 });
 
+test('download media from a disk without local paths', function (): void {
+    useRemoteMediaDisk();
+    $media = $this->task
+        ->addMediaFromString('remote content')
+        ->usingFileName('remote file.txt')
+        ->toMediaCollection('test');
+
+    $this->user->givePermissionTo($this->permissions['download']);
+    Sanctum::actingAs($this->user, ['user']);
+
+    $download = $this->actingAs($this->user)->get('/api/media/private/' . $media->getKey());
+
+    $download->assertOk();
+    $download->assertDownload($media->file_name);
+    expect($media->disk)->toBe('remote')
+        ->and($download->streamedContent())->toBe('remote content');
+
+    $base64 = $this->actingAs($this->user)->get('/api/media/private/' . $media->getKey() . '?as=base64');
+
+    $base64->assertOk();
+    expect($base64->json('data'))->toBe(base64_encode('remote content'));
+});
+
 test('download media public route', function (): void {
     $fileName = Str::uuid()->toString() . '.png';
 

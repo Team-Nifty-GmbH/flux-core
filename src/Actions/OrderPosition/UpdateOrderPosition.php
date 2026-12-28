@@ -210,7 +210,7 @@ class UpdateOrderPosition extends FluxAction
             $orderPosition = resolve_static(OrderPosition::class, 'query')
                 ->whereKey($this->data['id'])
                 ->with([
-                    'order:id,contact_id,order_type_id,is_locked',
+                    'order:id,tenant_id,contact_id,order_type_id,is_locked',
                     'order.orderType:id,order_type_enum',
                     'origin:id,order_id,amount',
                     'origin.order:id,order_type_id',
@@ -222,6 +222,26 @@ class UpdateOrderPosition extends FluxAction
                 $errors += [
                     'is_locked' => ['Order is locked'],
                 ];
+            }
+
+            $targetOrderId = (int) $this->getData('order_id');
+
+            if ($targetOrderId && $targetOrderId !== (int) $orderPosition->order_id) {
+                $targetOrder = resolve_static(Order::class, 'query')
+                    ->whereKey($targetOrderId)
+                    ->first(['id', 'tenant_id', 'is_locked']);
+
+                if ($targetOrder?->is_locked) {
+                    $errors += [
+                        'is_locked' => ['Order is locked'],
+                    ];
+                }
+
+                if ($targetOrder && $targetOrder->tenant_id !== $orderPosition->order->tenant_id) {
+                    $errors += [
+                        'order_id' => ['Order belongs to another tenant'],
+                    ];
+                }
             }
 
             // Check if new parent causes a cycle

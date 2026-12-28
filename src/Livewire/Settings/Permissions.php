@@ -70,7 +70,7 @@ class Permissions extends RoleList
                 ->text(__('Edit permissions'))
                 ->color('indigo')
                 ->attributes([
-                    'x-cloak',
+                    'x-cloak' => true,
                     'x-show' => 'record.name !== \'Super Admin\'',
                     'wire:click' => 'edit(record.id)',
                 ])
@@ -79,7 +79,7 @@ class Permissions extends RoleList
                 ->text(__('Delete'))
                 ->color('red')
                 ->attributes([
-                    'x-cloak',
+                    'x-cloak' => true,
                     'x-show' => 'record.name !== \'Super Admin\'',
                     'wire:click' => 'delete(record.id)',
                     'wire:flux-confirm.type.error' => __('wire:confirm.delete', ['model' => __('Role')]),

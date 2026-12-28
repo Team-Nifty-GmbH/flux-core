@@ -74,6 +74,39 @@ test('previews the next runs of a schedule without timezone in app timezone', fu
     expect($dates)->toBe(['2026-03-28 06:00:00', '2026-03-29 06:00:00']);
 });
 
+test('previews only runs on the chosen days inside the between window', function (): void {
+    // Friday 16:00, hourly at :30 on weekdays between 08:00 and 17:00.
+    $this->travelTo(Illuminate\Support\Carbon::create(2026, 12, 18, 16, 0, 0, 'UTC'));
+
+    $component = Livewire::test(Scheduling::class)
+        ->set('schedule.cron.methods.basic', 'hourlyAt')
+        ->set('schedule.cron.parameters.basic', [30, null, null])
+        ->set('schedule.cron.methods.dayConstraint', 'weekdays')
+        ->set('schedule.cron.methods.timeConstraint', 'between')
+        ->set('schedule.cron.parameters.timeConstraint', ['08:00', '17:00']);
+
+    $dates = array_column($component->instance()->schedule->getNextExecutionDates(3), 'date');
+
+    expect($dates)->toBe(['2026-12-18 16:30:00', '2026-12-21 08:30:00', '2026-12-21 09:30:00']);
+});
+
+test('previews the runs after a future due_at inside the between window', function (): void {
+    $this->travelTo(Illuminate\Support\Carbon::create(2026, 12, 18, 10, 0, 0, 'UTC'));
+
+    $component = Livewire::test(Scheduling::class)
+        ->set('schedule.cron.methods.basic', 'hourlyAt')
+        ->set('schedule.cron.parameters.basic', [30, null, null])
+        ->set('schedule.cron.methods.dayConstraint', 'weekdays')
+        ->set('schedule.cron.methods.timeConstraint', 'between')
+        ->set('schedule.cron.parameters.timeConstraint', ['08:00', '17:00'])
+        ->set('schedule.due_at', '2026-12-18 16:30:00');
+
+    // The due_at itself comes first, followed by the requested number of runs after it.
+    $dates = array_column($component->instance()->schedule->getNextExecutionDates(2), 'date');
+
+    expect($dates)->toBe(['2026-12-18 16:30:00', '2026-12-21 08:30:00', '2026-12-21 09:30:00']);
+});
+
 test('a new schedule starts with the display timezone', function (): void {
     config()->set('flux.display_timezone', 'Europe/Berlin');
 

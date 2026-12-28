@@ -1,9 +1,11 @@
 <?php
 
 use FluxErp\Models\Address;
+use FluxErp\Models\Category;
 use FluxErp\Models\Contact;
 use FluxErp\Models\ContactBankConnection;
 use FluxErp\Models\Product;
+use FluxErp\Traits\Model\HasParentMorphClass;
 
 beforeEach(function (): void {
     grantModelPermissions($this->user);
@@ -237,4 +239,67 @@ test('search controller returns a contact bank connection without balance', func
     $response->assertOk();
     $response->assertJsonCount(1);
     $response->assertJsonFragment(['id' => $bankConnection->getKey(), 'description' => null]);
+});
+
+test('category search returns more than ten rows without a limit', function (): void {
+    $categories = Category::factory()->count(12)->create([
+        'model_type' => morph_alias(Product::class),
+    ]);
+
+    $response = $this->post(route('search', Category::class), [
+        'where' => [['model_type', '=', morph_alias(Product::class)]],
+    ]);
+
+    $response->assertOk();
+
+    expect(array_column($response->json(), 'id'))
+        ->toBe($categories->modelKeys());
+});
+
+test('category search returns more than ten rows without a limit for a customized category', function (string $model): void {
+    $customized = new class() extends Category
+    {
+        use HasParentMorphClass;
+
+        protected $table = 'categories';
+    };
+
+    $this->app->bind(Category::class, $customized::class);
+
+    $categories = Category::factory()->count(12)->create([
+        'model_type' => morph_alias(Product::class),
+    ]);
+
+    $response = $this->post(route('search', $model), [
+        'where' => [['model_type', '=', morph_alias(Product::class)]],
+    ]);
+
+    $response->assertOk();
+
+    expect(resolve_static(Category::class, 'class'))->toBe($customized::class)
+        ->and(array_column($response->json(), 'id'))->toBe($categories->modelKeys());
+})->with([
+    'class name' => Category::class,
+    'partial class name' => 'Models/Category',
+]);
+
+test('category search respects a requested limit', function (): void {
+    Category::factory()->count(12)->create([
+        'model_type' => morph_alias(Product::class),
+    ]);
+
+    $this->post(route('search', Category::class), [
+        'limit' => 5,
+        'where' => [['model_type', '=', morph_alias(Product::class)]],
+    ])
+        ->assertOk()
+        ->assertJsonCount(5);
+});
+
+test('search of other models still returns ten rows without a limit', function (): void {
+    Product::factory()->count(12)->create();
+
+    $this->post(route('search', Product::class))
+        ->assertOk()
+        ->assertJsonCount(10);
 });

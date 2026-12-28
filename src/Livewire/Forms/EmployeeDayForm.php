@@ -17,6 +17,9 @@ class EmployeeDayForm extends FluxForm
     public ?float $actual_hours = 0;
 
     #[Locked]
+    public ?float $automatic_break_minutes = 0;
+
+    #[Locked]
     public ?float $break_minutes = 0;
 
     #[Locked]

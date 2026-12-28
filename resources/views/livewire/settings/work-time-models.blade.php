@@ -25,6 +25,26 @@
                 :hint="__('Turn off for staff paid by the hour without fixed hours. They get no target hours and no overtime.')"
             />
 
+            <x-toggle
+                wire:model="workTimeModelForm.has_flexible_work_days"
+                :label="__('Flexible Work Days')"
+                :hint="__('Turn on for shift work on changing days. Absences count on any day up to the work days per week, overtime is counted against the weekly hours.')"
+            />
+
+            <div
+                x-show="$wire.workTimeModelForm.has_flexible_work_days"
+                x-cloak
+            >
+                <x-number
+                    wire:model="workTimeModelForm.work_days_per_week"
+                    :label="__('Work Days Per Week')"
+                    :hint="__('Number of working days in a standard week')"
+                    min="1"
+                    max="7"
+                    step="1"
+                />
+            </div>
+
             <div
                 x-show="$wire.workTimeModelForm.has_fixed_hours"
                 x-cloak

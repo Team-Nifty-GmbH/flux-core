@@ -26,6 +26,8 @@ class BankConnectionForm extends FluxForm
 
     public bool $is_active = true;
 
+    public bool $is_cash_book = false;
+
     public bool $is_shown_on_documents = false;
 
     public bool $is_virtual = false;

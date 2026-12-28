@@ -10,6 +10,7 @@ use FluxErp\Models\Pivots\TargetUser;
 use FluxErp\Models\Pivots\TaskUser;
 use FluxErp\Models\Pivots\TenantUser;
 use FluxErp\Models\Pivots\TicketUser;
+use FluxErp\Models\Scopes\UserTenantScope;
 use FluxErp\Support\Collection\UserCollection;
 use FluxErp\Traits\Model\Calendar\HasCalendars;
 use FluxErp\Traits\Model\Calendar\HasCalendarUserSettings;
@@ -144,6 +145,7 @@ class User extends FluxAuthenticatable implements HasLocalePreference, HasMedia,
             'force_two_factor' => 'boolean',
             'iban' => 'encrypted',
             'is_active' => 'boolean',
+            'notification_popups' => 'boolean',
             'invited_at' => 'datetime',
         ];
     }
@@ -239,6 +241,15 @@ class User extends FluxAuthenticatable implements HasLocalePreference, HasMedia,
             ->using(TicketUser::class);
     }
 
+    public function canAccessTenant(?int $tenantId): bool
+    {
+        $tenantIds = $this->tenants()
+            ->withoutGlobalScope(UserTenantScope::class)
+            ->pluck('id');
+
+        return is_null($tenantId) || $tenantIds->isEmpty() || $tenantIds->contains($tenantId);
+    }
+
     public function tenants(): BelongsToMany
     {
         return $this->belongsToMany(Tenant::class, 'tenant_user')
@@ -251,6 +262,11 @@ class User extends FluxAuthenticatable implements HasLocalePreference, HasMedia,
     }
 
     // Public methods
+    public function allowsMediaAccess(): bool
+    {
+        return $this->getKey() === auth()->id() || user_can_access_route('settings.users');
+    }
+
     public function defaultMailAccount(): ?MailAccount
     {
         return $this->mailAccounts()
@@ -336,6 +352,11 @@ class User extends FluxAuthenticatable implements HasLocalePreference, HasMedia,
     public function sendLoginLink(): void
     {
         Mail::to($this->email)->queue(MagicLoginLink::make($this->generateLoginLink()));
+    }
+
+    public function storesMediaPrivately(): bool
+    {
+        return true;
     }
 
     // Attributes
