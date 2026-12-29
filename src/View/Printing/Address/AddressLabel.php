@@ -19,8 +19,24 @@ class AddressLabel extends PrintableView
 
     public function render(): View
     {
+        $tenant = data_get($this->sharedPrintData, 'tenant');
+        $addressWidth = $tenant?->logo_small ? 122 : 200;
+
         return view('print::address.address-label', [
             'model' => $this->address,
+            'addressFontSize' => $this->fitFontSize(
+                $this->address->postal_address,
+                7.5,
+                $addressWidth,
+                49
+            ),
+            'addressWidth' => $addressWidth,
+            'senderFontSize' => $this->fitFontSize(
+                [$tenant?->postal_address_one_line ?? ''],
+                6,
+                200,
+                7
+            ),
         ]);
     }
 
@@ -49,6 +65,51 @@ class AddressLabel extends PrintableView
     public function shouldStore(): bool
     {
         return false;
+    }
+
+    protected function countLines(array $lines, float $fontSize, float $width): int
+    {
+        $count = 0;
+
+        foreach ($lines as $line) {
+            $count++;
+            $used = 0;
+
+            foreach (explode(' ', $line) as $word) {
+                $length = $this->estimateTextWidth($word . ' ', $fontSize);
+
+                if ($used > 0 && $used + $length > $width) {
+                    $count++;
+                    $used = 0;
+                }
+
+                $count += (int) floor($length / $width);
+                $used += fmod($length, $width);
+            }
+        }
+
+        return $count;
+    }
+
+    protected function estimateTextWidth(string $text, float $fontSize): float
+    {
+        return $fontSize * (
+            mb_strlen($text) * 0.6
+            + preg_match_all('/\p{Lu}/u', $text) * 0.14
+            + preg_match_all('/[MWmw@]/', $text) * 0.35
+        );
+    }
+
+    /**
+     * Largest font size up to the given one that keeps all lines within width and height, everything in pt.
+     */
+    protected function fitFontSize(array $lines, float $fontSize, float $width, float $height): float
+    {
+        while ($fontSize > 3 && $this->countLines($lines, $fontSize, $width) * $fontSize * 1.13 > $height) {
+            $fontSize -= 0.25;
+        }
+
+        return $fontSize;
     }
 
     protected function getPageCss(): array

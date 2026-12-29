@@ -390,9 +390,11 @@
             background: #f5f5f5;
         }
     }
+    @if ($hasFooter ?? true)
     @media print {
         body {
             margin-bottom: 30px;
         }
     }
+    @endif
 </style>
