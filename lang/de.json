@@ -3480,6 +3480,7 @@
     "The target storage area cannot hold stock": "Der Ziel-Lagerplatz kann keinen Bestand aufnehmen",
     "The target warehouse requires a storage area": "Das Ziellager erfordert einen Lagerplatz",
     "The template could not be rendered, check the variables it uses.": "Die Vorlage ließ sich nicht ausfüllen, prüfe die verwendeten Variablen.",
+    "The template uses :what, which is not available in templates.": "Die Vorlage verwendet :what, das steht in Vorlagen nicht zur Verfügung.",
     "The termination date must be after the employment date.": "Das Austrittsdatum muss nach dem Eintrittsdatum liegen.",
     "The token will not be shown again after closing the modal.": "Das Token wird nach dem Schließen des Dialogs nicht mehr angezeigt.",
     "The total gross :total-gross must match the sum of all position total prices :pos-total.": "Der Gesamtbetrag brutto :total-gross muss der Summe aller Positionen Gesamtpreise :pos-total entsprechen.",
