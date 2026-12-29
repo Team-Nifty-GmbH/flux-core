@@ -17,7 +17,8 @@ class CreateTenantRuleset extends FluxRuleset
     {
         return array_merge(
             parent::getRules(),
-            resolve_static(BankConnectionRuleset::class, 'getRules')
+            resolve_static(BankConnectionRuleset::class, 'getRules'),
+            resolve_static(MailThemeRuleset::class, 'getRules')
         );
     }
 
