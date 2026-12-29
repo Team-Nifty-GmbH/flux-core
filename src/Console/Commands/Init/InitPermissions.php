@@ -4,6 +4,7 @@ namespace FluxErp\Console\Commands\Init;
 
 use Closure;
 use FluxErp\Actions\FluxAction;
+use FluxErp\Contracts\ExcludedFromSearch;
 use FluxErp\Contracts\OffersPrinting;
 use FluxErp\Facades\Action;
 use FluxErp\Facades\Widget;
@@ -137,7 +138,10 @@ class InitPermissions extends Command
                 $id = $this->keepPermission('model.' . $alias . '.get');
                 $this->keepPermission('model.' . $alias . '.get', 'token');
 
-                if (! array_key_exists($id, $this->preexistingPermissions)) {
+                // Read permissions of models excluded from the search are granted by hand, not to every role
+                if (! array_key_exists($id, $this->preexistingPermissions)
+                    && ! is_a($class, ExcludedFromSearch::class, true)
+                ) {
                     $newPermissions[] = $id;
                 }
             }

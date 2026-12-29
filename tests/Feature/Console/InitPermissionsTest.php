@@ -142,3 +142,22 @@ test('init:permissions tells package routes from core routes behind a symlinked 
     expect(Permission::query()->where('name', 'like', 'staged.%')->pluck('name')->all())
         ->toEqualCanonicalizing(['staged.guarded.get', 'staged.core.get']);
 });
+
+test('new read permissions of models excluded from the search are not granted to roles', function (): void {
+    $role = Role::query()->create(['name' => 'Sales', 'guard_name' => 'web']);
+    $role->givePermissionTo(Permission::findOrCreate('model.payroll_run_line.get', 'web'));
+
+    Artisan::call(InitPermissions::class);
+
+    $granted = $role->permissions()->pluck('name');
+
+    expect($granted)->toContain('model.order.get')
+        ->and($granted)->not->toContain('model.salary_component.get')
+        ->and($granted)->not->toContain('model.payroll_run.get')
+        ->and($granted)->not->toContain('model.payroll_run_absence.get')
+        ->and($granted)->not->toContain('model.device_token.get')
+        // What a role already holds stays
+        ->and($granted)->toContain('model.payroll_run_line.get')
+        ->and(Permission::query()->where('name', 'model.payroll_run.get')->pluck('guard_name')->all())
+        ->toEqualCanonicalizing(['web', 'token']);
+});
