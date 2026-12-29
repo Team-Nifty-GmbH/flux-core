@@ -7,7 +7,11 @@ use FluxErp\Models\Communication;
 use FluxErp\Models\Contact;
 use FluxErp\Notifications\Communication\SendingFailedNotification;
 use Illuminate\Contracts\Mail\Factory as MailFactory;
+use Illuminate\Database\DeadlockException;
+use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Mail\SendQueuedMailable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
@@ -22,6 +26,8 @@ beforeEach(function (): void {
     {
         public bool $reject = true;
 
+        public int $sent = 0;
+
         public function __toString(): string
         {
             return 'rejecting://';
@@ -34,6 +40,8 @@ beforeEach(function (): void {
                     'Expected response code "250/251/252" but got code "550", with message "550 5.1.1 User unknown".'
                 );
             }
+
+            $this->sent++;
         }
     };
 
@@ -83,6 +91,43 @@ test('a rejected queued mail leaves exactly one communication carrying the error
 
     expect(resolve_static(Communication::class, 'query')->sole()->send_error)
         ->toContain('550 5.1.1 User unknown');
+});
+
+test('a deadlock while building the mail is not reported as a failed delivery', function (): void {
+    $this->transport->reject = false;
+    Event::listen(
+        MessageSending::class,
+        fn () => throw new DeadlockException('Deadlock found when trying to get lock')
+    );
+
+    expect(fn () => sendInvoiceMail())->toThrow(DeadlockException::class);
+});
+
+test('a mail is sent once when its first attempt runs into a deadlock', function (): void {
+    $this->transport->reject = false;
+    $attempts = 0;
+    Event::listen(MessageSending::class, function () use (&$attempts): void {
+        if (++$attempts === 1) {
+            throw new DeadlockException('Deadlock found when trying to get lock');
+        }
+    });
+
+    // Tests run inside a transaction, so the action would never open its own.
+    DB::partialMock()
+        ->shouldReceive('transactionLevel')
+        ->andReturn(0)
+        ->shouldReceive('transaction')
+        ->andReturnUsing(fn (Closure $callback, int $times = 1): mixed => retry(
+            $times,
+            $callback,
+            when: fn (Throwable $e): bool => $e instanceof DeadlockException
+        ));
+
+    $result = sendInvoiceMail();
+
+    expect(data_get($result, 'success'))->toBeTrue()
+        ->and($attempts)->toBe(2)
+        ->and($this->transport->sent)->toBe(1);
 });
 
 test('a retried mail reuses its communication and clears the error', function (): void {
