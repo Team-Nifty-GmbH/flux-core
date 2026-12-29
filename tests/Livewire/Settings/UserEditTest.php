@@ -4,7 +4,9 @@ use FluxErp\Actions\User\UpdateUser;
 use FluxErp\Livewire\Settings\UserEdit;
 use FluxErp\Models\Language;
 use FluxErp\Models\Permission;
+use FluxErp\Models\Tenant;
 use FluxErp\Models\User;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Str;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -90,4 +92,25 @@ test('reset two factor disables it with the update permission', function (): voi
         ->assertToastNotification(type: 'success');
 
     expect($user->fresh()->hasTwoFactorEnabled())->toBeFalse();
+});
+
+test('reports that the last tenant cannot be removed', function (): void {
+    $user = User::factory()
+        ->for(Language::factory())
+        ->create();
+    $tenant = Tenant::factory()->create();
+    $this->user->tenants()->sync([$tenant->getKey()]);
+    $user->tenants()->sync([$tenant->getKey()]);
+    Context::forget('user_tenant_ids');
+
+    Livewire::actingAs($this->user)
+        ->test(UserEdit::class, ['user' => $user])
+        ->assertSet('userForm.tenants', [$tenant->getKey()])
+        ->set('userForm.tenants', [])
+        ->call('save')
+        ->assertOk()
+        ->assertToastNotification(type: 'error')
+        ->assertSet('userForm.tenants', [$tenant->getKey()]);
+
+    expect($user->tenants()->pluck('tenants.id')->all())->toBe([$tenant->getKey()]);
 });

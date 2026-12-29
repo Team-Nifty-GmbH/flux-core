@@ -3403,6 +3403,7 @@
     "The installment amount does not cover the interest of the loan.": "Die Ratenhöhe deckt die Zinsen des Darlehens nicht.",
     "The invoice amount differs from the planned amount of the chosen order. The order will be overwritten with the invoice amount.": "Der Rechnungsbetrag weicht vom Planbetrag des gewählten Auftrags ab. Der Auftrag wird mit dem Rechnungsbetrag überschrieben.",
     "The invoice takes over the chosen order instead of creating a new one.": "Die Rechnung übernimmt den gewählten Auftrag, statt einen neuen anzulegen.",
+    "The last tenant of a user cannot be removed. Please select at least one tenant.": "Der letzte Mandant eines Benutzers kann nicht entfernt werden. Bitte mindestens einen Mandanten auswählen.",
     "The ledger account is used by fixed assets and cannot be deleted.": "Das Buchungskonto wird von Anlagegütern verwendet und kann nicht gelöscht werden.",
     "The ledger accounts cannot be changed once a depreciation has been booked.": "Die Konten können nicht mehr geändert werden, sobald eine Abschreibung gebucht wurde.",
     "The ledger accounts must belong to the booking tenant.": "Die Buchungskonten müssen zum Mandanten der Buchung gehören.",
