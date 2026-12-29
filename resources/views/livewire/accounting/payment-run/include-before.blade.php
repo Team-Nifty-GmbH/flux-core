@@ -76,7 +76,10 @@
                                 <x-slot:actions>
                                     <x-button
                                         x-cloak
-                                        x-show="!$wire.isSentToBank"
+                                        x-show="
+                                            Number(position.amount) !== 0 &&
+                                            !$wire.isSentToBank
+                                        "
                                         color="red"
                                         :text="__('Delete')"
                                         x-on:click="

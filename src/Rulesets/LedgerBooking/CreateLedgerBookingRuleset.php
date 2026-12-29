@@ -51,6 +51,7 @@ class CreateLedgerBookingRuleset extends FluxRuleset
                 'required',
                 app(Numeric::class, ['min' => 0.01]),
             ],
+            'direction' => 'nullable|integer|in:-1,1',
             'booking_date' => 'required|date',
             'booking_text' => 'string|max:255|nullable',
             'note' => 'string|max:255|nullable',

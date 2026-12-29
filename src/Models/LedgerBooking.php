@@ -18,6 +18,15 @@ class LedgerBooking extends FluxModel
 
     protected static function booted(): void
     {
+        static::saving(function (LedgerBooking $ledgerBooking): void {
+            if ($ledgerBooking->isDirty(['source_type', 'source_id']) && ! $ledgerBooking->isDirty('direction')) {
+                $ledgerBooking->direction = static::directionTowardsOpenBalance(
+                    $ledgerBooking->source_type,
+                    $ledgerBooking->source_id
+                );
+            }
+        });
+
         static::saved(function (LedgerBooking $ledgerBooking): void {
             if ($ledgerBooking->wasChanged(['source_type', 'source_id'])) {
                 static::recalculateSettledOrder(
@@ -32,6 +41,19 @@ class LedgerBooking extends FluxModel
         static::deleted(function (LedgerBooking $ledgerBooking): void {
             static::recalculateSettledOrder($ledgerBooking->source_type, $ledgerBooking->source_id);
         });
+    }
+
+    protected static function directionTowardsOpenBalance(?string $sourceType, int|string|null $sourceId): ?int
+    {
+        if (! $sourceId || $sourceType !== morph_alias(Order::class)) {
+            return null;
+        }
+
+        $balance = resolve_static(Order::class, 'query')
+            ->whereKey($sourceId)
+            ->value('balance');
+
+        return bccomp((string) ($balance ?? 0), '0', 2) ?: null;
     }
 
     protected static function recalculateSettledOrder(?string $sourceType, int|string|null $sourceId): void
@@ -52,6 +74,7 @@ class LedgerBooking extends FluxModel
         return [
             'amount' => Money::class,
             'booking_date' => 'date',
+            'direction' => 'integer',
         ];
     }
 

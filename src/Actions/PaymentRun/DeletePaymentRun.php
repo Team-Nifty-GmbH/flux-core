@@ -31,6 +31,7 @@ class DeletePaymentRun extends FluxAction
         // The run covers all of its orders, no matter which tenants the user may see
         $paymentRun->orders()
             ->withoutGlobalScope(UserTenantScope::class)
+            ->whereIntegerNotInRaw('orders.id', $paymentRun->settledPositionOrderIds())
             ->each(function (Order $order): void {
                 if ($order->payment_state->canTransitionTo(Open::class)) {
                     $order->payment_state->transitionTo(Open::class);

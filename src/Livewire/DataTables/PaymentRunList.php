@@ -143,6 +143,14 @@ class PaymentRunList extends BaseDataTable
                 ->first()
             : null;
 
+        if ($position && bccomp((string) $position->amount, '0', 2) === 0) {
+            $this->toast()
+                ->error(__('This position was already offset and cannot be changed.'))
+                ->send();
+
+            return false;
+        }
+
         if ($paymentRun->isSentToBank()) {
             $this->toast()
                 ->error(__('The payment run was already sent to the bank.'))

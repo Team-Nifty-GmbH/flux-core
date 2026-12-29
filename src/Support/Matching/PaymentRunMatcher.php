@@ -79,9 +79,11 @@ class PaymentRunMatcher
             ->get()
             ->groupBy('payment_run_id');
 
-        return $runs
-            ->first(fn (Collection $positions) => $this->sumsToTransactionAmount($positions, $transaction))
-            ?->values();
+        $matchingRuns = $runs->filter(
+            fn (Collection $positions) => $this->sumsToTransactionAmount($positions, $transaction)
+        );
+
+        return $matchingRuns->count() === 1 ? $matchingRuns->first()->values() : null;
     }
 
     protected function openPositions(Transaction $transaction): Builder
