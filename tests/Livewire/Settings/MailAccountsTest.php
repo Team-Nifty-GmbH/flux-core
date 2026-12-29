@@ -174,6 +174,29 @@ test('shows the tenant select with more than one active tenant', function (): vo
         ->assertSeeHtml('FluxErp%5CModels%5CTenant');
 });
 
+test('saves and clears the target folder after a purchase invoice', function (): void {
+    $mailAccount = MailAccount::factory()->create();
+    [$inbox, $done] = MailFolder::factory()->count(2)->for($mailAccount)->create();
+
+    $component = Livewire::test(MailAccounts::class)
+        ->call('editFolders', $mailAccount->getKey())
+        ->call('editMailFolder', $inbox->getKey())
+        ->assertSet('mailFolder.purchase_invoice_mail_folder_id', null)
+        ->set('mailFolder.purchase_invoice_mail_folder_id', $done->getKey())
+        ->call('saveMailFolder')
+        ->assertHasNoErrors();
+
+    expect($inbox->fresh()->purchase_invoice_mail_folder_id)->toBe($done->getKey());
+
+    $component->call('editMailFolder', $inbox->getKey())
+        ->assertSet('mailFolder.purchase_invoice_mail_folder_id', $done->getKey())
+        ->set('mailFolder.purchase_invoice_mail_folder_id', null)
+        ->call('saveMailFolder')
+        ->assertHasNoErrors();
+
+    expect($inbox->fresh()->purchase_invoice_mail_folder_id)->toBeNull();
+});
+
 test('edit requires the update permission', function (): void {
     $mailAccount = MailAccount::factory()->create();
     Permission::findOrCreate('action.' . UpdateMailAccount::name(), 'web');

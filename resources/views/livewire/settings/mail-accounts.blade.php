@@ -4,10 +4,24 @@
     :title="__('Mail Folder')"
     persistent
 >
-    <div class="grid grid-cols-2 gap-1.5">
+    <div
+        class="grid grid-cols-2 gap-1.5"
+        x-data="{
+            setPurchaseInvoiceFolderSearch() {
+                $tallstackuiSelect(
+                    'mail-folder-purchase-invoice-mail-folder-id',
+                ).mergeRequestParams({
+                    where: [
+                        ['mail_account_id', '=', $wire.mailAccount.id],
+                        ['id', '!=', $wire.mailFolder.id],
+                    ],
+                });
+            },
+        }"
+    >
         <x-card
             id="mail-folders"
-            x-on:folder-tree-select="$wire.editMailFolder($event.detail.id)"
+            x-on:folder-tree-select="$wire.editMailFolder($event.detail.id).then(() => setPurchaseInvoiceFolderSearch())"
         >
             <x-flux::checkbox-tree
                 tree="$wire.folders"
@@ -37,6 +51,22 @@
                         wire:model="mailFolder.can_create_purchase_invoice"
                         :label="__('Can Create Purchase Invoice')"
                     />
+                    <div id="mail-folder-purchase-invoice-mail-folder-id">
+                        <x-select.styled
+                            wire:model="mailFolder.purchase_invoice_mail_folder_id"
+                            :label="__('Move to after purchase invoice')"
+                            :hint="__('The mail is moved on the mail server once its purchase invoice was created. Leave empty to keep it in this folder.')"
+                            select="label:name|value:id"
+                            unfiltered
+                            :request="[
+                                'url' => route('search', \FluxErp\Models\MailFolder::class),
+                                'method' => 'POST',
+                                'params' => [
+                                    'searchFields' => ['name', 'slug'],
+                                ],
+                            ]"
+                        />
+                    </div>
                     <x-toggle
                         wire:model="mailFolder.can_create_ticket"
                         :label="__('Can Create Ticket')"

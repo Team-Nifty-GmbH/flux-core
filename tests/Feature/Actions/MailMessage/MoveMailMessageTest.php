@@ -244,3 +244,25 @@ test('refuses a mail account paused after failed logins', function (): void {
     expect($imap->calls)->toBeEmpty()
         ->and($this->mail->fresh()->mail_folder_id)->toBe($this->inbox->getKey());
 });
+
+test('keeps the highest uid of the source folder, so the next sync does not fetch it again', function (
+    ?int $lastSkippedUid,
+    int $expected
+): void {
+    fakeImapMove();
+    $this->inbox->update(['last_skipped_uid' => $lastSkippedUid]);
+
+    MoveMailMessage::make([
+        'id' => $this->mail->getKey(),
+        'mail_folder_id' => $this->junk->getKey(),
+    ])
+        ->validate()
+        ->execute();
+
+    expect((int) $this->inbox->fresh()->last_skipped_uid)->toBe($expected)
+        ->and($this->junk->fresh()->last_skipped_uid)->toBeNull();
+})->with([
+    'no uid kept yet' => [null, 4711],
+    'lower uid kept' => [4000, 4711],
+    'higher uid kept' => [5000, 5000],
+]);

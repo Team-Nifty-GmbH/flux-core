@@ -5,6 +5,7 @@ namespace FluxErp\Listeners\MailMessage;
 use FluxErp\Actions\Comment\CreateComment;
 use FluxErp\Actions\Lead\CreateLead;
 use FluxErp\Actions\MailMessage\CreateMailMessage;
+use FluxErp\Actions\MailMessage\MoveMailMessage;
 use FluxErp\Actions\MailMessage\SendMail;
 use FluxErp\Actions\PurchaseInvoice\CreatePurchaseInvoice;
 use FluxErp\Actions\Ticket\CreateTicket;
@@ -104,6 +105,11 @@ class CreateMailExecutedSubscriber
         $this->purchaseInvoiceErrors = [];
         $created = [];
         $createdPdfs = [];
+        $hasFailedInvoice = false;
+        $acceptedMimeTypes = app(PurchaseInvoice::class)
+            ->getMediaCollection('purchase_invoice')
+            ->acceptsMimeTypes;
+
         foreach ($attachments as $attachment) {
             if (
                 ! $this->isInvoiceFile($attachment)
@@ -132,6 +138,8 @@ class CreateMailExecutedSubscriber
                     ->validate()
                     ->execute();
             } catch (ValidationException $e) {
+                $hasFailedInvoice = $hasFailedInvoice
+                    || in_array($attachment->mime_type, $acceptedMimeTypes, true);
                 $this->purchaseInvoiceErrors[] = $attachment->file_name . ': '
                     . implode(' ', array_map(
                         fn (string $message): string => __($message),
@@ -140,6 +148,8 @@ class CreateMailExecutedSubscriber
 
                 continue;
             } catch (Throwable $e) {
+                $hasFailedInvoice = $hasFailedInvoice
+                    || in_array($attachment->mime_type, $acceptedMimeTypes, true);
                 // The message can carry a query or a path, so only the log gets it.
                 report($e);
                 $this->purchaseInvoiceErrors[] = $attachment->file_name . ': ' . __('Unknown error');
@@ -153,6 +163,10 @@ class CreateMailExecutedSubscriber
             if ($attachment->mime_type === 'application/pdf') {
                 $createdPdfs[] = $attachment;
             }
+        }
+
+        if ($created && ! $hasFailedInvoice) {
+            $this->moveToPurchaseInvoiceFolder($message);
         }
 
         return $created
@@ -427,6 +441,25 @@ class CreateMailExecutedSubscriber
         }
 
         return false;
+    }
+
+    protected function moveToPurchaseInvoiceFolder(Communication $message): void
+    {
+        if (! $targetId = $message->mailFolder?->purchase_invoice_mail_folder_id) {
+            return;
+        }
+
+        try {
+            dispatch(
+                MoveMailMessage::make([
+                    'id' => $message->getKey(),
+                    'mail_folder_id' => $targetId,
+                ])
+                    ->afterCommit()
+            );
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 
     protected function normalizeDomain(?string $value): string

@@ -2,6 +2,7 @@
 
 use Carbon\CarbonImmutable;
 use FluxErp\Actions\Communication\UpdateCommunication;
+use FluxErp\Actions\MailMessage\CreateMailMessage;
 use FluxErp\Mail\ImapMailSyncDriver;
 use FluxErp\Mail\ImapMessage;
 use FluxErp\Mail\ImapMessageBuilder;
@@ -81,6 +82,33 @@ test('updates an existing communication from an imap message with integer uid', 
         ->store();
 
     expect($communication->refresh()->message_uid)->toBe('42');
+});
+
+test('does not import a moved mail again when its new folder is synced', function (): void {
+    $mailAccount = MailAccount::factory()->create();
+    $inbox = MailFolder::factory()->for($mailAccount)->create();
+    $done = MailFolder::factory()->for($mailAccount)->create(['can_create_purchase_invoice' => true]);
+    $moved = Communication::factory()->create([
+        'mail_account_id' => $mailAccount->getKey(),
+        'mail_folder_id' => $inbox->getKey(),
+        'message_id' => '<moved@example.com>',
+        'message_uid' => '4711',
+        'communication_type_enum' => 'mail',
+    ]);
+    $created = 0;
+    CreateMailMessage::executed(function () use (&$created): void {
+        $created++;
+    });
+
+    makeTestableBuilder($done)
+        ->pushMessage(makeImapMessage(uid: 233, messageId: '<moved@example.com>'))
+        ->store();
+
+    expect($created)->toBe(0)
+        ->and(Communication::query()->where('message_id', '<moved@example.com>')->count())->toBe(1)
+        ->and($moved->refresh())
+        ->mail_folder_id->toBe($done->getKey())
+        ->message_uid->toBe('233');
 });
 
 test('reports an existing message that fails validation and still stores the following ones', function (): void {

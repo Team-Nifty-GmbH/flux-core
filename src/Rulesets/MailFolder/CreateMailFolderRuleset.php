@@ -25,6 +25,11 @@ class CreateMailFolderRuleset extends FluxRuleset
                 'nullable',
                 app(ModelExists::class, ['model' => MailFolder::class]),
             ],
+            'purchase_invoice_mail_folder_id' => [
+                'nullable',
+                'integer',
+                app(ModelExists::class, ['model' => MailFolder::class]),
+            ],
             'remote_id' => 'nullable|string|max:255',
             'name' => 'required|string|max:255',
             'slug' => 'required|string|max:255',
