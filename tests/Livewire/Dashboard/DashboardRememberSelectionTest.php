@@ -79,6 +79,33 @@ test('a remembered time frame that no longer exists falls back to the core setti
         ->assertSet('params.comparisonType', ComparisonTypeEnum::Auto);
 });
 
+test('remembered values of the wrong shape are dropped', function (): void {
+    $this->user->calendarUserSettings()->create([
+        'cache_key' => Dashboard::class,
+        'component' => Dashboard::class,
+        'settings' => [
+            'timeFrame' => TimeFrameEnum::Custom,
+            'dateRange' => 'not a range',
+            'tenantId' => true,
+        ],
+    ]);
+
+    Livewire::test(Dashboard::class)
+        ->assertSet('params.timeFrame', TimeFrameEnum::Custom)
+        ->assertSet('params.dateRange', null)
+        ->assertSet('params.tenantId', null);
+});
+
+test('only the selection is stored', function (): void {
+    Livewire::test(Dashboard::class)
+        ->set('params.foreign', 'value')
+        ->set('params.timeFrame', TimeFrameEnum::ThisYear);
+
+    expect($this->user->getCalendarSettings(Dashboard::class)->value('settings'))
+        ->toHaveKey('timeFrame', TimeFrameEnum::ThisYear)
+        ->not->toHaveKey('foreign');
+});
+
 test('the choice of one user leaves other users and other dashboards alone', function (): void {
     Livewire::test(Dashboard::class)
         ->set('params.timeFrame', TimeFrameEnum::ThisYear);

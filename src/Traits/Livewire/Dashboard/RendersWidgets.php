@@ -403,7 +403,18 @@ trait RendersWidgets
             unset($stored['comparisonType'], $stored['comparisonRange']);
         }
 
-        if (! in_array(data_get($stored, 'tenantId'), array_column($this->tenantOptions, 'id'))) {
+        foreach (['dateRange', 'comparisonRange'] as $range) {
+            if (! is_array(data_get($stored, $range))) {
+                unset($stored[$range]);
+            }
+        }
+
+        $tenantId = data_get($stored, 'tenantId');
+
+        if (
+            ! is_numeric($tenantId)
+            || ! in_array((int) $tenantId, array_column($this->tenantOptions, 'id'), true)
+        ) {
             unset($stored['tenantId']);
         }
 
@@ -453,7 +464,10 @@ trait RendersWidgets
                     'component' => static::class,
                 ],
                 [
-                    'settings' => $this->params,
+                    'settings' => Arr::only(
+                        $this->params,
+                        ['timeFrame', 'dateRange', 'comparisonType', 'comparisonRange', 'tenantId']
+                    ),
                 ]
             );
     }
