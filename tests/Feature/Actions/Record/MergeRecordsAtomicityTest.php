@@ -57,6 +57,8 @@ test('a relation that cannot be moved rolls the merge back and names the relatio
     }
 
     expect($exception?->errors())->toHaveKey('notificationSettings')
+        ->and(data_get($exception?->errors(), 'notificationSettings.0'))
+        ->toBe('Notification Setting ' . $conflict->getKey() . ' could not be moved because the kept record already has its own, nothing was merged.')
         ->and($this->main->refresh()->company)->toBe('Main GmbH')
         ->and(Address::query()->whereKey($this->merge->getKey())->exists())->toBeTrue()
         ->and($moved->refresh()->notifiable_id)->toBe($this->merge->getKey())
