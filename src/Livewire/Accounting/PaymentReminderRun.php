@@ -66,8 +66,29 @@ class PaymentReminderRun extends Component
     #[Locked]
     public ?int $documentOrderId = null;
 
+    #[Locked]
+    public int $page = 1;
+
+    #[Locked]
+    public ?int $perPage = null;
+
+    #[Locked]
+    public array $totals = [
+        'groups' => 0,
+        'orders' => 0,
+        'balance' => '0',
+    ];
+
+    #[Locked]
+    public array $deselectedOrderIds = [];
+
+    #[Locked]
+    public array $editedRecipientEmails = [];
+
     public function mount(): void
     {
+        $this->perPage ??= 50;
+
         $this->loadData();
     }
 
@@ -79,6 +100,7 @@ class PaymentReminderRun extends Component
     public function updated(string $property): void
     {
         if (in_array($property, ['filterLevel', 'search', 'minOverdueDays', 'sort'], true)) {
+            $this->page = 1;
             $this->loadData();
         }
     }
@@ -89,8 +111,24 @@ class PaymentReminderRun extends Component
         return blank($this->groups);
     }
 
+    #[Computed]
+    public function lastPage(): int
+    {
+        return $this->perPage
+            ? max(1, (int) ceil((data_get($this->totals, 'groups') ?? 0) / $this->perPage))
+            : 1;
+    }
+
+    public function gotoPage(int $page): void
+    {
+        $this->page = $page;
+        $this->loadData();
+    }
+
     public function loadData(): void
     {
+        $this->rememberPageChanges();
+
         $today = Carbon::today();
 
         $orders = resolve_static(Order::class, 'query')
@@ -134,7 +172,7 @@ class PaymentReminderRun extends Component
                         )
                 )
             )
-            ->with(['contact:id,customer_number'])
+            ->with(['contact:id,customer_number', 'addressInvoice'])
             ->get();
 
         $groups = $orders
@@ -171,18 +209,35 @@ class PaymentReminderRun extends Component
             })
             ->values();
 
-        $this->groups = $this->sortGroups($groups)->all();
+        $this->totals = [
+            'groups' => $groups->count(),
+            'orders' => $orders->count(),
+            'balance' => $orders->reduce(
+                fn (string $carry, Order $order): string => bcadd($carry, $order->balance, 9),
+                '0'
+            ),
+        ];
+        unset($this->lastPage);
+        $this->page = min(max($this->page, 1), $this->lastPage);
 
-        // Default to everything selected so the user only has to deselect.
+        $this->groups = $this->sortGroups($groups->sortBy('key'))
+            ->when($this->perPage, fn (Collection $groups) => $groups->forPage($this->page, $this->perPage))
+            ->values()
+            ->all();
+
+        // Default to everything on the page selected so the user only has to deselect.
         // Ids are kept as strings to match the checkbox `value` attributes.
-        $this->selectedOrders = collect($this->groups)
-            ->flatMap(fn (array $group) => array_column($group['orders'], 'id'))
+        $this->selectedOrders = collect($this->visibleOrderIds())
+            ->diff($this->deselectedOrderIds)
             ->map(fn (int $id) => (string) $id)
+            ->values()
             ->all();
 
         // Prefill the editable recipient with the resolved address; stays overridable.
         $this->recipientEmails = collect($this->groups)
-            ->mapWithKeys(fn (array $group) => [$group['key'] => $group['recipient_email']])
+            ->mapWithKeys(fn (array $group) => [
+                $group['key'] => data_get($this->editedRecipientEmails, $group['key']) ?? $group['recipient_email'],
+            ])
             ->all();
     }
 
@@ -270,47 +325,42 @@ class PaymentReminderRun extends Component
         $this->loadData();
     }
 
-    public function sendGroup(string $key): void
+    public function sendGroup(string $key, ?array $confirmedOrderIds = null): void
     {
         $group = collect($this->groups)->firstWhere('key', $key);
+        $groupIds = array_column(data_get($group, 'orders') ?? [], 'id');
+        $orderIds = is_null($confirmedOrderIds)
+            ? (array_values(array_intersect($groupIds, $this->selectedOrders)) ?: $groupIds)
+            : array_values(array_intersect($groupIds, $confirmedOrderIds));
 
-        if (! $group) {
+        if (! $orderIds) {
+            $this->notifyListChanged($confirmedOrderIds ?? []);
+
             return;
         }
-
-        $groupIds = array_column($group['orders'], 'id');
-        $orderIds = array_values(array_intersect($groupIds, $this->selectedOrders)) ?: $groupIds;
 
         $this->handleSendResult($this->sendBundle($orderIds), $orderIds);
 
         $this->loadData();
     }
 
-    public function sendSelected(): void
+    public function sendSelected(?array $confirmedOrderIds = null): void
     {
-        if (! $this->selectedOrders) {
+        $orderIds = array_values(array_intersect(
+            $this->visibleOrderIds(),
+            $this->selectedOrders,
+            $confirmedOrderIds ?? $this->selectedOrders
+        ));
+
+        if (! $orderIds) {
+            $this->notifyListChanged($confirmedOrderIds ?? []);
+
             return;
         }
 
-        $this->handleSendResult($this->sendBundle($this->selectedOrders), $this->selectedOrders);
+        $this->handleSendResult($this->sendBundle($orderIds), $orderIds);
 
         $this->loadData();
-    }
-
-    public function toggleGroup(string $key): void
-    {
-        $group = collect($this->groups)->firstWhere('key', $key);
-
-        if (! $group) {
-            return;
-        }
-
-        $groupIds = array_map('strval', array_column($group['orders'], 'id'));
-        $allSelected = empty(array_diff($groupIds, $this->selectedOrders));
-
-        $this->selectedOrders = $allSelected
-            ? array_values(array_diff($this->selectedOrders, $groupIds))
-            : array_values(array_unique(array_merge($this->selectedOrders, $groupIds)));
     }
 
     protected function getAttachments(OffersPrinting $item): array
@@ -373,7 +423,7 @@ class PaymentReminderRun extends Component
     protected function getTo(OffersPrinting $item, array $documents): array
     {
         $groupKey = $item->order->contact_id . '-' . $item->reminder_level;
-        $email = data_get($this->recipientEmails, $groupKey)
+        $email = (data_get($this->recipientEmails, $groupKey) ?? data_get($this->editedRecipientEmails, $groupKey))
             ?: $item->order->resolveMailablePaymentReminderAddress()?->email_primary;
 
         return array_filter(Arr::wrap($email));
@@ -430,6 +480,38 @@ class PaymentReminderRun extends Component
         ));
     }
 
+    protected function notifyListChanged(array $orderIds): void
+    {
+        if (! $orderIds || array_intersect($orderIds, $this->sentOrderIds)) {
+            return;
+        }
+
+        $this->toast()
+            ->warning(__('The list has changed in the meantime. No reminders were sent.'))
+            ->send();
+    }
+
+    protected function rememberPageChanges(): void
+    {
+        $visibleOrderIds = $this->visibleOrderIds();
+
+        $this->deselectedOrderIds = array_values(array_merge(
+            array_diff($this->deselectedOrderIds, $visibleOrderIds),
+            array_diff($visibleOrderIds, $this->selectedOrders, $this->sentOrderIds)
+        ));
+
+        foreach ($this->groups as $group) {
+            $email = data_get($this->recipientEmails, $group['key']);
+            $loadedEmail = data_get($this->editedRecipientEmails, $group['key']) ?? $group['recipient_email'];
+
+            if (blank($email)) {
+                unset($this->editedRecipientEmails[$group['key']]);
+            } elseif ($email !== $loadedEmail) {
+                $this->editedRecipientEmails[$group['key']] = $email;
+            }
+        }
+    }
+
     protected function sendBundle(array $orderIds): ?array
     {
         if (! $orderIds) {
@@ -479,5 +561,10 @@ class PaymentReminderRun extends Component
             'contact_desc' => $groups->sortByDesc('contact_name')->values(),
             default => $groups->sortByDesc('max_overdue_days')->values(),
         };
+    }
+
+    protected function visibleOrderIds(): array
+    {
+        return array_column(array_merge(...array_column($this->groups, 'orders')), 'id');
     }
 }
