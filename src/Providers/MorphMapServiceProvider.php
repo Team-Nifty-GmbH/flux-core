@@ -30,6 +30,7 @@ use FluxErp\Models\Currency;
 use FluxErp\Models\DeviceToken;
 use FluxErp\Models\Discount;
 use FluxErp\Models\DiscountGroup;
+use FluxErp\Models\DocumentTemplate;
 use FluxErp\Models\DocumentType;
 use FluxErp\Models\EmailTemplate;
 use FluxErp\Models\Employee;
@@ -212,6 +213,7 @@ class MorphMapServiceProvider extends ServiceProvider
             'discount' => Discount::class,
             'discount_group' => DiscountGroup::class,
             'document_type' => DocumentType::class,
+            'document_template' => DocumentTemplate::class,
             'email_template' => EmailTemplate::class,
             'employee' => Employee::class,
             'employee_balance_adjustment' => EmployeeBalanceAdjustment::class,

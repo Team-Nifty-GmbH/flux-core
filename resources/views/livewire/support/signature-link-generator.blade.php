@@ -3,7 +3,7 @@
         <div class="mb-4 flex flex-col">
             <p>{{ __('Signed Documents') }}:</p>
             @foreach ($signedViews as $signedView)
-                <p class="mt-2">{{ __($signedView) }}</p>
+                <p class="mt-2">{{ $labels[$signedView] ?? __($signedView) }}</p>
             @endforeach
         </div>
     @endif
@@ -26,7 +26,7 @@
                     <x-dropdown.items
                         x-on:click="$wire.setPublicLink('{{ $unsignedView }}').then(() => show = false)"
                     >
-                        {{ __($unsignedView) }}
+                        {{ $labels[$unsignedView] ?? __($unsignedView) }}
                     </x-dropdown.items>
                 @endforeach
             </x-dropdown>
@@ -36,7 +36,10 @@
     @if ($generatedUrls)
         <div class="mt-4">
             @foreach ($generatedUrls as $label => $link)
-                <x-clipboard :label="__($label)" :text="$link" />
+                <x-clipboard
+                    :label="$labels[$label] ?? __($label)"
+                    :text="$link"
+                />
             @endforeach
         </div>
     @endif
