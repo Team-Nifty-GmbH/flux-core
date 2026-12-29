@@ -18,7 +18,13 @@ class PurchaseInvoiceForm extends FluxForm
 {
     public ?string $account_holder = null;
 
+    public ?string $account_number = null;
+
     public ?int $approval_user_id = null;
+
+    public ?string $bank_code = null;
+
+    public ?int $bank_country_id = null;
 
     public ?string $bank_name = null;
 

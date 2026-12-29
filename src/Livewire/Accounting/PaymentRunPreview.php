@@ -8,12 +8,14 @@ use FluxErp\Enums\PaymentRunTypeEnum;
 use FluxErp\Enums\SepaMandateTypeEnum;
 use FluxErp\Models\Currency;
 use FluxErp\Models\Order;
+use FluxErp\Models\PaymentRun;
 use FluxErp\Rules\Numeric;
 use FluxErp\States\PaymentRun\Open;
 use FluxErp\Traits\Livewire\Actions;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Renderless;
@@ -26,6 +28,9 @@ class PaymentRunPreview extends Component
     use Actions;
 
     public array $orders = [];
+
+    #[Locked]
+    public array $ordersWithoutBankDetails = [];
 
     #[Locked]
     public ?string $paymentRunTypeEnum = null;
@@ -44,21 +49,38 @@ class PaymentRunPreview extends Component
             return;
         }
 
-        $this->orders = resolve_static(Order::class, 'query')
+        $orders = resolve_static(Order::class, 'query')
             ->whereKey($orderIds)
             ->with([
                 'contact',
                 'addressInvoice',
                 'orderType',
                 'currency',
-                'contactBankConnection:id,contact_id',
+                'bankCountry:id,iso_alpha2',
+                'contactBankConnection',
+                'contactBankConnection.bankCountry:id,iso_alpha2',
                 'contactBankConnection.sepaMandates' => function (HasMany $query): void {
                     $query->select(['id', 'contact_bank_connection_id', 'sepa_mandate_type_enum'])
                         ->whereNotNull('signed_date');
                 },
             ])
             ->get()
-            ->keyBy('id')
+            ->keyBy('id');
+
+        [$orders, $ordersWithoutBankDetails] = $orders->partition(
+            fn (Order $order) => $this->hasPayableBankDetails($order)
+        );
+
+        $this->ordersWithoutBankDetails = $ordersWithoutBankDetails
+            ->map(fn (Order $order) => [
+                'id' => $order->getKey(),
+                'invoice_number' => $order->invoice_number,
+                'contact_name' => $order->contact?->name,
+                'address_name' => $order->addressInvoice?->name,
+            ])
+            ->toArray();
+
+        $this->orders = $orders
             ->map(fn (Order $order) => [
                 'id' => $order->getKey(),
                 'currency_id' => $order->currency_id,
@@ -73,9 +95,12 @@ class PaymentRunPreview extends Component
                 'payment_discount_percent' => $order->payment_discount_percent,
                 'currency_iso' => $order->currency?->iso
                     ?? resolve_static(Currency::class, 'default')?->iso,
-                'amount' => $this->calculateAmount($order),
+                'amount' => $amount = $this->calculateAmount($order),
+                'awv_hint' => PaymentRun::exceedsAwvThreshold($amount),
                 'multiplier' => bccomp($order->balance, 0),
                 'type' => $order->contactBankConnection?->sepaMandates->last()?->sepa_mandate_type_enum ?? null,
+                'is_foreign' => $order->requiresForeignTransfer(),
+                'bank_details' => $order->payeeBankDetails(),
             ])
             ->toArray();
     }
@@ -103,6 +128,7 @@ class PaymentRunPreview extends Component
             )
         );
         data_set($this->orders, $orderId . '.uses_discount', false);
+        $this->updatedOrders(data_get($this->orders, $orderId . '.amount'), $orderId . '.amount');
     }
 
     #[Renderless]
@@ -126,6 +152,7 @@ class PaymentRunPreview extends Component
             )
         );
         data_set($this->orders, $orderId . '.uses_discount', true);
+        $this->updatedOrders(data_get($this->orders, $orderId . '.amount'), $orderId . '.amount');
     }
 
     #[Renderless]
@@ -147,8 +174,30 @@ class PaymentRunPreview extends Component
 
         $paymentRunTypeEnum = PaymentRunTypeEnum::from($this->paymentRunTypeEnum);
 
+        // payability and the foreign split are decided here, never from the client payload
+        $payableOrders = resolve_static(Order::class, 'query')
+            ->whereKey(array_keys($this->orders))
+            ->with([
+                'currency:id,iso',
+                'bankCountry:id,iso_alpha2',
+                'contactBankConnection',
+                'contactBankConnection.bankCountry:id,iso_alpha2',
+            ])
+            ->get()
+            ->filter(fn (Order $order) => $this->hasPayableBankDetails($order))
+            ->keyBy('id');
+
+        if ($payableOrders->isEmpty()) {
+            $this->toast()
+                ->warning(__('No order with bank details left to pay'))
+                ->send();
+
+            return;
+        }
+
         // A run holds the orders of one tenant in one currency, direct debits of one mandate type
         $groupedPayments = collect($this->orders)
+            ->only($payableOrders->keys()->all())
             ->map(fn (array $order, int $orderId) => [
                 'order_id' => $orderId,
                 'amount' => bcmul(
@@ -158,12 +207,17 @@ class PaymentRunPreview extends Component
                 'type' => $paymentRunTypeEnum === PaymentRunTypeEnum::DirectDebit
                     ? enum_value(data_get($order, 'type'))
                     : null,
-                'tenant_id' => data_get($order, 'tenant_id'),
-                'currency_id' => data_get($order, 'currency_id'),
+                'payment_run_type' => $paymentRunTypeEnum !== PaymentRunTypeEnum::DirectDebit
+                    && $payableOrders->get($orderId)->requiresForeignTransfer()
+                        ? PaymentRunTypeEnum::ForeignTransfer->value
+                        : $paymentRunTypeEnum->value,
+                'tenant_id' => $payableOrders->get($orderId)->tenant_id,
+                'currency_id' => $payableOrders->get($orderId)->currency_id,
             ])
             ->groupBy(fn (array $payment): string => implode('-', [
                 $payment['tenant_id'],
                 $payment['currency_id'],
+                $payment['payment_run_type'],
                 $payment['type'],
             ]))
             ->toArray();
@@ -173,7 +227,7 @@ class PaymentRunPreview extends Component
             try {
                 $paymentRuns[] = CreatePaymentRun::make([
                     'state' => Open::$name,
-                    'payment_run_type_enum' => $paymentRunTypeEnum,
+                    'payment_run_type_enum' => PaymentRunTypeEnum::from(data_get($payments, '0.payment_run_type')),
                     'sepa_mandate_type_enum' => $paymentRunTypeEnum === PaymentRunTypeEnum::DirectDebit
                         ? SepaMandateTypeEnum::tryFrom((string) data_get($payments, '0.type')) ?? SepaMandateTypeEnum::BASIC
                         : null,
@@ -206,6 +260,21 @@ class PaymentRunPreview extends Component
         $this->redirectRoute('accounting.payment-runs', navigate: true);
     }
 
+    public function updatedOrders(mixed $value, ?string $key = null): void
+    {
+        if (! $key || ! str_ends_with($key, '.amount') || ! data_get($this->orders, Str::before($key, '.'))) {
+            return;
+        }
+
+        data_set(
+            $this->orders,
+            Str::before($key, '.') . '.awv_hint',
+            PaymentRun::exceedsAwvThreshold(
+                Validator::make(['amount' => $value], ['amount' => app(Numeric::class)])->passes() ? $value : 0
+            )
+        );
+    }
+
     #[Renderless]
     public function removeOrder(int $orderId): void
     {
@@ -228,5 +297,17 @@ class PaymentRunPreview extends Component
         }
 
         return bcabs(bcround($amount, 2));
+    }
+
+    protected function hasPayableBankDetails(Order $order): bool
+    {
+        $bankDetails = $order->payeeBankDetails();
+
+        // a SEPA direct debit can only collect from an IBAN
+        return data_get($bankDetails, 'iban')
+            || (
+                $this->paymentRunTypeEnum !== PaymentRunTypeEnum::DirectDebit->value
+                && data_get($bankDetails, 'account_number')
+            );
     }
 }

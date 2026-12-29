@@ -216,6 +216,9 @@ class PurchaseInvoiceList extends BaseDataTable
         $this->purchaseInvoiceForm->bank_name = $bankConnection?->bank_name;
         $this->purchaseInvoiceForm->bic = $bankConnection?->bic;
         $this->purchaseInvoiceForm->iban = $bankConnection?->iban;
+        $this->purchaseInvoiceForm->account_number = $bankConnection?->account_number;
+        $this->purchaseInvoiceForm->bank_code = $bankConnection?->bank_code;
+        $this->purchaseInvoiceForm->bank_country_id = $bankConnection?->bank_country_id;
 
         $this->purchaseInvoiceForm->findMostUsedLedgerAccountId();
 
@@ -242,6 +245,9 @@ class PurchaseInvoiceList extends BaseDataTable
         $this->purchaseInvoiceForm->account_holder = $user?->account_holder;
         $this->purchaseInvoiceForm->bank_name = $user?->bank_name;
         $this->purchaseInvoiceForm->bic = $user?->bic;
+        $this->purchaseInvoiceForm->account_number = null;
+        $this->purchaseInvoiceForm->bank_code = null;
+        $this->purchaseInvoiceForm->bank_country_id = null;
     }
 
     #[Renderless]

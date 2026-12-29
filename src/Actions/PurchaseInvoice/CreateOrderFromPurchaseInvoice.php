@@ -16,12 +16,16 @@ use FluxErp\Models\Order;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PurchaseInvoice;
 use FluxErp\Rulesets\PurchaseInvoice\CreateOrderFromPurchaseInvoiceRuleset;
+use FluxErp\Traits\Action\ValidatesForeignBankAccount;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 
 class CreateOrderFromPurchaseInvoice extends FluxAction
 {
+    use ValidatesForeignBankAccount;
+
     public ?PurchaseInvoice $purchaseInvoice;
 
     public static function models(): array
@@ -43,12 +47,21 @@ class CreateOrderFromPurchaseInvoice extends FluxAction
     {
         $layOutUserId = Arr::pull($this->data, 'lay_out_user_id');
 
+        $iban = data_get($this->data, 'iban');
+        $accountNumber = data_get($this->data, 'account_number');
         if (
             ! $layOutUserId
-            && data_get($this->data, 'iban')
+            && ($iban || $accountNumber)
             && resolve_static(ContactBankConnection::class, 'query')
                 ->where('contact_id', $this->data['contact_id'])
-                ->where('iban', data_get($this->data, 'iban'))
+                ->where(fn (Builder $query) => $query
+                    ->when($iban, fn (Builder $query) => $query->orWhere('iban', $iban))
+                    ->when($accountNumber, fn (Builder $query) => $query->orWhere(
+                        fn (Builder $query) => $query
+                            ->where('account_number', $accountNumber)
+                            ->where('bank_code', data_get($this->data, 'bank_code'))
+                    ))
+                )
                 ->doesntExist()
         ) {
             CreateContactBankConnection::make($this->data)
@@ -129,6 +142,8 @@ class CreateOrderFromPurchaseInvoice extends FluxAction
         // the defaults of contact or payment type, which may even exceed the payment target
         $this->data['payment_discount_target'] ??= 0;
         $this->data['payment_discount_percent'] ??= 0;
+
+        $this->normalizeForeignBankAccount();
     }
 
     protected function takeOverOrder(): Order
@@ -195,8 +210,11 @@ class CreateOrderFromPurchaseInvoice extends FluxAction
 
         $errors = [];
 
+        $this->validateForeignBankAccount();
+
         if (
             ! data_get($this->data, 'iban')
+            && ! data_get($this->data, 'account_number')
             && resolve_static(PaymentType::class, 'query')
                 ->whereKey($this->data['payment_type_id'])
                 ->value('requires_manual_transfer')

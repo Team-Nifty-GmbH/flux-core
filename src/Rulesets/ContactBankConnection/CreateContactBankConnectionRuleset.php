@@ -16,6 +16,7 @@ class CreateContactBankConnectionRuleset extends FluxRuleset
     {
         return array_merge(
             resolve_static(BankConnectionRuleset::class, 'getRules'),
+            resolve_static(ForeignBankAccountRuleset::class, 'getRules'),
             parent::getRules()
         );
     }
@@ -30,8 +31,9 @@ class CreateContactBankConnectionRuleset extends FluxRuleset
                 app(ModelExists::class, ['model' => Contact::class]),
             ],
             'iban' => [
-                'required_if_declined:is_credit_account',
                 'exclude_if:is_credit_account,true',
+                'required_without:account_number',
+                'nullable',
                 'string',
                 app(Iban::class),
             ],

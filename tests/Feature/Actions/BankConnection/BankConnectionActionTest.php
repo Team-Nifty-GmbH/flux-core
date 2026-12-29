@@ -37,6 +37,19 @@ test('delete bank connection', function (): void {
         ->validate()->execute())->toBeTrue();
 });
 
+test('create bank connection ignores foreign bank account fields', function (): void {
+    $action = CreateBankConnection::make([
+        'name' => 'Business Account',
+        'account_number' => '123456789',
+        'bank_code' => '026009593',
+    ])->validate();
+
+    expect($action->getData())
+        ->not->toHaveKey('account_number')
+        ->not->toHaveKey('bank_code')
+        ->and($action->execute())->toBeInstanceOf(BankConnection::class);
+});
+
 test('update bank connection sets whether and where it is shown on documents', function (): void {
     $conn = BankConnection::factory()->create();
 

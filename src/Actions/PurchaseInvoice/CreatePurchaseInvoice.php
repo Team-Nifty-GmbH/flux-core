@@ -16,6 +16,7 @@ use FluxErp\Rules\MediaSource;
 use FluxErp\Rulesets\PurchaseInvoice\CreatePurchaseInvoiceRuleset;
 use FluxErp\Support\MediaLibrary\MediaAccess;
 use FluxErp\Traits\Action\HasSharedFileDefaults;
+use FluxErp\Traits\Action\ValidatesForeignBankAccount;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -24,7 +25,7 @@ use SplFileInfo;
 
 class CreatePurchaseInvoice extends FluxAction implements HandlesSharedFiles
 {
-    use HasSharedFileDefaults;
+    use HasSharedFileDefaults, ValidatesForeignBankAccount;
 
     protected bool $force = false;
 
@@ -128,12 +129,16 @@ class CreatePurchaseInvoice extends FluxAction implements HandlesSharedFiles
 
     protected function prepareForValidation(): void
     {
+        $this->normalizeForeignBankAccount();
+
         $this->data['tenant_id'] ??= resolve_static(Tenant::class, 'default')?->getKey();
     }
 
     protected function validateData(): void
     {
         parent::validateData();
+
+        $this->validateForeignBankAccount();
 
         $errors = [];
         $media = data_get($this->data, 'media');

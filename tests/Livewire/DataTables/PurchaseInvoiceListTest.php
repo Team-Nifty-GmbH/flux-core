@@ -5,6 +5,8 @@ use FluxErp\Actions\PurchaseInvoice\UpdatePurchaseInvoice;
 use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Livewire\DataTables\PurchaseInvoiceList;
 use FluxErp\Models\Contact;
+use FluxErp\Models\ContactBankConnection;
+use FluxErp\Models\Country;
 use FluxErp\Models\Currency;
 use FluxErp\Models\Media;
 use FluxErp\Models\OrderType;
@@ -130,6 +132,76 @@ test('the uploaded file of the media form is set only by an upload', function ()
 
     $component->set('mediaForm.uploadedFile', ['/etc/hosts']);
 })->throws(CannotUpdateLockedPropertyException::class);
+
+test('renders the foreign bank account fields', function (): void {
+    Livewire::test(PurchaseInvoiceList::class)
+        ->assertSee('purchaseInvoiceForm.account_number', false)
+        ->assertSee('purchaseInvoiceForm.bank_code', false)
+        ->assertSee('purchaseInvoiceForm.bank_country_id', false)
+        ->assertSee(__('Account number'))
+        ->assertSee(__('Routing number'));
+});
+
+test('saving an account number without bank code, country and bic fails', function (): void {
+    $purchaseInvoice = PurchaseInvoice::factory()->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'contact_id' => Contact::factory()->create()->getKey(),
+        'currency_id' => Currency::factory()->create(['is_default' => true])->getKey(),
+        'order_id' => null,
+    ]);
+    $purchaseInvoice
+        ->addMedia(UploadedFile::fake()->image('invoice.jpg'))
+        ->toMediaCollection('purchase_invoice');
+
+    Livewire::test(PurchaseInvoiceList::class)
+        ->call('edit', $purchaseInvoice->getKey())
+        ->set('purchaseInvoiceForm.account_number', '123456789')
+        ->call('save')
+        ->assertReturned(false)
+        ->assertHasErrors([
+            'purchaseInvoiceForm.bank_code',
+            'purchaseInvoiceForm.bank_country_id',
+            'purchaseInvoiceForm.bic',
+        ]);
+
+    expect($purchaseInvoice->refresh()->account_number)->toBeNull();
+});
+
+test('selecting a contact takes the account data of its bank connection and resets it on switch', function (): void {
+    $country = Country::factory()->create([
+        'language_id' => $this->defaultLanguage->getKey(),
+        'currency_id' => Currency::default()->getKey(),
+    ]);
+    $accountContact = Contact::factory()->create();
+    ContactBankConnection::factory()->create([
+        'contact_id' => $accountContact->getKey(),
+        'iban' => null,
+        'account_number' => '123456789',
+        'bank_code' => '021000021',
+        'bank_country_id' => $country->getKey(),
+        'bic' => 'CHASUS33',
+    ]);
+    $ibanContact = Contact::factory()->create();
+    ContactBankConnection::factory()->create([
+        'contact_id' => $ibanContact->getKey(),
+        'iban' => 'AT611904300234573201',
+        'account_number' => null,
+        'bank_code' => null,
+        'bank_country_id' => null,
+    ]);
+
+    Livewire::test(PurchaseInvoiceList::class)
+        ->call('fillFromSelectedContact', $accountContact->getKey())
+        ->assertSet('purchaseInvoiceForm.iban', null)
+        ->assertSet('purchaseInvoiceForm.account_number', '123456789')
+        ->assertSet('purchaseInvoiceForm.bank_code', '021000021')
+        ->assertSet('purchaseInvoiceForm.bank_country_id', $country->getKey())
+        ->call('fillFromSelectedContact', $ibanContact->getKey())
+        ->assertSet('purchaseInvoiceForm.iban', 'AT611904300234573201')
+        ->assertSet('purchaseInvoiceForm.account_number', null)
+        ->assertSet('purchaseInvoiceForm.bank_code', null)
+        ->assertSet('purchaseInvoiceForm.bank_country_id', null);
+});
 
 test('only active purchase order types can be chosen', function (): void {
     $active = OrderType::factory()->create([
@@ -271,7 +343,12 @@ test('selecting a lay out user fills the bank data of that user', function (): v
     Livewire::test(PurchaseInvoiceList::class)
         ->assertSeeHtml('$wire.fillFromLayOutUser(')
         ->assertSeeHtml('x-on:remove="$wire.fillFromLayOutUser()"')
+        ->set('purchaseInvoiceForm.account_number', '123456789')
+        ->set('purchaseInvoiceForm.bank_code', '021000021')
         ->call('fillFromLayOutUser', $user->getKey())
+        ->assertSet('purchaseInvoiceForm.account_number', null)
+        ->assertSet('purchaseInvoiceForm.bank_code', null)
+        ->assertSet('purchaseInvoiceForm.bank_country_id', null)
         ->assertSet('purchaseInvoiceForm.account_holder', 'Jane Doe')
         ->assertSet('purchaseInvoiceForm.bank_name', 'Example Bank')
         ->assertSet('purchaseInvoiceForm.bic', 'COBADEFFXXX')

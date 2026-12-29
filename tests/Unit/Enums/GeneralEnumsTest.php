@@ -51,8 +51,8 @@ test('OvertimeCompensationEnum has all options', function (): void {
     expect(OvertimeCompensationEnum::values())->toBe(['payment', 'time_off', 'mixed', 'none']);
 });
 
-test('PaymentRunTypeEnum has direct_debit and money_transfer', function (): void {
-    expect(PaymentRunTypeEnum::values())->toBe(['direct_debit', 'money_transfer']);
+test('PaymentRunTypeEnum has direct_debit, foreign_transfer and money_transfer', function (): void {
+    expect(PaymentRunTypeEnum::values())->toBe(['direct_debit', 'foreign_transfer', 'money_transfer']);
 });
 
 test('PropertyTypeEnum has text and option', function (): void {

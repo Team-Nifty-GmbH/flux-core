@@ -2,7 +2,18 @@
 
 use FluxErp\Actions\PurchaseInvoice\DeletePurchaseInvoice;
 use FluxErp\Actions\PurchaseInvoice\UpdatePurchaseInvoice;
+use FluxErp\Models\Country;
+use FluxErp\Models\Currency;
 use FluxErp\Models\PurchaseInvoice;
+
+beforeEach(function (): void {
+    $this->au = Country::query()->where('iso_alpha2', 'AU')->first()
+        ?? Country::factory()->create([
+            'iso_alpha2' => 'AU',
+            'language_id' => $this->defaultLanguage->getKey(),
+            'currency_id' => Currency::factory(),
+        ]);
+});
 
 test('update purchase invoice', function (): void {
     $pi = PurchaseInvoice::factory()->create([
@@ -26,6 +37,41 @@ test('delete purchase invoice', function (): void {
         ->validate()->execute();
 
     expect($result)->toBeTrue();
+});
+
+test('update purchase invoice stores a foreign bank account', function (): void {
+    $pi = PurchaseInvoice::factory()->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+    ]);
+
+    $updated = UpdatePurchaseInvoice::make([
+        'id' => $pi->getKey(),
+        'iban' => null,
+        'account_number' => '12 345 678',
+        'bank_code' => '062-000',
+        'bank_country_id' => $this->au->getKey(),
+        'bic' => 'CTBAAU2S',
+    ])->validate()->execute();
+
+    expect($updated)
+        ->account_number->toBe('12345678')
+        ->bank_code->toBe('062000')
+        ->bank_country_id->toBe($this->au->getKey());
+});
+
+test('update purchase invoice validates the bank code against the stored country', function (): void {
+    $pi = PurchaseInvoice::factory()->create([
+        'tenant_id' => $this->dbTenant->getKey(),
+        'account_number' => '12345678',
+        'bank_code' => '062000',
+        'bank_country_id' => $this->au->getKey(),
+        'bic' => 'CTBAAU2S',
+    ]);
+
+    UpdatePurchaseInvoice::assertValidationErrors([
+        'id' => $pi->getKey(),
+        'bank_code' => '0620001',
+    ], 'bank_code');
 });
 
 test('create purchase invoice refuses a file its collection does not accept and writes nothing', function (string $content, string $fileName): void {

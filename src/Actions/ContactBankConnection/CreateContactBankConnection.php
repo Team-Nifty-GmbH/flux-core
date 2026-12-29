@@ -5,10 +5,13 @@ namespace FluxErp\Actions\ContactBankConnection;
 use FluxErp\Actions\FluxAction;
 use FluxErp\Models\ContactBankConnection;
 use FluxErp\Rulesets\ContactBankConnection\CreateContactBankConnectionRuleset;
+use FluxErp\Traits\Action\ValidatesForeignBankAccount;
 use Illuminate\Support\Str;
 
 class CreateContactBankConnection extends FluxAction
 {
+    use ValidatesForeignBankAccount;
+
     public static function models(): array
     {
         return [ContactBankConnection::class];
@@ -46,5 +49,14 @@ class CreateContactBankConnection extends FluxAction
                 ->remove(' ')
                 ->toString();
         }
+
+        $this->normalizeForeignBankAccount();
+    }
+
+    protected function validateData(): void
+    {
+        parent::validateData();
+
+        $this->validateForeignBankAccount();
     }
 }
