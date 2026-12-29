@@ -70,6 +70,25 @@ class Media extends BaseMedia
 
     // Public static methods
     /**
+     * Counts by record and leaves the disk alone, a record whose file is missing counts as well.
+     */
+    public static function countAwaitingMove(): int
+    {
+        return (int) resolve_static(static::class, 'query')
+            ->withoutGlobalScopes()
+            ->where('disk', 'public')
+            ->selectRaw(
+                'model_type, CASE WHEN model_type = ? THEN model_id END AS model_id,'
+                . ' collection_name, COUNT(*) AS media_count',
+                [morph_alias(MediaFolder::class)]
+            )
+            ->groupByRaw('1, 2, 3')
+            ->get()
+            ->reject(fn (Media $media): bool => $media->getTargetDiskName() === 'public')
+            ->sum('media_count');
+    }
+
+    /**
      * For output with columns picked by the client, where a link would leave without a check of its record.
      */
     public static function withoutLinks(callable $callback): mixed
@@ -170,6 +189,29 @@ class Media extends BaseMedia
     public function getCollection(): ?MediaCollection
     {
         return $this->model?->getMediaCollection($this->collection_name);
+    }
+
+    /**
+     * The disk the record's model wants this file on, regardless of where it is now.
+     */
+    public function getTargetDiskName(): string
+    {
+        $class = morphed_model($this->model_type);
+
+        if (! $class || ! method_exists($class, 'storesMediaPrivately')) {
+            return 'public';
+        }
+
+        $model = $this->model_type === morph_alias(MediaFolder::class)
+            ? resolve_static(MediaFolder::class, 'query')
+                ->withTrashed()
+                ->whereKey($this->model_id)
+                ->first()
+            : app($class);
+
+        return $model?->storesMediaPrivately()
+            ? $model->getMediaDiskName($this->collection_name)
+            : 'public';
     }
 
     public function hasIntactFile(): bool

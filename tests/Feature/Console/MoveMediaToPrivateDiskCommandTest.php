@@ -407,7 +407,8 @@ test('logs which files went from where to where', function (): void {
     $line = File::get($log);
     expect($line)->toContain('"media_id":' . $media->getKey())
         ->toContain('"from":"public"')
-        ->toContain('"to":"local"');
+        ->toContain('"to":"local"')
+        ->toContain('"changed":{"disk":"local","conversions_disk":"local"}');
     foreach ($files as $file) {
         expect($line)->toContain(json_encode($file, JSON_UNESCAPED_SLASHES));
     }
