@@ -66,8 +66,10 @@ class OrderMatcher
 
         $bookingDate = $transaction->booking_date->format('Y-m-d');
 
+        $namedOrderIds = $this->findNamedOpenOrderIds($transaction, $contactId, $invoiceNumberPatterns);
+
         $matches = collect();
-        if ($contactId) {
+        if ($contactId && $namedOrderIds->isEmpty()) {
             $order = $this->findOrderByContactAndBalance($transaction, $contactId, $bookingDate);
 
             if ($order) {
@@ -94,7 +96,36 @@ class OrderMatcher
             }
         }
 
-        return $matches->unique('id');
+        return $matches
+            ->unique('id')
+            ->when(
+                $namedOrderIds->isNotEmpty(),
+                fn (Collection $orders) => $orders->whereIn('id', $namedOrderIds)
+            );
+    }
+
+    /**
+     * A payment naming an open invoice belongs to that invoice, an equal amount on
+     * another one is a coincidence. Pending assignments are left out on purpose, so
+     * a second payment for the same invoice does not move on to another one. Paid
+     * invoices do not count, standing orders often keep naming an old invoice.
+     */
+    protected function findNamedOpenOrderIds(
+        Transaction $transaction,
+        ?int $contactId,
+        Collection $invoiceNumberPatterns
+    ): Collection {
+        $invoiceNumbers = $this->extractInvoiceNumbers($transaction->purpose ?? '', $invoiceNumberPatterns);
+
+        if ($invoiceNumbers->isEmpty()) {
+            return collect();
+        }
+
+        return resolve_static(Order::class, 'query')
+            ->when($contactId, fn (Builder $query) => $query->where('contact_id', $contactId))
+            ->whereIn('invoice_number', $invoiceNumbers)
+            ->whereNot('balance', 0)
+            ->pluck('id');
     }
 
     protected function findOrderByContactAndBalance(
@@ -102,17 +133,17 @@ class OrderMatcher
         int $contactId,
         string $bookingDate
     ): ?Order {
-        return resolve_static(Order::class, 'query')
+        return $this->whereUnassigned(resolve_static(Order::class, 'query'))
             ->whereNotNull('invoice_number')
             ->where('contact_id', $contactId)
-            ->whereRaw('ROUND(balance, 2) = ROUND(?, 2)', $transaction->amount)
+            ->whereRaw('ROUND(' . $this->unassignedBalanceSql() . ', 2) = ROUND(?, 2)', $transaction->amount)
             ->orderByRaw('ABS(DATEDIFF(invoice_date, ?))', [$bookingDate])
             ->first();
     }
 
     protected function findOrderByCounterpartName(Transaction $transaction, string $bookingDate): ?Order
     {
-        return resolve_static(Order::class, 'query')
+        return $this->whereUnassigned(resolve_static(Order::class, 'query'))
             ->whereNotNull('invoice_number')
             ->whereHas(
                 'contact.addresses',
@@ -124,7 +155,7 @@ class OrderMatcher
                 }
             )
             ->orderByRaw('ABS(DATEDIFF(invoice_date, ?))', [$bookingDate])
-            ->whereRaw('ROUND(balance, 2) = ?', $transaction->amount)
+            ->whereRaw('ROUND(' . $this->unassignedBalanceSql() . ', 2) = ?', $transaction->amount)
             ->first();
     }
 
@@ -194,7 +225,7 @@ class OrderMatcher
             ->sortBy([
                 fn (Order $order) => abs(
                     bcsub(
-                        bcround($order->balance ?? 0, 2),
+                        bcround($order->unassigned_balance ?? 0, 2),
                         $transaction->amount
                     )
                 ) > 0.01 ? 1 : 0,
@@ -227,9 +258,11 @@ class OrderMatcher
         )
             ->first();
 
-        return $contract
-            ?->createdOrders()
-            ->whereNot('balance', 0)
+        if (! $contract) {
+            return null;
+        }
+
+        return $this->whereUnassigned($contract->createdOrders()->getQuery())
             ->orderBy('invoice_date')
             ->first();
     }
@@ -305,38 +338,38 @@ class OrderMatcher
 
     protected function findPotentialOrderMatches(string $word, Transaction $transaction, ?int $contactId): Collection
     {
-        return resolve_static(Order::class, 'query')
-            ->where(function (Builder $query) use ($word, $transaction, $contactId): void {
-                // exact invoice number match with non-zero balance
+        $unassignedBalance = 'ROUND(' . $this->unassignedBalanceSql() . ', 2)';
+
+        return $this->whereUnassigned(resolve_static(Order::class, 'query'))
+            ->where(function (Builder $query) use ($word, $transaction, $contactId, $unassignedBalance): void {
+                // exact invoice number match
                 $query->where(function (Builder $query) use ($word, $contactId): void {
                     $query->whereRaw('LOWER(invoice_number) = ?', strtolower($word))
-                        ->whereNot('balance', 0)
                         ->when($contactId, fn (Builder $subQuery) => $subQuery->where('contact_id', $contactId));
                 })
                     // partial invoice number match with exact amount
-                    ->orWhere(function (Builder $query) use ($word, $transaction): void {
+                    ->orWhere(function (Builder $query) use ($word, $transaction, $unassignedBalance): void {
                         $query->where('invoice_number', 'like', '%' . $word . '%')
-                            ->whereRaw('ROUND(balance, 2) = ROUND(?, 2)', $transaction->amount);
+                            ->whereRaw($unassignedBalance . ' = ROUND(?, 2)', $transaction->amount);
                     })
                     // contact id with exact amount (only if contactId exists)
-                    ->when($contactId, function (Builder $query) use ($contactId, $transaction): void {
-                        $query->orWhere(function (Builder $query) use ($contactId, $transaction): void {
+                    ->when($contactId, function (Builder $query) use ($contactId, $transaction, $unassignedBalance): void {
+                        $query->orWhere(function (Builder $query) use ($contactId, $transaction, $unassignedBalance): void {
                             $query->whereNotNull('invoice_number')
                                 ->where('contact_id', $contactId)
-                                ->whereRaw('ROUND(balance, 2) = ?', $transaction->amount);
+                                ->whereRaw($unassignedBalance . ' = ?', $transaction->amount);
                         });
                     })
                     // customer number relation with exact amount
-                    ->orWhere(function (Builder $query) use ($word, $transaction): void {
+                    ->orWhere(function (Builder $query) use ($word, $transaction, $unassignedBalance): void {
                         $query->whereNotNull('invoice_number')
                             ->whereRelation('contact', 'customer_number', $word)
-                            ->whereRaw('ROUND(balance, 2) = ?', $transaction->amount);
+                            ->whereRaw($unassignedBalance . ' = ?', $transaction->amount);
                     })
                     // partial invoice match with total gross price
                     ->orWhere(function (Builder $query) use ($word, $transaction): void {
                         $query->whereNotNull('invoice_number')
                             ->where('invoice_number', 'like', '%' . $word . '%')
-                            ->whereNot('balance', 0)
                             ->whereRaw('ROUND(total_gross_price, 2) = ?', $transaction->amount);
                     });
             })
@@ -356,8 +389,8 @@ class OrderMatcher
             ) {
                 $transaction->refresh();
                 $amount = $transaction->amount > 0
-                    ? min($order->balance, $transaction->balance)
-                    : max($order->balance, $transaction->balance);
+                    ? min($order->unassigned_balance, $transaction->balance)
+                    : max($order->unassigned_balance, $transaction->balance);
 
                 CreateOrderTransaction::make([
                     'transaction_id' => $transaction->getKey(),
@@ -397,5 +430,34 @@ class OrderMatcher
         }
 
         return true;
+    }
+
+    /**
+     * What is left of the balance once every pending assignment is accepted. The
+     * balance itself only knows accepted ones, so matching against it would offer
+     * the same invoice to several transactions.
+     */
+    protected function unassignedBalanceSql(): string
+    {
+        $pending = '(SELECT COALESCE(SUM(COALESCE('
+            . 'order_transaction.order_currency_amount, order_transaction.amount)), 0)'
+            . ' FROM order_transaction'
+            . ' INNER JOIN transactions ON transactions.id = order_transaction.transaction_id'
+            . ' WHERE order_transaction.order_id = orders.id'
+            . ' AND order_transaction.is_accepted = 0'
+            . ' AND transactions.deleted_at IS NULL)';
+
+        return 'CASE WHEN orders.balance > 0'
+            . ' THEN GREATEST(orders.balance - ' . $pending . ', 0)'
+            . ' ELSE LEAST(orders.balance - ' . $pending . ', 0) END';
+    }
+
+    protected function whereUnassigned(Builder $query): Builder
+    {
+        return $query
+            ->select('orders.*')
+            ->selectRaw($this->unassignedBalanceSql() . ' AS unassigned_balance')
+            ->whereNot('orders.balance', 0)
+            ->whereRaw('ROUND(' . $this->unassignedBalanceSql() . ', 2) <> 0');
     }
 }
