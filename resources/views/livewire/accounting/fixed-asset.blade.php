@@ -27,7 +27,7 @@
                 <x-button
                     color="indigo"
                     x-cloak
-                    x-show="!isEditing && !$wire.fixedAsset.disposed_at"
+                    x-show="!isEditing"
                     class="w-full"
                     x-on:click="isEditing = true"
                     :text="__('Edit')"

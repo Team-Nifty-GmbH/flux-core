@@ -36,6 +36,12 @@
         </x-card>
     @endif
 
+    @if ($hasFixedAssets)
+        <x-card :header="__('Fixed Assets')">
+            <livewire:order.related.fixed-assets :order-id="$order->id" lazy />
+        </x-card>
+    @endif
+
     @if ($hasProjects)
         <x-card :header="__('Projects')">
             <livewire:order.related.projects :order-id="$order->id" lazy />

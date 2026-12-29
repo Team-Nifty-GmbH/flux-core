@@ -611,6 +611,11 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
         return $this->morphMany(Discount::class, 'model');
     }
 
+    public function fixedAssets(): HasMany
+    {
+        return $this->hasMany(FixedAsset::class);
+    }
+
     public function language(): BelongsTo
     {
         return $this->belongsTo(Language::class);

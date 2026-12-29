@@ -7,9 +7,11 @@ use FluxErp\Actions\FixedAsset\DeleteFixedAsset;
 use FluxErp\Actions\FixedAsset\DisposeFixedAsset;
 use FluxErp\Actions\FixedAsset\ReverseFixedAssetDepreciations;
 use FluxErp\Actions\FixedAsset\RevertFixedAssetDisposal;
+use FluxErp\Actions\FixedAsset\UpdateFixedAsset;
 use FluxErp\Htmlables\TabButton;
 use FluxErp\Livewire\Forms\FixedAssetForm;
 use FluxErp\Models\FixedAsset as FixedAssetModel;
+use FluxErp\Support\Auth\PermissionSet;
 use FluxErp\Traits\Livewire\Actions;
 use FluxErp\Traits\Livewire\WithTabs;
 use Illuminate\Contracts\Foundation\Application;
@@ -17,6 +19,7 @@ use Illuminate\Contracts\View\Factory;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Renderless;
 use Livewire\Component;
@@ -97,6 +100,12 @@ class FixedAsset extends Component
             ->send();
 
         return true;
+    }
+
+    #[Computed]
+    public function canOpenOrders(): bool
+    {
+        return PermissionSet::make()->allows(route_to_permission('orders.id', false));
     }
 
     #[Renderless]
@@ -207,7 +216,14 @@ class FixedAsset extends Component
     public function save(): bool
     {
         try {
-            $this->fixedAsset->save();
+            if ($this->fixedAsset->disposed_at) {
+                UpdateFixedAsset::make($this->fixedAsset->only(['id', 'order_id', 'order_position_id']))
+                    ->checkPermission()
+                    ->validate()
+                    ->execute();
+            } else {
+                $this->fixedAsset->save();
+            }
         } catch (ValidationException|UnauthorizedException $e) {
             exception_to_notifications($e, $this, form: $this->fixedAsset);
 
@@ -219,6 +235,11 @@ class FixedAsset extends Component
             ->send();
 
         return true;
+    }
+
+    public function updatedFixedAssetOrderId(): void
+    {
+        $this->fixedAsset->order_position_id = null;
     }
 
     protected function loadFixedAsset(int|string $id): FixedAssetModel
