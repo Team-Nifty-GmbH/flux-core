@@ -7,6 +7,7 @@ use FluxErp\Enums\TimeFrameEnum;
 use FluxErp\Facades\Widget;
 use FluxErp\Models\Role;
 use FluxErp\Models\Tenant;
+use FluxErp\Models\User;
 use FluxErp\Models\Widget as WidgetModel;
 use FluxErp\Support\Auth\PermissionSet;
 use FluxErp\Traits\Livewire\EnsureUsedInLivewire;
@@ -136,6 +137,7 @@ trait RendersWidgets
         $this->availableWidgetsTree = $this->availableWidgetsTree();
         $this->presets = array_keys(static::getPresets());
         $this->widgets();
+        $this->restoreParams();
     }
 
     public function resetToRoleDashboard(): void
@@ -258,6 +260,7 @@ trait RendersWidgets
             $this->dispatch('dashboard-params-updated', params: $this->params);
         }
 
+        $this->storeParams();
         $this->skipRender();
     }
 
@@ -373,6 +376,40 @@ trait RendersWidgets
         return $widgets;
     }
 
+    protected function restoreParams(): void
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User) {
+            return;
+        }
+
+        $stored = array_intersect_key(
+            $user->getCalendarSettings(static::class)->value('settings') ?? [],
+            $this->params
+        );
+
+        if (! in_array(data_get($stored, 'timeFrame'), resolve_static(TimeFrameEnum::class, 'values'), true)) {
+            unset($stored['timeFrame'], $stored['dateRange']);
+        }
+
+        if (
+            ! in_array(
+                data_get($stored, 'comparisonType'),
+                resolve_static(ComparisonTypeEnum::class, 'values'),
+                true
+            )
+        ) {
+            unset($stored['comparisonType'], $stored['comparisonRange']);
+        }
+
+        if (! in_array(data_get($stored, 'tenantId'), array_column($this->tenantOptions, 'id'))) {
+            unset($stored['tenantId']);
+        }
+
+        $this->params = array_merge($this->params, $stored);
+    }
+
     protected function roleWidgets(): Collection
     {
         $roleIds = auth()
@@ -398,6 +435,26 @@ trait RendersWidgets
                     ['id' => Str::uuid()->toString()]
                 ))
                 ->values()
+            );
+    }
+
+    protected function storeParams(): void
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User) {
+            return;
+        }
+
+        $user->calendarUserSettings()
+            ->updateOrCreate(
+                [
+                    'cache_key' => static::class,
+                    'component' => static::class,
+                ],
+                [
+                    'settings' => $this->params,
+                ]
             );
     }
 }
