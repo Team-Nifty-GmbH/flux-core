@@ -26,6 +26,7 @@ readonly class ImapMessage
         public array $flags,
         public array $attachments,
         public ?string $authenticationResults = null,
+        public bool $isFlagged = false,
     ) {}
 
     public static function fromImapMessage(Message $message, bool $withBody = true): ImapMessage
@@ -76,6 +77,7 @@ readonly class ImapMessage
             flags: $message->getFlags()->toArray(),
             attachments: $attachments,
             authenticationResults: static::toUtf8(static::authenticationResults($message->getHeader()?->raw)),
+            isFlagged: $message->hasFlag('flagged'),
         );
     }
 

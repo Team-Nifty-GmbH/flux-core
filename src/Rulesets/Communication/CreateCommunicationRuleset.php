@@ -56,6 +56,7 @@ class CreateCommunicationRuleset extends FluxRuleset
             'text_body' => 'nullable|string',
             'html_body' => 'nullable|string',
             'is_seen' => 'boolean',
+            'is_flagged' => 'boolean',
         ];
     }
 }
