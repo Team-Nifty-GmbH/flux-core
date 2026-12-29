@@ -9,20 +9,21 @@ use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
 use FluxErp\Models\PriceList;
 
-test('the group checkbox selects and deselects all invoices of the group', function (): void {
+function createDueReminderGroup(): string
+{
     $contact = Contact::factory()->create();
     $attributes = [
         'order_type_id' => OrderType::factory()
             ->create(['order_type_enum' => OrderTypeEnum::Order, 'is_active' => true])
             ->getKey(),
         'payment_type_id' => PaymentType::factory()
-            ->hasAttached($this->dbTenant, relationship: 'tenants')
+            ->hasAttached(test()->dbTenant, relationship: 'tenants')
             ->create(['is_direct_debit' => false])
             ->getKey(),
         'price_list_id' => PriceList::factory()->create()->getKey(),
-        'tenant_id' => $this->dbTenant->getKey(),
+        'tenant_id' => test()->dbTenant->getKey(),
         'currency_id' => Currency::factory()->create()->getKey(),
-        'language_id' => $this->defaultLanguage->getKey(),
+        'language_id' => test()->defaultLanguage->getKey(),
         'contact_id' => $contact->getKey(),
         'address_invoice_id' => Address::factory()->create([
             'contact_id' => $contact->getKey(),
@@ -44,7 +45,11 @@ test('the group checkbox selects and deselects all invoices of the group', funct
         ]);
     }
 
-    $group = '[wire\\:key="group-' . $contact->getKey() . '-1"]';
+    return $contact->getKey() . '-1-' . $attributes['address_invoice_id'];
+}
+
+test('the group checkbox selects and deselects all invoices of the group', function (): void {
+    $group = '[wire\\:key="group-' . createDueReminderGroup() . '"]';
     $groupCheckbox = $group . ' input[title]';
     $checked = 'Array.from(document.querySelectorAll(' . json_encode($group . ' input[type=checkbox]')
         . ')).map((checkbox) => checkbox.checked)';
@@ -63,4 +68,18 @@ test('the group checkbox selects and deselects all invoices of the group', funct
     $page->assertScript($checked, [false, false, true])
         ->click($groupCheckbox)
         ->assertScript($checked, [true, true, true]);
+});
+
+test('the collapsed group shows the recipient that is typed in', function (): void {
+    $groupKey = createDueReminderGroup();
+    $group = '[wire\\:key="group-' . $groupKey . '"]';
+
+    visit(route('accounting.payment-reminder-run'))
+        ->assertNoSmoke()
+        ->assertSeeIn($group, 'Recipient: reminder@example.com')
+        ->click($group . ' .truncate')
+        ->fill($group . ' input[type=email]', 'edited@example.com')
+        ->assertSeeIn($group, 'Recipient: edited@example.com')
+        ->fill($group . ' input[type=email]', '')
+        ->assertSeeIn($group, 'Recipient: reminder@example.com');
 });

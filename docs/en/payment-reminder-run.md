@@ -1,6 +1,10 @@
 # Payment reminder run
 
-The payment reminder run in accounting lists invoices whose next reminder is due, grouped by customer and reminder level. Invoices without an email address on the order or contact are not listed. Direct debit invoices only appear after a debit has failed.
+The payment reminder run in accounting lists invoices whose next reminder is due, grouped by customer, reminder level and recipient address. Invoices without an email address on the order or contact are not listed. Direct debit invoices only appear after a debit has failed.
+
+## Recipient
+
+When the contact has a payment reminder address with an email address, all reminders of the customer go there. Otherwise each reminder goes to the invoice address of its invoice. When that address has no email address, the invoice address of the contact is used, then its main address. When the invoices of a customer have different addresses, the customer is listed in several rows. A changed recipient only applies to the invoices of its row.
 
 ## Select and send reminders
 

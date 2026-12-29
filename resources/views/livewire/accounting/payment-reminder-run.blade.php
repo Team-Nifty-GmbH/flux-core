@@ -118,6 +118,7 @@
                     @php
                         $groupOrderIds = array_column($group['orders'], 'id');
                         $firstOrderId = $group['orders'][0]['id'] ?? null;
+                        $recipient = $editedRecipientEmails[$group['key']] ?? $group['recipient_email'];
                         $levelColor = match ((int) $group['next_level']) {
                             1 => 'amber',
                             2 => 'orange',
@@ -174,11 +175,12 @@
                                     <span
                                         >{{ $group['max_overdue_days'] }} {{ __('days overdue') }}</span
                                     >
-                                    @if (filled($editedRecipientEmails[$group['key']] ?? null))
+                                    @if (filled($recipient))
                                         <span>&middot;</span>
-                                        <span>
-                                            {{ __('Recipient') }}: {{ $editedRecipientEmails[$group['key']] }}
-                                        </span>
+                                        <span
+                                            x-text="@js(__('Recipient') . ': ') + ($wire.recipientEmails['{{ $group['key'] }}'] || @js($group['recipient_email'] ?? ''))"
+                                            >{{ __('Recipient') }}: {{ $recipient }}</span
+                                        >
                                     @endif
                                 </span>
                             </div>
