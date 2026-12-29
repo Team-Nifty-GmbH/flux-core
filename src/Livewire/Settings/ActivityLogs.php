@@ -29,6 +29,11 @@ class ActivityLogs extends ActivityLogList
     {
         $this->activity = $activity->toArray();
         $this->activity['causer'] = $activity->causer?->name;
+        // Entries written before activitylog v5 keep the old and new values in the properties
+        $this->activity['properties'] = array_merge(
+            $activity->properties?->toArray() ?? [],
+            $activity->attribute_changes?->toArray() ?? []
+        );
 
         $this->modalOpen('activity-log-detail');
     }
