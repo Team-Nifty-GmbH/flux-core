@@ -125,6 +125,7 @@ test('marks inline attachments', function (): void {
         ->shouldReceive('getContent')->andReturn('content')->getMock()
         ->shouldReceive('getName')->andReturn($name)->getMock()
         ->shouldReceive('getMimeType')->andReturn('image/png')->getMock()
+        ->shouldReceive('getContentType')->andReturn('image/png')->getMock()
         ->shouldReceive('getDisposition')->andReturn($disposition)->getMock();
 
     $message = imapMessageFrom('sender@example.com', 'Betreff', 'Empfänger', [
