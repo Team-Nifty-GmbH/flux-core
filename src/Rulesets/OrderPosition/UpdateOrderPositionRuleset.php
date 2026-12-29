@@ -21,6 +21,7 @@ use FluxErp\Rules\ExistsWithForeign;
 use FluxErp\Rules\ModelExists;
 use FluxErp\Rules\Numeric;
 use FluxErp\Rulesets\FluxRuleset;
+use FluxErp\Rulesets\ProductConfiguration\ConfigurationRuleset;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Fluent;
 use Illuminate\Validation\Rule;
@@ -34,7 +35,8 @@ class UpdateOrderPositionRuleset extends FluxRuleset
         return array_merge(
             parent::getRules(),
             resolve_static(DiscountRuleset::class, 'getRules'),
-            resolve_static(TagRuleset::class, 'getRules')
+            resolve_static(TagRuleset::class, 'getRules'),
+            resolve_static(ConfigurationRuleset::class, 'getRules')
         );
     }
 
