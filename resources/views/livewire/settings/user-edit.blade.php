@@ -158,6 +158,28 @@
             @show
         </form>
     @show
+    @if ($hasNoAccess)
+        <div class="pt-5">
+            <x-alert
+                color="amber"
+                light
+                :text="__('This user has no role and no permissions yet.')"
+            />
+        </div>
+    @endif
+
+    @canAction(\FluxErp\Actions\User\UpdateUserTenants::class)
+        @if ($seesAllTenants)
+            <div class="pt-5">
+                <x-alert
+                    color="amber"
+                    light
+                    :text="__('This user has no tenant and therefore sees the data of all tenants.')"
+                />
+            </div>
+        @endif
+    @endcanAction
+
     <div
         class="dark:border-dark-600 border-b border-gray-200"
         x-data="{ active: 'roles' }"

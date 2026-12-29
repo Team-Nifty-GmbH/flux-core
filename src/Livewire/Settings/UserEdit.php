@@ -16,6 +16,7 @@ use FluxErp\Models\Permission;
 use FluxErp\Models\Pivots\PrinterUser;
 use FluxErp\Models\Printer;
 use FluxErp\Models\Role;
+use FluxErp\Models\Scopes\UserTenantScope;
 use FluxErp\Models\Tenant;
 use FluxErp\Models\User;
 use FluxErp\Traits\Livewire\Actions;
@@ -51,8 +52,24 @@ class UserEdit extends Component
 
     public function render(): View|Factory|Application
     {
+        $user = resolve_static(User::class, 'query')
+            ->whereKey($this->userForm->id)
+            ->first();
+
         return view('flux::livewire.settings.user-edit',
             [
+                'hasNoAccess' => $user
+                    && $user->roles()->doesntExist()
+                    && $user->permissions()->doesntExist()
+                    && (
+                        resolve_static(UpdateUserRoles::class, 'canPerformAction', [false])
+                        || resolve_static(UpdateUserPermissions::class, 'canPerformAction', [false])
+                    ),
+                'seesAllTenants' => $user
+                    && $user->tenants()->withoutGlobalScope(UserTenantScope::class)->doesntExist()
+                    && resolve_static(Tenant::class, 'query')
+                        ->withoutGlobalScope(UserTenantScope::class)
+                        ->count() > 1,
                 'permissions' => resolve_static(
                     Permission::class,
                     'search',
