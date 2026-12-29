@@ -16,6 +16,9 @@ use Spatie\Permission\Exceptions\UnauthorizedException;
 
 class CreatePurchaseInvoiceFromMail extends FluxAction
 {
+    /** @var array<int, string> */
+    protected array $attachmentErrors = [];
+
     public static function models(): array
     {
         return [PurchaseInvoice::class];
@@ -34,19 +37,32 @@ class CreatePurchaseInvoiceFromMail extends FluxAction
 
         $subscriber = app(CreateMailExecutedSubscriber::class);
 
-        return app(CauserResolver::class)->withCauser(
+        $purchaseInvoices = app(CauserResolver::class)->withCauser(
             null,
             fn () => $subscriber
                 ->findAddress($message)
-                ->createPurchaseInvoice($message)
-        )
+                ->createPurchaseInvoice($message, $this->getData('media_ids'))
+        );
+        $this->attachmentErrors = $subscriber->getPurchaseInvoiceErrors();
+
+        return $purchaseInvoices
             ?? throw ValidationException::withMessages([
                 'id' => [
                     'No attachment of the mail could be stored as a purchase invoice.',
-                    ...$subscriber->getPurchaseInvoiceErrors(),
+                    ...$this->attachmentErrors,
                 ],
             ])
                 ->errorBag('createPurchaseInvoiceFromMail');
+    }
+
+    /**
+     * Why single attachments were left out although others became purchase invoices, one line per file.
+     *
+     * @return array<int, string>
+     */
+    public function getAttachmentErrors(): array
+    {
+        return $this->attachmentErrors;
     }
 
     protected function validateData(): void
@@ -70,7 +86,9 @@ class CreatePurchaseInvoiceFromMail extends FluxAction
 
         $errors = [];
 
-        if (! $message->getMedia('attachments')->count()) {
+        $attachments = $message->getMedia('attachments');
+
+        if (! $attachments->count()) {
             $errors['id'][] = 'The mail has no attachment.';
         } elseif (resolve_static(PurchaseInvoice::class, 'query')
             ->whereHas(
@@ -80,6 +98,11 @@ class CreatePurchaseInvoiceFromMail extends FluxAction
             ->exists()
         ) {
             $errors['id'][] = 'The mail already has a purchase invoice.';
+        } elseif ($unknownIds = array_diff($this->getData('media_ids') ?? [], $attachments->modelKeys())) {
+            $errors['media_ids'][] = __(
+                'Not an attachment of the mail: :ids',
+                ['ids' => implode(', ', $unknownIds)]
+            );
         }
 
         if ($errors) {

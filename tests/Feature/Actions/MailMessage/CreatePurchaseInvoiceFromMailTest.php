@@ -194,3 +194,98 @@ test('leaves the activity causer as it was after looking up the sender', functio
 
     expect($resolver->resolve()?->is($agent))->toBeTrue();
 });
+
+test('creates purchase invoices only from the chosen attachments', function (): void {
+    foreach (['invoice', 'delivery-note', 'payslip'] as $name) {
+        $media[$name] = $this->mail->addMediaFromString("%PDF-1.4\n% " . $name . "\n%%EOF\n")
+            ->usingFileName($name . '.pdf')
+            ->toMediaCollection('attachments');
+    }
+
+    $purchaseInvoices = CreatePurchaseInvoiceFromMail::make([
+        'id' => $this->mail->getKey(),
+        'media_ids' => [$media['invoice']->getKey()],
+    ])
+        ->validate()
+        ->execute();
+
+    expect($purchaseInvoices)->toHaveCount(1)
+        ->and(PurchaseInvoice::query()->sole()->getFirstMedia('purchase_invoice')?->file_name)->toBe('invoice.pdf')
+        ->and($this->mail->refresh()->getMedia('attachments'))->toHaveCount(3);
+});
+
+test('takes a chosen image that is too small to be picked on its own', function (): void {
+    $receipt = $this->mail->addMediaFromString(base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='))
+        ->usingFileName('receipt.png')
+        ->toMediaCollection('attachments');
+
+    CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey(), 'media_ids' => [$receipt->getKey()]])
+        ->validate()
+        ->execute();
+
+    expect(PurchaseInvoice::query()->sole()->getFirstMedia('purchase_invoice')?->file_name)->toBe('receipt.png');
+});
+
+test('refuses a chosen file that is not attached to the mail', function (): void {
+    attachInvoiceToMail($this->mail);
+    $otherMail = Communication::factory()->create(['communication_type_enum' => 'mail']);
+    attachInvoiceToMail($otherMail);
+    $foreignId = $otherMail->getFirstMedia('attachments')->getKey();
+
+    expect(fn () => CreatePurchaseInvoiceFromMail::make([
+        'id' => $this->mail->getKey(),
+        'media_ids' => [$this->mail->getFirstMedia('attachments')->getKey(), $foreignId],
+    ])
+        ->validate()
+        ->execute()
+    )->toThrow(ValidationException::class, 'Not an attachment of the mail: ' . $foreignId);
+
+    expect(PurchaseInvoice::query()->exists())->toBeFalse();
+});
+
+test('refuses an empty choice instead of taking every attachment', function (mixed $mediaIds): void {
+    attachInvoiceToMail($this->mail);
+
+    expect(fn () => CreatePurchaseInvoiceFromMail::make(['id' => $this->mail->getKey(), 'media_ids' => $mediaIds])
+        ->validate()
+        ->execute()
+    )->toThrow(ValidationException::class);
+
+    expect(PurchaseInvoice::query()->exists())->toBeFalse();
+})->with(['empty list' => [[]], 'null' => [null]]);
+
+test('takes a chosen xml next to a chosen pdf of another invoice', function (): void {
+    attachInvoiceToMail($this->mail);
+    $this->mail->addMediaFromString('<?xml version="1.0" encoding="UTF-8"?><Invoice><ID>B</ID></Invoice>')
+        ->usingFileName('other-invoice.xml')
+        ->toMediaCollection('attachments');
+
+    CreatePurchaseInvoiceFromMail::make([
+        'id' => $this->mail->getKey(),
+        'media_ids' => $this->mail->getMedia('attachments')->modelKeys(),
+    ])
+        ->validate()
+        ->execute();
+
+    expect(PurchaseInvoice::query()->get()
+        ->map(fn (PurchaseInvoice $invoice) => $invoice->getFirstMedia('purchase_invoice')?->file_name)
+        ->sort()->values()->all()
+    )->toBe(['invoice.pdf', 'other-invoice.xml']);
+});
+
+test('names the attachment it left out while another one became a purchase invoice', function (): void {
+    foreach (['first', 'copy'] as $name) {
+        $this->mail->addMediaFromString("%PDF-1.4\n% same file\n%%EOF\n")
+            ->usingFileName($name . '.pdf')
+            ->toMediaCollection('attachments');
+    }
+
+    $action = CreatePurchaseInvoiceFromMail::make([
+        'id' => $this->mail->getKey(),
+        'media_ids' => $this->mail->getMedia('attachments')->modelKeys(),
+    ])->validate();
+
+    expect($action->execute())->toHaveCount(1)
+        ->and($action->getAttachmentErrors())->toHaveCount(1)
+        ->and($action->getAttachmentErrors()[0])->toStartWith('copy.pdf: ');
+});
