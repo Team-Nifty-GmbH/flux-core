@@ -43,9 +43,11 @@ class MobileController extends Controller
             }
         }
 
-        $redirectUrl = $request->filled('redirect') ? url($request->input('redirect')) : null;
+        $redirect = $request->input('redirect');
 
-        if ($redirectUrl && parse_url($redirectUrl, PHP_URL_HOST) === $request->getHost()) {
+        if ($redirect && $this->isPagePath($redirect)) {
+            $redirectUrl = url($redirect);
+
             if (auth()->check()) {
                 return redirect($redirectUrl);
             }
@@ -107,5 +109,17 @@ class MobileController extends Controller
             ->execute();
 
         return response()->noContent();
+    }
+
+    /**
+     * Only a plain path of this server, and not the mobile login itself.
+     */
+    protected function isPagePath(string $path): bool
+    {
+        $page = strtok($path, '?#');
+
+        return preg_match('/^\/[^\\\\[:cntrl:]]*$/Du', $path) === 1
+            && ! str_contains($page, '//')
+            && ! str_contains(rawurldecode($page), 'login-mobile');
     }
 }

@@ -329,8 +329,9 @@ class ToastNotification extends Toast implements Arrayable
         $parsedUrl = parse_url($url);
 
         return [
-            'url' => ($parsedUrl['scheme'] ?? 'https') . '://' . ($parsedUrl['host'] ?? ''),
-            'path' => ($parsedUrl['path'] ?? '') . (isset($parsedUrl['query']) ? '?' . $parsedUrl['query'] : ''),
+            'url' => ($parsedUrl['scheme'] ?? 'https') . '://' . ($parsedUrl['host'] ?? '')
+                . (isset($parsedUrl['port']) ? ':' . $parsedUrl['port'] : ''),
+            'path' => ($parsedUrl['path'] ?? '/') . (isset($parsedUrl['query']) ? '?' . $parsedUrl['query'] : ''),
         ];
     }
 
