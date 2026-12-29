@@ -5,6 +5,7 @@ use FluxErp\Models\Address;
 use FluxErp\Models\Category;
 use FluxErp\Models\Contact;
 use FluxErp\Models\Currency;
+use FluxErp\Models\Employee;
 use FluxErp\Models\Lead;
 use FluxErp\Models\Order;
 use FluxErp\Models\OrderType;
@@ -359,16 +360,21 @@ test('lists hidden, hashed and encrypted columns as not mergeable', function ():
 });
 
 test('refuses to merge hidden, hashed or encrypted columns', function (string $column): void {
-    $users = User::factory()
-        ->count(2)
-        ->create(['language_id' => $this->defaultLanguage->getKey()]);
+    $employees = collect(['First', 'Second'])
+        ->map(fn (string $firstname) => Employee::query()->create([
+            'tenant_id' => $this->dbTenant->getKey(),
+            'firstname' => $firstname,
+            'lastname' => 'Employee',
+            'iban' => 'DE02120300000000202051',
+            'is_active' => true,
+        ]));
 
     expect(
         fn () => MergeRecords::make([
-            'model_type' => morph_alias(User::class),
-            'main_record' => ['id' => $users->first()->getKey(), 'columns' => []],
-            'merge_records' => [['id' => $users->last()->getKey(), 'columns' => [$column]]],
+            'model_type' => morph_alias(Employee::class),
+            'main_record' => ['id' => $employees->first()->getKey(), 'columns' => []],
+            'merge_records' => [['id' => $employees->last()->getKey(), 'columns' => [$column]]],
         ])
             ->validate()
     )->toThrow(ValidationException::class, 'The given columns must not be merged.');
-})->with(['password', 'iban']);
+})->with(['base_salary', 'iban']);

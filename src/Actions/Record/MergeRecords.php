@@ -4,6 +4,11 @@ namespace FluxErp\Actions\Record;
 
 use FluxErp\Actions\FluxAction;
 use FluxErp\Models\Activity;
+use FluxErp\Models\Permission;
+use FluxErp\Models\Role;
+use FluxErp\Models\Tenant;
+use FluxErp\Models\Token;
+use FluxErp\Models\User;
 use FluxErp\Rulesets\Record\MergeRecordsRuleset;
 use Illuminate\Database\DetectsConcurrencyErrors;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
@@ -34,6 +39,24 @@ use TeamNiftyGmbH\DataTable\Helpers\RelationFinder;
 class MergeRecords extends FluxAction
 {
     use DetectsConcurrencyErrors;
+
+    public static function isMergeable(string $model): bool
+    {
+        return ! in_array(
+            app($model)->getTable(),
+            array_map(
+                fn (string $protected) => app($protected)->getTable(),
+                [
+                    Permission::class,
+                    Role::class,
+                    Tenant::class,
+                    Token::class,
+                    User::class,
+                ]
+            ),
+            true
+        );
+    }
 
     public static function models(): array
     {
@@ -399,6 +422,12 @@ class MergeRecords extends FluxAction
     protected function validateData(): void
     {
         parent::validateData();
+
+        if (! static::isMergeable(morphed_model($this->getData('model_type')))) {
+            throw ValidationException::withMessages([
+                'model_type' => ['Records of this type cannot be merged.'],
+            ]);
+        }
 
         // Validate duplicate columns over all records (main record and merge records)
         $columns = array_merge(
