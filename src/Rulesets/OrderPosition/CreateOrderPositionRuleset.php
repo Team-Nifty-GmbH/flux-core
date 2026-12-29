@@ -3,6 +3,7 @@
 namespace FluxErp\Rulesets\OrderPosition;
 
 use FluxErp\Enums\CreditAccountPostingEnum;
+use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Models\Contact;
 use FluxErp\Models\ContactBankConnection;
 use FluxErp\Models\LedgerAccount;
@@ -107,12 +108,20 @@ class CreateOrderPositionRuleset extends FluxRuleset
                 ),
                 'integer',
                 'nullable',
-                app(ModelExists::class, ['model' => Product::class])
-                    ->where('is_variant_parent', false)
-                    ->whereDoesntHave(
-                        'children',
-                        fn (Builder $query) => $query->where('is_active', true)
-                    ),
+                Rule::when(
+                    fn (Fluent $data): bool => $this->isCarriedOverFromParentOrder($data),
+                    [
+                        app(ModelExists::class, ['model' => Product::class]),
+                    ],
+                    [
+                        app(ModelExists::class, ['model' => Product::class])
+                            ->where('is_variant_parent', false)
+                            ->whereDoesntHave(
+                                'children',
+                                fn (Builder $query) => $query->where('is_active', true)
+                            ),
+                    ]
+                ),
             ],
             'storage_area_id' => [
                 'exclude_if:is_free_text,true',
@@ -259,5 +268,30 @@ class CreateOrderPositionRuleset extends FluxRuleset
 
             'recalculate_order' => 'boolean',
         ];
+    }
+
+    protected function isCarriedOverFromParentOrder(Fluent $data): bool
+    {
+        if (! $data->get('created_from_id') || ! $data->get('product_id') || ! $data->get('order_id')) {
+            return false;
+        }
+
+        $parentOrderId = resolve_static(Order::class, 'query')
+            ->whereKey($data->get('order_id'))
+            ->whereRelation(
+                'orderType',
+                fn (Builder $query) => $query->whereIn(
+                    'order_type_enum',
+                    [OrderTypeEnum::Refund, OrderTypeEnum::Retoure, OrderTypeEnum::SplitOrder]
+                )
+            )
+            ->value('parent_id');
+
+        return $parentOrderId
+            && resolve_static(OrderPosition::class, 'query')
+                ->whereKey($data->get('created_from_id'))
+                ->where('order_id', $parentOrderId)
+                ->where('product_id', $data->get('product_id'))
+                ->exists();
     }
 }
