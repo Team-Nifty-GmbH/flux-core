@@ -1623,6 +1623,12 @@ class Order extends FluxModel implements Calendarable, HasMedia, InteractsWithDa
         return array_intersect_key($printViews, array_flip($this->orderType?->print_layouts ?: []));
     }
 
+    public function isPaymentReminderDue(int $reminderLevel): bool
+    {
+        return (int) $this->payment_reminder_current_level + 1 === $reminderLevel
+            && $this->payment_reminder_next_date?->lte(today());
+    }
+
     public function resolveMailableInvoiceAddress(): ?Address
     {
         return match (true) {

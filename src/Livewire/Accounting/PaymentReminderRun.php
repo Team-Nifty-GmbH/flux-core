@@ -305,6 +305,15 @@ class PaymentReminderRun extends Component
             return;
         }
 
+        $listedLevel = $this->listedLevel($order->getKey());
+
+        if (is_null($listedLevel) || ! $order->isPaymentReminderDue($listedLevel)) {
+            $this->notifyListChanged([$order->getKey()]);
+            $this->loadData();
+
+            return;
+        }
+
         try {
             $reminder = CreatePaymentReminder::make([
                 'order_id' => $order->getKey(),
@@ -449,6 +458,14 @@ class PaymentReminderRun extends Component
             return;
         }
 
+        $this->selectedOrders = array_values(array_diff(
+            $this->selectedOrders,
+            collect($unsendable)
+                ->filter(fn (array $entry): bool => $entry['reminder_level'] !== $this->listedLevel($entry['id']))
+                ->map(fn (array $entry): string => (string) $entry['id'])
+                ->all()
+        ));
+
         $this->toast()
             ->warning(
                 __(':count of :total reminders were not sent', [
@@ -465,6 +482,16 @@ class PaymentReminderRun extends Component
             )
             ->persistent()
             ->send();
+    }
+
+    protected function listedLevel(int $orderId): ?int
+    {
+        return data_get(
+            collect($this->groups)->first(
+                fn (array $group): bool => in_array($orderId, array_column($group['orders'], 'id'), true)
+            ),
+            'next_level'
+        );
     }
 
     protected function markAsSent(array $orderIds): void
@@ -532,6 +559,7 @@ class PaymentReminderRun extends Component
                     $orders[] = [
                         'id' => $order['id'],
                         'recipient' => filled($email) ? $email : null,
+                        'reminder_level' => $group['next_level'],
                     ];
                 }
             }

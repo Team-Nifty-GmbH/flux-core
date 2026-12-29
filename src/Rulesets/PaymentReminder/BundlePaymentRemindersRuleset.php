@@ -22,6 +22,7 @@ class BundlePaymentRemindersRuleset extends FluxRuleset
                     ->wherePaymentReminderEligible(),
             ],
             'orders.*.recipient' => 'nullable|email',
+            'orders.*.reminder_level' => 'nullable|integer|min:1',
         ];
     }
 }

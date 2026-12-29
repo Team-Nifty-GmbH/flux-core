@@ -32,6 +32,7 @@ class BundlePaymentReminders extends FluxAction
             ->get();
 
         $recipientById = $ordersInput->pluck('recipient', 'id');
+        $expectedLevelById = $ordersInput->pluck('reminder_level', 'id');
 
         // A reminder can only be mailed when its level is fully configured. Without
         // this check the send job silently drops the invoice and the batch still
@@ -47,8 +48,12 @@ class BundlePaymentReminders extends FluxAction
         foreach ($orders as $order) {
             $level = (int) $order->payment_reminder_current_level + 1;
             $text = $textsByLevel->get($level);
+            $expectedLevel = data_get($expectedLevelById, $order->getKey());
 
             $reason = match (true) {
+                ! is_null($expectedLevel) && ! $order->isPaymentReminderDue((int) $expectedLevel) => __(
+                    'The reminder is no longer due at this level.'
+                ),
                 ! $text => __('No reminder text is configured for reminder level :level.', ['level' => $level]),
                 ! $text->emailTemplate => __(
                     'The reminder text for reminder level :level has no email template.',
@@ -73,6 +78,7 @@ class BundlePaymentReminders extends FluxAction
             $jobs[] = app(SendPaymentReminderJob::class, [
                 'orderId' => $order->getKey(),
                 'recipientOverride' => data_get($recipientById, $order->getKey()),
+                'reminderLevel' => $expectedLevel ?? ($order->isPaymentReminderDue($level) ? $level : null),
             ]);
         }
 

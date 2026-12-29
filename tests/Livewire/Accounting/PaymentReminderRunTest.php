@@ -728,3 +728,89 @@ test('confirming twice does not claim that nothing was sent when only some invoi
         ->call('sendSelected', $orderIds)
         ->assertNotDispatched('ts-ui:toast', type: 'warning');
 });
+
+test('an outdated list does not send the next reminder level', function (string $method): void {
+    Queue::fake();
+    configureReminderMail();
+    PaymentReminderText::factory()->create([
+        'reminder_level' => 2,
+        'email_template_id' => EmailTemplate::factory()->create()->getKey(),
+    ]);
+    $order = createDueReminderOrders(1)->first();
+
+    $outdatedTab = Livewire::actingAs($this->user)
+        ->test(PaymentReminderRun::class)
+        ->assertSet('groups.0.next_level', 1);
+
+    Order::query()->whereKey($order->getKey())->update([
+        'payment_reminder_current_level' => 1,
+        'payment_reminder_next_date' => now()->addDays(14)->toDateString(),
+    ]);
+
+    $outdatedTab
+        ->call($method, ...($method === 'sendGroup' ? [$order->contact_id . '-1'] : []))
+        ->assertSet('groups', [])
+        ->assertSet('sentOrderIds', [])
+        ->assertDispatched('ts-ui:toast', type: 'warning');
+
+    Queue::assertNotPushed(SendPaymentReminderJob::class);
+})->with(['sendSelected', 'sendGroup']);
+
+test('an outdated list does not open the mail of the next reminder level', function (): void {
+    configureReminderMail();
+    $order = createDueReminderOrders(1)->first();
+
+    $outdatedTab = Livewire::actingAs($this->user)
+        ->test(PaymentReminderRun::class)
+        ->call('editMail', $order->getKey())
+        ->set('selectedPrintLayouts.email', ['payment-reminder']);
+
+    Order::query()->whereKey($order->getKey())->update([
+        'payment_reminder_current_level' => 1,
+        'payment_reminder_next_date' => now()->addDays(14)->toDateString(),
+    ]);
+
+    $outdatedTab
+        ->call('createDocuments')
+        ->assertNotDispatched('createFromSession')
+        ->assertDispatched('ts-ui:toast', type: 'warning')
+        ->assertSet('groups', []);
+
+    expect(PaymentReminder::query()->where('order_id', $order->getKey())->count())->toBe(0);
+});
+
+test('confirming an outdated list twice does not send the next reminder level that is due', function (): void {
+    Queue::fake();
+    configureReminderMail();
+    PaymentReminderText::factory()->create([
+        'reminder_level' => 2,
+        'email_template_id' => EmailTemplate::factory()->create()->getKey(),
+    ]);
+    $order = createDueReminderOrders(1)->first();
+    $orderIds = [(string) $order->getKey()];
+
+    $outdatedTab = Livewire::actingAs($this->user)->test(PaymentReminderRun::class);
+
+    Order::query()->whereKey($order->getKey())->update(['payment_reminder_current_level' => 1]);
+
+    $outdatedTab
+        ->call('sendSelected', $orderIds)
+        ->assertSet('groups.0.next_level', 2)
+        ->assertSet('selectedOrders', [])
+        ->call('sendSelected', $orderIds);
+
+    Queue::assertNotPushed(SendPaymentReminderJob::class);
+});
+
+test('invoices held back for a missing reminder text stay selected', function (): void {
+    Queue::fake();
+    $orderIds = [(string) createDueReminderOrders(1)->first()->getKey()];
+
+    Livewire::actingAs($this->user)
+        ->test(PaymentReminderRun::class)
+        ->call('sendSelected', $orderIds)
+        ->assertSet('sentOrderIds', [])
+        ->assertSet('selectedOrders', $orderIds);
+
+    Queue::assertNotPushed(SendPaymentReminderJob::class);
+});

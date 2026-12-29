@@ -11,3 +11,5 @@ All invoices on a page are selected at first. "Send selected" only sends the sel
 When the reminder text or the email template of a reminder level is missing, the affected invoices stay in the list and the reason is shown.
 
 A deselected invoice stays deselected and a changed recipient stays changed when you change the page, filter or send. Both last until you reload or leave the page.
+
+When an invoice was reminded or postponed in the meantime, for example in another window, nothing is sent for it. A notice is shown and the list is reloaded.

@@ -93,6 +93,41 @@ test('sends payment reminders for overdue orders', function (): void {
     expect(PaymentReminder::query()->where('order_id', $overdueOrder->id)->exists())->toBeTrue();
 });
 
+test('sends the next level for orders that were already reminded', function (): void {
+    PaymentReminderText::factory()->create([
+        'reminder_level' => 2,
+        'email_template_id' => EmailTemplate::factory()->create()->getKey(),
+    ]);
+    $overdueOrder = Order::factory()
+        ->for(Currency::factory(), 'currency')
+        ->for(Language::factory(), 'language')
+        ->for(PriceList::factory(), 'priceList')
+        ->for(PaymentType::factory()->state(['is_direct_debit' => false]), 'paymentType')
+        ->for($this->orderType, 'orderType')
+        ->state([
+            'tenant_id' => $this->dbTenant->getKey(),
+            'contact_id' => $this->contact->id,
+            'address_invoice_id' => $this->address->id,
+            'invoice_number' => Str::uuid(),
+            'is_locked' => true,
+            'balance' => 100.00,
+            'payment_reminder_current_level' => 1,
+            'payment_reminder_next_date' => now()->subDay()->toDateString(),
+            'payment_reminder_days_1' => 14,
+            'payment_reminder_days_2' => 14,
+            'payment_reminder_days_3' => 14,
+        ])
+        ->create();
+
+    // Force balance update after creation (it gets reset by observers)
+    $overdueOrder->update(['balance' => 100.00]);
+
+    $job = new AutoSendPaymentRemindersJob();
+    $job->handle();
+
+    expect(PaymentReminder::query()->where('order_id', $overdueOrder->id)->pluck('reminder_level')->all())->toBe([2]);
+});
+
 test('does not send payment reminders when setting is disabled', function (): void {
     AccountingSettings::fake([
         'auto_send_reminders' => false,

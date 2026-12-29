@@ -90,11 +90,14 @@ class AutoSendPaymentRemindersJob implements Repeatable, ShouldQueue
             ->when($this->orderIds, fn (Builder $query) => $query->whereKey($this->orderIds))
             ->with(['orderType:id,order_type_enum'])
             ->wherePaymentReminderDue()
-            ->get(['id', 'order_type_id'])
+            ->get(['id', 'order_type_id', 'payment_reminder_current_level'])
             ->filter(fn (Order $order) => ! $order->orderType->order_type_enum->isPurchase()
                 && bccomp($order->orderType->order_type_enum->multiplier(), '1') === 0
             )
-            ->map(fn (Order $order): array => ['id' => $order->getKey()])
+            ->map(fn (Order $order): array => [
+                'id' => $order->getKey(),
+                'reminder_level' => (int) $order->payment_reminder_current_level + 1,
+            ])
             ->values()
             ->all();
 
