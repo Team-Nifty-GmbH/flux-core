@@ -3439,6 +3439,7 @@
     "The payment run was already sent to the bank.": "Der Zahlungslauf wurde bereits an die Bank gesendet.",
     "The payroll run could not be exported.": "Der Lohnlauf konnte nicht exportiert werden.",
     "The payroll run is closed.": "Der Lohnlauf ist abgeschlossen.",
+    "The permission :name (:guard) cannot be assigned to users.": "Die Berechtigung :name (:guard) kann Benutzern nicht zugewiesen werden.",
     "The personal data changed since the request was filed, please file a new request.": "Die persönlichen Daten wurden seit dem Antrag geändert, bitte stellen Sie einen neuen Antrag.",
     "The previous version must be a current document of the same type on this record.": "Die vorherige Version muss ein aktuelles Dokument derselben Art an diesem Datensatz sein.",
     "The probation period end must be after the employment date.": "Das Ende der Probezeit muss nach dem Eintrittsdatum liegen.",
