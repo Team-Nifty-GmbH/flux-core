@@ -23,6 +23,7 @@ use FluxErp\Mail\ImapHeaderDecoder;
 use FluxErp\Mail\MailDriverManager;
 use FluxErp\Models\Activity;
 use FluxErp\Models\Currency;
+use FluxErp\Models\FailedJob;
 use FluxErp\Models\Media;
 use FluxErp\Models\Notification;
 use FluxErp\Models\Permission;
@@ -395,6 +396,12 @@ class FluxServiceProvider extends ServiceProvider
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('flux:move-media-to-private-disk')
                 ->dailyAt('03:30')
+                ->withoutOverlapping(720)
+                ->runInBackground();
+
+            // Only failed jobs: pruning the activity log would also delete the recorded times of work times
+            $schedule->command('model:prune', ['--model' => [resolve_static(FailedJob::class, 'class')]])
+                ->dailyAt('03:45')
                 ->withoutOverlapping(720)
                 ->runInBackground();
         });
