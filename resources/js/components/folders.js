@@ -47,7 +47,7 @@ export default function folders(
 
             if (typeof this.property === 'string') {
                 this.$watch(property, (newFolders) => {
-                    this.tree = detachTree(newFolders);
+                    this.replaceTree(newFolders);
                 });
             }
         },
@@ -59,6 +59,22 @@ export default function folders(
                 console.error('Error fetching the tree structure:', error);
                 this.tree = [];
             }
+        },
+        replaceTree(newTree) {
+            const collect = (nodes, matches) =>
+                Object.values(nodes ?? []).flatMap((node) => [
+                    ...(matches(node) ? [node] : []),
+                    ...collect(node[this.childrenAttribute], matches),
+                ]);
+            const openSlugs = collect(this.tree, (node) => this.isOpen(node))
+                .map((node) => node.slug)
+                .filter(Boolean);
+
+            this.tree = detachTree(newTree);
+
+            collect(this.tree, (node) => openSlugs.includes(node.slug)).forEach(
+                (node) => this.openFolder(node),
+            );
         },
         getSearchAttributes() {
             return this.searchAttributes || [this.nameAttribute];

@@ -59,7 +59,11 @@
                 <li>
                     <template
                         x-template-outlet="$refs.treeNodeTemplate.querySelector('template')"
-                        x-data="{ node: node }"
+                        x-data="{
+                            get node() {
+                                return node;
+                            },
+                        }"
                     ></template>
                 </li>
             </template>
@@ -197,7 +201,14 @@
                             >
                                 <template
                                     x-template-outlet="$refs.treeNodeTemplate.querySelector('template')"
-                                    x-data="{ node: childNode, parent: node }"
+                                    x-data="{
+                                        get node() {
+                                            return childNode;
+                                        },
+                                        get parent() {
+                                            return node;
+                                        },
+                                    }"
                                 ></template>
                             </li>
                         </template>

@@ -153,6 +153,7 @@
                             },
                         );
                         $el._refreshTreeObserver.observe($el);
+                        $wire.$watch('mediaTree', () => resetSelection());
                     "
                     x-on:folder-tree-select.window="treeSelect($event.detail)"
                     x-on:refresh-tree.window="

@@ -62,7 +62,7 @@ class MediaFolder extends FluxModel implements HasMedia
                 $model->getAllDescendantsQuery()
                     ->update([
                         'slug' => DB::raw('CONCAT(' . $quotedSlug
-                            . ', SUBSTRING(slug, ' . (strlen($original) + 1) . '))'
+                            . ', SUBSTRING(slug, ' . (mb_strlen($original) + 1) . '))'
                         ),
                     ]);
             }

@@ -1127,3 +1127,110 @@ test('treats wildcard characters in folder paths literally when moving', functio
         ->and($prefixed->refresh()->collection_name)->toBe('a_bc')
         ->and($lookalikeChild->refresh()->collection_name)->toBe('axb.sub');
 });
+
+test('moving a collection next to one with the same name leaves a single node in the tree', function (): void {
+    createProductMedia($this->product, 'drafts.reports.yearly');
+    createProductMedia($this->product, 'archive.reports.monthly');
+
+    $component = Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call(
+            'moveItem',
+            ['id' => Str::uuid()->toString(), 'name' => 'Reports', 'slug' => 'drafts.reports'],
+            ['id' => Str::uuid()->toString(), 'name' => 'Archive', 'slug' => 'archive'],
+            'drafts.reports',
+            'archive'
+        )
+        ->assertReturned(true);
+
+    $archive = collect($component->get('mediaTree'))->firstWhere('slug', 'archive');
+
+    expect(data_get($archive, 'children.*.slug'))->toBe(['archive.reports'])
+        ->and(data_get($archive, 'children.0.children.*.slug'))
+        ->toEqualCanonicalizing(['archive.reports.monthly', 'archive.reports.yearly']);
+});
+
+test('renaming a collection to the name of a sibling leaves a single node in the tree', function (): void {
+    createProductMedia($this->product, 'archive.reports');
+    createProductMedia($this->product, 'archive.drafts');
+
+    $component = Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call('saveFolder', [
+            'id' => Str::uuid()->toString(),
+            'name' => 'Reports',
+            'slug' => 'archive.drafts',
+            'path' => 'archive.drafts',
+        ]);
+
+    $archive = collect($component->get('mediaTree'))->firstWhere('slug', 'archive');
+
+    expect(data_get($archive, 'children.*.slug'))->toBe(['archive.reports'])
+        ->and(data_get($archive, 'children.0.children'))->toHaveCount(2);
+});
+
+test('moving a collection takes the folders in its subcollections along', function (): void {
+    createProductMedia($this->product, 'drafts.reports.yearly');
+
+    $folder = MediaFolder::create([
+        'name' => 'Receipts',
+        'slug' => 'receipts',
+        'parent_collection' => 'drafts.reports.yearly',
+    ]);
+    $this->product->mediaFolders()->attach($folder->getKey());
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call(
+            'moveItem',
+            ['id' => Str::uuid()->toString(), 'name' => 'Reports', 'slug' => 'drafts.reports'],
+            ['id' => Str::uuid()->toString(), 'name' => 'Archive', 'slug' => 'archive'],
+            'drafts.reports',
+            'archive'
+        )
+        ->assertReturned(true);
+
+    expect($folder->refresh()->parent_collection)->toBe('archive.reports.yearly');
+});
+
+test('saving a nested collection returns its full path as slug', function (string $name, string $slug): void {
+    createProductMedia($this->product, 'reports');
+    createProductMedia($this->product, 'archive.reports');
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call('saveFolder', [
+            'id' => Str::uuid()->toString(),
+            'name' => $name,
+            'slug' => 'archive.reports',
+            'path' => 'archive.reports',
+        ])
+        ->assertReturned(fn (array $folder): bool => data_get($folder, 'slug') === $slug);
+})->with([
+    'unchanged name' => ['Reports', 'archive.reports'],
+    'new name' => ['Yearly', 'archive.yearly'],
+]);
+
+test('moving a collection keeps the slugs of folders with umlauts below it intact', function (): void {
+    createProductMedia($this->product, 'drafts.reports');
+
+    $parent = MediaFolder::create([
+        'name' => 'Verträge',
+        'parent_collection' => 'drafts.reports',
+    ]);
+    $this->product->mediaFolders()->attach($parent->getKey());
+    $child = MediaFolder::create([
+        'name' => 'Anhänge',
+        'parent_id' => $parent->getKey(),
+    ]);
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call(
+            'moveItem',
+            ['id' => Str::uuid()->toString(), 'name' => 'Reports', 'slug' => 'drafts.reports'],
+            ['id' => Str::uuid()->toString(), 'name' => 'Archive', 'slug' => 'archive'],
+            'drafts.reports',
+            'archive'
+        )
+        ->assertReturned(true);
+
+    expect($parent->refresh()->slug)->toBe('archive.reports.verträge|' . $parent->getKey())
+        ->and($child->refresh()->slug)
+        ->toBe('archive.reports.verträge|' . $parent->getKey() . '.anhänge|' . $child->getKey());
+});
