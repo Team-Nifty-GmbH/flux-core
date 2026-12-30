@@ -1189,3 +1189,48 @@ test('moving a collection takes the folders in its subcollections along', functi
 
     expect($folder->refresh()->parent_collection)->toBe('archive.reports.yearly');
 });
+
+test('saving a nested collection returns its full path as slug', function (string $name, string $slug): void {
+    createProductMedia($this->product, 'reports');
+    createProductMedia($this->product, 'archive.reports');
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call('saveFolder', [
+            'id' => Str::uuid()->toString(),
+            'name' => $name,
+            'slug' => 'archive.reports',
+            'path' => 'archive.reports',
+        ])
+        ->assertReturned(fn (array $folder): bool => data_get($folder, 'slug') === $slug);
+})->with([
+    'unchanged name' => ['Reports', 'archive.reports'],
+    'new name' => ['Yearly', 'archive.yearly'],
+]);
+
+test('moving a collection keeps the slugs of folders with umlauts below it intact', function (): void {
+    createProductMedia($this->product, 'drafts.reports');
+
+    $parent = MediaFolder::create([
+        'name' => 'Verträge',
+        'parent_collection' => 'drafts.reports',
+    ]);
+    $this->product->mediaFolders()->attach($parent->getKey());
+    $child = MediaFolder::create([
+        'name' => 'Anhänge',
+        'parent_id' => $parent->getKey(),
+    ]);
+
+    Livewire::test(FolderTreeTestClass::class, ['modelId' => $this->product->getKey()])
+        ->call(
+            'moveItem',
+            ['id' => Str::uuid()->toString(), 'name' => 'Reports', 'slug' => 'drafts.reports'],
+            ['id' => Str::uuid()->toString(), 'name' => 'Archive', 'slug' => 'archive'],
+            'drafts.reports',
+            'archive'
+        )
+        ->assertReturned(true);
+
+    expect($parent->refresh()->slug)->toBe('archive.reports.verträge|' . $parent->getKey())
+        ->and($child->refresh()->slug)
+        ->toBe('archive.reports.verträge|' . $parent->getKey() . '.anhänge|' . $child->getKey());
+});

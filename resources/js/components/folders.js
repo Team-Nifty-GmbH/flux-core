@@ -60,10 +60,9 @@ export default function folders(
                 this.tree = [];
             }
         },
-        // Virtual folders get a new id on every load, only their slug stays the same
-        replaceTree(newTree) {
+        async replaceTree(newTree) {
             const collect = (nodes, matches) =>
-                (nodes ?? []).flatMap((node) => [
+                Object.values(nodes ?? []).flatMap((node) => [
                     ...(matches(node) ? [node] : []),
                     ...collect(node[this.childrenAttribute], matches),
                 ]);
@@ -71,6 +70,8 @@ export default function folders(
                 .map((node) => node.slug)
                 .filter(Boolean);
 
+            this.tree = [];
+            await this.$nextTick();
             this.tree = detachTree(newTree);
 
             collect(this.tree, (node) => openSlugs.includes(node.slug)).forEach(

@@ -222,7 +222,6 @@ abstract class FolderTree extends Component
         };
 
         if ($moved) {
-            // a collection is only a path, moved next to one with the same name both are one folder
             $this->mediaTree = $this->getTree();
         }
 
@@ -259,8 +258,12 @@ abstract class FolderTree extends Component
         // Handle virtual folder updates (renaming collections)
         if ($hasStringId && ! $isNew) {
             $path = data_get($attributes, 'path') ?? '';
-            $attributes['slug'] = $this->collectionSegment($attributes, $path);
-            $replace = Str::replaceLast(Str::afterLast($path, '.'), $attributes['slug'], $path);
+            $replace = Str::replaceLast(
+                Str::afterLast($path, '.'),
+                $this->collectionSegment($attributes, $path),
+                $path
+            );
+            $attributes['slug'] = $replace;
 
             if (
                 $path !== $replace
