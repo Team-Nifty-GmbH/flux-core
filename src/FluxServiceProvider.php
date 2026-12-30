@@ -397,6 +397,16 @@ class FluxServiceProvider extends ServiceProvider
                 ->dailyAt('03:30')
                 ->withoutOverlapping(720)
                 ->runInBackground();
+
+            $schedule->command('model:prune')
+                ->dailyAt('03:45')
+                ->withoutOverlapping(720)
+                ->runInBackground();
+
+            $schedule->command('sanctum:prune-expired')
+                ->dailyAt('03:50')
+                ->withoutOverlapping(720)
+                ->runInBackground();
         });
     }
 
