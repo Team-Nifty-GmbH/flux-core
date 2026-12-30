@@ -60,7 +60,7 @@ export default function folders(
                 this.tree = [];
             }
         },
-        async replaceTree(newTree) {
+        replaceTree(newTree) {
             const collect = (nodes, matches) =>
                 Object.values(nodes ?? []).flatMap((node) => [
                     ...(matches(node) ? [node] : []),
@@ -70,8 +70,6 @@ export default function folders(
                 .map((node) => node.slug)
                 .filter(Boolean);
 
-            this.tree = [];
-            await this.$nextTick();
             this.tree = detachTree(newTree);
 
             collect(this.tree, (node) => openSlugs.includes(node.slug)).forEach(
