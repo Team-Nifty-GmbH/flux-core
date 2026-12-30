@@ -3401,6 +3401,7 @@
     "The given storage area has stock postings": "Der angegebene Lagerplatz hat Lagerbuchungen",
     "The given warehouse requires a storage area": "Das Lager erfordert einen Lagerplatz",
     "The installment amount does not cover the interest of the loan.": "Die Ratenhöhe deckt die Zinsen des Darlehens nicht.",
+    "The invoice address does not belong to this contact.": "Die Rechnungsadresse gehört nicht zu diesem Kontakt.",
     "The invoice amount differs from the planned amount of the chosen order. The order will be overwritten with the invoice amount.": "Der Rechnungsbetrag weicht vom Planbetrag des gewählten Auftrags ab. Der Auftrag wird mit dem Rechnungsbetrag überschrieben.",
     "The invoice takes over the chosen order instead of creating a new one.": "Die Rechnung übernimmt den gewählten Auftrag, statt einen neuen anzulegen.",
     "The ledger account is used by fixed assets and cannot be deleted.": "Das Buchungskonto wird von Anlagegütern verwendet und kann nicht gelöscht werden.",

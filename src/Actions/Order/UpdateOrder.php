@@ -6,6 +6,8 @@ use FluxErp\Actions\FluxAction;
 use FluxErp\Enums\OrderTypeEnum;
 use FluxErp\Models\Address;
 use FluxErp\Models\AddressType;
+use FluxErp\Models\Contact;
+use FluxErp\Models\ContactBankConnection;
 use FluxErp\Models\Order;
 use FluxErp\Models\OrderType;
 use FluxErp\Models\PaymentType;
@@ -47,6 +49,25 @@ class UpdateOrder extends FluxAction
         }
 
         $order->fill($this->data);
+
+        if ($order->isDirty('contact_id')
+            && ! $order->isDirty('address_invoice_id')
+            && resolve_static(ContactBankConnection::class, 'query')
+                ->whereKey($order->contact_bank_connection_id)
+                ->where('contact_id', $order->contact_id)
+                ->doesntExist()
+        ) {
+            $order->fill(
+                array_fill_keys(
+                    array_diff(
+                        ['contact_bank_connection_id', 'iban', 'account_holder', 'bank_name', 'bic'],
+                        array_keys($order->getDirty())
+                    ),
+                    null
+                )
+            );
+        }
+
         $order->save();
 
         if (! is_null($addresses)) {
@@ -116,6 +137,30 @@ class UpdateOrder extends FluxAction
             }
         }
 
+        $contactId = (int) ($this->getData('contact_id') ?? $order->contact_id);
+        $isContactChanged = $contactId !== (int) $order->contact_id;
+        if ($isContactChanged) {
+            if (resolve_static(Contact::class, 'query')
+                ->whereKey($contactId)
+                ->whereHasTenant($tenantId)
+                ->doesntExist()
+            ) {
+                $errors += [
+                    'contact_id' => ['Contact not found on given tenant.'],
+                ];
+            }
+
+            if (resolve_static(Address::class, 'query')
+                ->whereKey($this->getData('address_invoice_id') ?? $order->address_invoice_id)
+                ->where('contact_id', $contactId)
+                ->doesntExist()
+            ) {
+                $errors += [
+                    'contact_id' => ['The invoice address does not belong to this contact.'],
+                ];
+            }
+        }
+
         $updatedOrderType = false;
         if ($this->data['order_type_id'] ?? false) {
             $updatedOrderType = $order->order_type_id !== $this->data['order_type_id'] ?
@@ -123,7 +168,7 @@ class UpdateOrder extends FluxAction
         }
 
         if (($this->data['invoice_number'] ?? false)
-            || ($updatedOrderType && ! is_null($order->invoice_number))
+            || (($updatedOrderType || $isContactChanged) && ! is_null($order->invoice_number))
         ) {
             $isPurchase = resolve_static(OrderType::class, 'query')
                 ->whereKey($updatedOrderType ?: $order->order_type_id)
@@ -134,7 +179,7 @@ class UpdateOrder extends FluxAction
                 ->where('id', '!=', $this->data['id'])
                 ->where('tenant_id', $order->tenant_id)
                 ->where('invoice_number', $this->data['invoice_number'] ?? $order->invoice_number)
-                ->when($isPurchase, fn (Builder $query) => $query->where('contact_id', $order->contact_id))
+                ->when($isPurchase, fn (Builder $query) => $query->where('contact_id', $contactId))
                 ->exists()
             ) {
                 $errors += [

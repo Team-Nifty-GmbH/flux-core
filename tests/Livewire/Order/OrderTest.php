@@ -1,5 +1,6 @@
 <?php
 
+use FluxErp\Actions\Address\MoveAddress;
 use FluxErp\Actions\ContactBankConnection\CalculateContactBankConnectionBalance;
 use FluxErp\Actions\Discount\CreateDiscount;
 use FluxErp\Actions\Discount\DeleteDiscount;
@@ -116,6 +117,34 @@ test('address update events', function (): void {
         ->assertSet('order.address_invoice_id', $newAddress->id)
         ->assertSet('order.contact_id', $newAddress->contact_id)
         ->assertSet('order.tenant_id', $newAddress->getTenantId());
+});
+
+test('changing the contact is saved when the invoice address already belongs to it', function (): void {
+    $newContact = Contact::factory()->create(['price_list_id' => $this->order->price_list_id]);
+    $newContact->tenants()->sync([$this->dbTenant->getKey()]);
+    $newContact->paymentType()->associate($this->order->payment_type_id)->save();
+    $bankConnection = ContactBankConnection::factory()->create(['contact_id' => $newContact->getKey()]);
+
+    MoveAddress::make([
+        'id' => $this->address->getKey(),
+        'contact_id' => $newContact->getKey(),
+    ])
+        ->validate()
+        ->execute();
+
+    Livewire::test(OrderView::class, ['id' => $this->order->getKey()])
+        ->assertSet('order.contact_id', $this->contact->getKey())
+        ->set('order.contact_id', $newContact->getKey())
+        ->call('fetchContactData')
+        ->assertSet('order.address_invoice_id', $this->address->getKey())
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertReturned(true)
+        ->assertSet('order.contact_id', $newContact->getKey());
+
+    expect($this->order->refresh())
+        ->contact_id->toBe($newContact->getKey())
+        ->contact_bank_connection_id->toBe($bankConnection->getKey());
 });
 
 test('create and manage discount', function (): void {
