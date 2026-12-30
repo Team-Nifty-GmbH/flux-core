@@ -45,6 +45,11 @@ return [
         'chunk_rules' => null,
     ],
 
+    'failed_jobs' => [
+        // The daily pruning deletes failed jobs older than this. 0 keeps them forever.
+        'retention_days' => (int) env('FLUX_FAILED_JOBS_RETENTION_DAYS', 90),
+    ],
+
     'mail' => [
         'max_message_size' => (int) env('FLUX_MAIL_MAX_MESSAGE_SIZE', 25 * 1024 * 1024),
         'sync_time_budget' => (int) env('FLUX_MAIL_SYNC_TIME_BUDGET', 300),

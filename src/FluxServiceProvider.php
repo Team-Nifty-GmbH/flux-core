@@ -23,6 +23,7 @@ use FluxErp\Mail\ImapHeaderDecoder;
 use FluxErp\Mail\MailDriverManager;
 use FluxErp\Models\Activity;
 use FluxErp\Models\Currency;
+use FluxErp\Models\FailedJob;
 use FluxErp\Models\Media;
 use FluxErp\Models\Notification;
 use FluxErp\Models\Permission;
@@ -398,13 +399,9 @@ class FluxServiceProvider extends ServiceProvider
                 ->withoutOverlapping(720)
                 ->runInBackground();
 
-            $schedule->command('model:prune')
+            // Only failed jobs: pruning the activity log would also delete the recorded times of work times
+            $schedule->command('model:prune', ['--model' => [resolve_static(FailedJob::class, 'class')]])
                 ->dailyAt('03:45')
-                ->withoutOverlapping(720)
-                ->runInBackground();
-
-            $schedule->command('sanctum:prune-expired')
-                ->dailyAt('03:50')
                 ->withoutOverlapping(720)
                 ->runInBackground();
         });

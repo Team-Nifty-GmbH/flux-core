@@ -18,25 +18,38 @@ function failedJobDaysAgo(int $days): int
     ]);
 }
 
-test('schedules the prune commands daily', function (string $command, string $expression): void {
+test('schedules pruning for failed jobs only', function (): void {
     $event = collect(app(Schedule::class)->events())
-        ->sole(fn (Event $event): bool => str_ends_with((string) $event->command, ' ' . $command));
+        ->sole(fn (Event $event): bool => str_contains((string) $event->command, 'model:prune'));
 
-    expect($event->expression)->toBe($expression)
+    expect($event->command)->toEndWith("model:prune --model='" . FailedJob::class . "'")
+        ->and($event->expression)->toBe('45 3 * * *')
         ->and($event->withoutOverlapping)->toBeTrue()
         ->and($event->runInBackground)->toBeTrue();
-})->with([
-    ['model:prune', '45 3 * * *'],
-    ['sanctum:prune-expired', '50 3 * * *'],
-]);
-
-test('the scheduled command name prunes failed jobs older than 30 days', function (): void {
-    $old = failedJobDaysAgo(31);
-    $recent = failedJobDaysAgo(29);
-
-    // By name, as the scheduler runs it: Laravel's own command does not know the flux models
-    Artisan::call('model:prune');
-
-    expect(FailedJob::query()->whereKey($old)->exists())->toBeFalse()
-        ->and(FailedJob::query()->whereKey($recent)->exists())->toBeTrue();
 });
+
+test('prunes failed jobs after the retention period and keeps the activity log', function (
+    ?int $configured,
+    array $kept,
+    array $pruned
+): void {
+    if (! is_null($configured)) {
+        config(['flux.failed_jobs.retention_days' => $configured]);
+    }
+
+    $keptIds = array_map(failedJobDaysAgo(...), $kept);
+    $prunedIds = array_map(failedJobDaysAgo(...), $pruned);
+
+    $activity = activity()->log('old');
+    $activity->forceFill(['event' => 'updated', 'created_at' => now()->subYears(3)])->saveQuietly();
+
+    Artisan::call('model:prune', ['--model' => [FailedJob::class]]);
+
+    expect(FailedJob::query()->whereKey($keptIds)->count())->toBe(count($kept))
+        ->and(FailedJob::query()->whereKey($prunedIds)->count())->toBe(0)
+        ->and($activity->fresh())->not->toBeNull();
+})->with([
+    'default of 90 days' => [null, [1, 89], [91, 400]],
+    'configured' => [10, [9], [11]],
+    'zero keeps everything' => [0, [1, 400], []],
+]);
