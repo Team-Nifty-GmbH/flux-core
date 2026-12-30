@@ -3,6 +3,7 @@
 namespace FluxErp\Rulesets\Order;
 
 use FluxErp\Models\Address;
+use FluxErp\Models\Contact;
 use FluxErp\Models\Language;
 use FluxErp\Models\Lead;
 use FluxErp\Models\Order;
@@ -63,6 +64,11 @@ class UpdateOrderRuleset extends FluxRuleset
                 'integer',
                 'nullable',
                 app(ModelExists::class, ['model' => User::class, 'subject' => Order::class]),
+            ],
+            'contact_id' => [
+                'exclude_if:contact_id,null',
+                'integer',
+                app(ModelExists::class, ['model' => Contact::class, 'subject' => Order::class]),
             ],
             'contact_bank_connection_id' => [
                 'integer',
