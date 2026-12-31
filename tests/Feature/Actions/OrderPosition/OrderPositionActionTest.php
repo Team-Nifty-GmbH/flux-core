@@ -1048,3 +1048,88 @@ test('fill order positions creates plain children', function (): void {
         ->and($child->is_bundle_position)->toBeFalse()
         ->and(data_get($result, '0.children.0.name'))->toBe('Dessert');
 });
+
+test('swapping the product keeps the tax exemption of the order', function (): void {
+    $exemption = VatRate::factory()->create(['rate_percentage' => 0, 'is_tax_exemption' => true]);
+    $productVatRate = VatRate::factory()->create(['rate_percentage' => 0.07]);
+    [$product, $otherProduct] = Product::factory()
+        ->count(2)
+        ->create(['vat_rate_id' => $productVatRate->getKey()]);
+    $this->order->update(['vat_rate_id' => $exemption->getKey()]);
+
+    $position = CreateOrderPosition::make([
+        'order_id' => $this->order->getKey(),
+        'product_id' => $product->getKey(),
+        'amount' => 1,
+        'unit_price' => 85,
+        'is_net' => true,
+    ])->validate()->execute();
+
+    // The order screen sends the exemption along although it did not change
+    $position = UpdateOrderPosition::make([
+        'id' => $position->getKey(),
+        'product_id' => $otherProduct->getKey(),
+        'vat_rate_id' => $exemption->getKey(),
+        'unit_price' => 85,
+        'is_net' => true,
+    ])->validate()->execute()->refresh();
+
+    expect($position->product_id)->toBe($otherProduct->getKey())
+        ->and($position->vat_rate_id)->toBe($exemption->getKey())
+        ->and(bccomp($position->vat_rate_percentage, 0, 9))->toBe(0)
+        ->and(bccomp($position->total_net_price, 85, 9))->toBe(0)
+        ->and(bccomp($position->total_gross_price, 85, 9))->toBe(0);
+});
+
+test('swapping the product takes the vat rate of the new product without a tax exemption', function (): void {
+    [$vatRate, $otherVatRate] = [
+        VatRate::factory()->create(['rate_percentage' => 0.19]),
+        VatRate::factory()->create(['rate_percentage' => 0.07]),
+    ];
+    $product = Product::factory()->create(['vat_rate_id' => $vatRate->getKey()]);
+    $otherProduct = Product::factory()->create(['vat_rate_id' => $otherVatRate->getKey()]);
+
+    $position = CreateOrderPosition::make([
+        'order_id' => $this->order->getKey(),
+        'product_id' => $product->getKey(),
+        'amount' => 1,
+        'unit_price' => 100,
+        'is_net' => true,
+    ])->validate()->execute();
+
+    $position = UpdateOrderPosition::make([
+        'id' => $position->getKey(),
+        'product_id' => $otherProduct->getKey(),
+        'unit_price' => 100,
+        'is_net' => true,
+    ])->validate()->execute()->refresh();
+
+    expect($position->vat_rate_id)->toBe($otherVatRate->getKey())
+        ->and(bccomp($position->total_gross_price, 107, 9))->toBe(0);
+});
+
+test('saving a taxed position with the tax exemption of the order removes the vat', function (): void {
+    $exemption = VatRate::factory()->create(['rate_percentage' => 0, 'is_tax_exemption' => true]);
+    $productVatRate = VatRate::factory()->create(['rate_percentage' => 0.07]);
+    $product = Product::factory()->create(['vat_rate_id' => $productVatRate->getKey()]);
+
+    $position = CreateOrderPosition::make([
+        'order_id' => $this->order->getKey(),
+        'product_id' => $product->getKey(),
+        'amount' => 1,
+        'unit_price' => 85,
+        'is_net' => true,
+    ])->validate()->execute();
+    $this->order->update(['vat_rate_id' => $exemption->getKey()]);
+
+    $position = UpdateOrderPosition::make([
+        'id' => $position->getKey(),
+        'product_id' => $product->getKey(),
+        'vat_rate_id' => $exemption->getKey(),
+        'unit_price' => 85,
+        'is_net' => true,
+    ])->validate()->execute()->refresh();
+
+    expect($position->vat_rate_id)->toBe($exemption->getKey())
+        ->and(bccomp($position->total_gross_price, 85, 9))->toBe(0);
+});
