@@ -397,6 +397,7 @@ class OrderPositions extends OrderPositionList
             [
                 'create-tasks' => 'createTasks',
                 'order:add-products' => 'addProducts',
+                'order:lock-toggled' => 'refreshLockState',
             ]
         );
     }
@@ -506,6 +507,15 @@ class OrderPositions extends OrderPositionList
         $this->recalculateOrderTotals();
 
         $this->orderPosition->reset();
+    }
+
+    public function refreshLockState(bool $isLocked): void
+    {
+        $this->order->is_locked = $isLocked;
+
+        // Row and selection actions depend on the lock and are rendered with the table, not per record
+        $this->islandsHaveMounted = false;
+        $this->loadData(forceRender: true);
     }
 
     #[Renderless]
