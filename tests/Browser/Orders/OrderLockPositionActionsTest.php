@@ -55,6 +55,7 @@ test('toggling the order lock updates the position edit button without a reload'
         'is_net' => true,
         'name' => 'Locked Position',
         'amount' => 1,
+        'discount_percentage' => null,
         'unit_net_price' => 100,
         'unit_gross_price' => 107,
         'total_net_price' => -100,
