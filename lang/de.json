@@ -2245,6 +2245,7 @@
     "Only storage areas marked as storage location can hold stock": "Nur als Lagerplatz markierte Fächer können Bestand aufnehmen",
     "Open": "Offen",
     "open": "offen",
+    "Open amount": "Offen",
     "Open Connections": "Offene Verbindungen",
     "Open Deliveries": "Offene Lieferungen",
     "Open Items": "Offene Posten",

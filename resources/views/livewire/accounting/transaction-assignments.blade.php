@@ -513,14 +513,19 @@
                     </div>
                 </div>
                 <div class="mt-2 flex flex-col gap-2">
-                    <template x-for="transaction in data.data">
+                    <template
+                        x-for="transaction in data.data"
+                        x-bind:key="transaction.id"
+                    >
                         <div
                             class="dark:border-dark-600 flex flex-col rounded border-2 border-slate-200 lg:flex-row"
                         >
                             <div
                                 class="flex w-full flex-col p-4 lg:w-1/2 lg:border-r-2 lg:border-b-0"
                             >
-                                <div class="flex justify-between gap-4">
+                                <div
+                                    class="flex flex-col gap-x-4 gap-y-3 sm:flex-row sm:justify-between"
+                                >
                                     <div class="flex min-w-0 gap-4">
                                         <x-avatar
                                             borderless
@@ -603,9 +608,11 @@
                                             ></div>
                                         </div>
                                     </div>
-                                    <div class="flex shrink-0 flex-col gap-2">
+                                    <div
+                                        class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 sm:shrink-0 sm:flex-col sm:flex-nowrap sm:items-stretch sm:justify-start sm:gap-2"
+                                    >
                                         <div
-                                            class="flex w-full justify-end text-lg font-semibold"
+                                            class="flex justify-end text-lg font-semibold sm:w-full"
                                             x-html="
                                                 $nuxbe.format.money(
                                                     transaction.amount,
@@ -614,7 +621,7 @@
                                             "
                                         ></div>
                                         <div
-                                            class="flex w-full flex-row items-center justify-end gap-2 font-semibold"
+                                            class="flex flex-row items-center justify-end gap-2 font-semibold sm:w-full"
                                         >
                                             <span
                                                 x-text="
@@ -625,7 +632,7 @@
                                             ></span>
                                         </div>
                                         <div
-                                            class="flex w-full justify-end text-sm text-slate-400"
+                                            class="flex w-full text-sm wrap-anywhere text-slate-400 sm:justify-end"
                                             x-text="
                                                 transaction.bank_connection
                                                     ?.name ??
@@ -682,7 +689,7 @@
                                             />
                                         </div>
                                         <div
-                                            class="dark:bg-dark-700 flex w-full min-w-0 justify-between rounded bg-slate-100 p-2 font-semibold"
+                                            class="dark:bg-dark-700 flex w-full min-w-0 justify-between rounded bg-slate-100 p-2 font-semibold max-sm:gap-2"
                                         >
                                             <div class="flex min-w-0 gap-2">
                                                 <div class="block">
@@ -694,7 +701,9 @@
                                                         x-on:click="$nuxbe.openDetailModal('{{ route('orders.id', ['id' => '__key__']) }}'.replace('__key__', order.id))"
                                                     />
                                                 </div>
-                                                <div>
+                                                <div
+                                                    class="min-w-0 wrap-anywhere"
+                                                >
                                                     <div
                                                         x-text="
                                                             order
@@ -798,9 +807,9 @@
                                             />
                                         </div>
                                         <div
-                                            class="dark:bg-dark-700 flex w-full justify-between rounded bg-slate-100 p-2 font-semibold"
+                                            class="dark:bg-dark-700 flex w-full min-w-0 justify-between rounded bg-slate-100 p-2 font-semibold max-sm:gap-2"
                                         >
-                                            <div>
+                                            <div class="min-w-0 wrap-anywhere">
                                                 <div
                                                     x-text="
                                                         ledgerAccountTransaction
@@ -876,9 +885,9 @@
                                             />
                                         </div>
                                         <div
-                                            class="dark:bg-dark-700 flex w-full justify-between rounded bg-slate-100 p-2 font-semibold"
+                                            class="dark:bg-dark-700 flex w-full min-w-0 justify-between rounded bg-slate-100 p-2 font-semibold max-sm:gap-2"
                                         >
-                                            <div>
+                                            <div class="min-w-0 wrap-anywhere">
                                                 <div
                                                     x-text="
                                                         loanInstallmentTransaction
@@ -928,10 +937,12 @@
                                             class="dark:border-dark-600 flex flex-col-reverse gap-2 border-t border-slate-200 pt-2 lg:flex-row lg:items-center lg:justify-between"
                                         >
                                             <div
+                                                x-data="{ showMore: false }"
                                                 class="flex flex-row flex-wrap gap-2"
                                             >
                                                 <x-button
                                                     sm
+                                                    class="max-sm:min-h-11 max-sm:w-full"
                                                     x-cloak
                                                     x-show="
                                                         transaction.suggestions +
@@ -944,14 +955,20 @@
                                                 />
                                                 <x-button
                                                     sm
+                                                    class="max-sm:[&>svg]:size-5 sm:[&>svg]:hidden max-sm:min-h-11 max-sm:min-w-11"
                                                     light
                                                     color="gray"
                                                     wire:click="showComments(transaction.id)"
+                                                    icon="chat-bubble-left"
                                                     :text="__('Add comment')"
                                                 >
                                                     <x-slot:text>
-                                                        <div>
-                                                            <span>
+                                                        <div
+                                                            class="max-sm:contents"
+                                                        >
+                                                            <span
+                                                                class="max-sm:sr-only"
+                                                            >
                                                                 {{ __('Add comment') }}
                                                             </span>
                                                             <span
@@ -970,6 +987,7 @@
                                                 </x-button>
                                                 <x-button
                                                     sm
+                                                    class="max-sm:[&>svg]:size-5 max-sm:min-h-11 max-sm:min-w-11"
                                                     light
                                                     color="gray"
                                                     icon="paper-clip"
@@ -977,6 +995,7 @@
                                                 >
                                                     <x-slot:text>
                                                         <span
+                                                            class="max-sm:sr-only"
                                                             x-text="
                                                                 transaction
                                                                     .media?.[0]
@@ -984,10 +1003,27 @@
                                                                 '{{ __('Attachment') }}'
                                                             "
                                                         ></span>
+                                                        <span
+                                                            class="sm:hidden"
+                                                            x-cloak
+                                                            x-show="
+                                                                transaction
+                                                                    .media
+                                                                    ?.length
+                                                            "
+                                                            x-text="
+                                                                '(' +
+                                                                transaction
+                                                                    .media
+                                                                    ?.length +
+                                                                ')'
+                                                            "
+                                                        ></span>
                                                     </x-slot:text>
                                                 </x-button>
                                                 <x-button
                                                     sm
+                                                    class="max-sm:min-h-11 max-sm:grow"
                                                     light
                                                     color="gray"
                                                     wire:click="assignOrdersModal(transaction.id)"
@@ -1003,6 +1039,34 @@
                                                     sm
                                                     light
                                                     color="gray"
+                                                    class="max-sm:min-h-11 max-sm:min-w-11 sm:hidden"
+                                                    x-on:click="
+                                                        showMore = !showMore
+                                                    "
+                                                    x-bind:aria-expanded="
+                                                        showMore
+                                                    "
+                                                    x-cloak
+                                                    x-show="
+                                                        parseFloat(
+                                                            transaction.balance,
+                                                        ) !== 0 ||
+                                                        parseFloat(
+                                                            transaction.amount,
+                                                        ) === 0 ||
+                                                        transaction.is_ignored
+                                                    "
+                                                    :text="__('More')"
+                                                />
+                                                <x-button
+                                                    sm
+                                                    class="max-sm:min-h-11"
+                                                    x-bind:class="
+                                                        !showMore &&
+                                                        'max-sm:hidden'
+                                                    "
+                                                    light
+                                                    color="gray"
                                                     wire:click="assignLedgerAccountModal(transaction.id)"
                                                     x-cloak
                                                     x-show="
@@ -1014,6 +1078,11 @@
                                                 />
                                                 <x-button
                                                     sm
+                                                    class="max-sm:min-h-11"
+                                                    x-bind:class="
+                                                        !showMore &&
+                                                        'max-sm:hidden'
+                                                    "
                                                     light
                                                     color="gray"
                                                     wire:click="assignLoanInstallmentModal(transaction.id)"
@@ -1027,6 +1096,11 @@
                                                 />
                                                 <x-button
                                                     sm
+                                                    class="max-sm:min-h-11"
+                                                    x-bind:class="
+                                                        !showMore &&
+                                                        'max-sm:hidden'
+                                                    "
                                                     color="red"
                                                     wire:click="toggleIgnoreTransaction(transaction.id)"
                                                     x-cloak
@@ -1043,6 +1117,11 @@
                                                 />
                                                 <x-button
                                                     sm
+                                                    class="max-sm:min-h-11"
+                                                    x-bind:class="
+                                                        !showMore &&
+                                                        'max-sm:hidden'
+                                                    "
                                                     color="emerald"
                                                     wire:click="toggleIgnoreTransaction(transaction.id)"
                                                     x-cloak
@@ -1083,7 +1162,7 @@
                                                     class="flex flex-row gap-2"
                                                 >
                                                     <span class="font-semibold">
-                                                        {{ __('Open') }}:
+                                                        {{ __('Open amount') }}:
                                                     </span>
                                                     <span
                                                         x-html="
