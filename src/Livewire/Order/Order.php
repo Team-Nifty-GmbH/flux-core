@@ -1041,6 +1041,7 @@ class Order extends Component
         }
 
         $this->fetchOrder($this->order->id);
+        $this->dispatch('order:lock-toggled', isLocked: $this->order->is_locked)->to('order.order-positions');
     }
 
     public function updatedOrderAddressDeliveryId(): void
