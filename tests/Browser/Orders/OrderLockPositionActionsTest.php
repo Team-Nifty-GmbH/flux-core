@@ -101,6 +101,16 @@ test('toggling the order lock updates the position edit button without a reload'
         () => ! document.querySelector('#order-position-activities')?.offsetParent
     JS);
 
+    // The order recalculates its totals in a request of its own after the position is saved
+    waitForCondition($page, <<<'JS'
+        () => {
+            const lock = document.querySelector('[wire\\:click="toggleLock()"]');
+            const order = Livewire.find(lock.closest('[wire\\:id]').getAttribute('wire:id'));
+
+            return Number(order.get('order.total_gross_price')) === -100;
+        }
+    JS, 15000);
+
     expect($position->refresh()->vat_rate_id)->toBe($exempt->getKey())
         ->and($order->refresh()->total_gross_price)->toEqual(-100);
 
