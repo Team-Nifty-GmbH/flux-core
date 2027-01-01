@@ -96,12 +96,17 @@ class VacationYearlyOverview extends Component
             $carryoverDays = $employee->employeeBalanceAdjustments()
                 ->where('type', EmployeeBalanceAdjustmentTypeEnum::VacationCarryover)
                 ->whereYear('effective_date', $year)
-                ->where('amount', '>', 0)
+                ->where(function (Builder $query) use ($yearStart): void {
+                    // An overdrawn balance is carried over as a negative amount at the start of the year
+                    $query->where('amount', '>', 0)
+                        ->orWhereDate('effective_date', $yearStart);
+                })
                 ->sum('amount');
 
             $expiredCarryoverDays = $employee->employeeBalanceAdjustments()
                 ->where('type', EmployeeBalanceAdjustmentTypeEnum::VacationCarryover)
                 ->whereYear('effective_date', $year)
+                ->whereDate('effective_date', '>', $yearStart)
                 ->where('amount', '<', 0)
                 ->sum('amount');
 
@@ -141,7 +146,10 @@ class VacationYearlyOverview extends Component
                 ->whereYear('effective_date', $year)
                 ->sum('amount');
 
-            $availableDays = bcadd(bcadd($carryoverDays, $earnedDays), $adjustmentsDays);
+            $availableDays = bcadd(
+                bcadd(bcadd($carryoverDays, $expiredCarryoverDays), $earnedDays),
+                $adjustmentsDays
+            );
             $remainingDays = bcsub($availableDays, $usedDays);
 
             $data[] = [
