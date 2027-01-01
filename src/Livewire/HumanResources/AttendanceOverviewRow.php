@@ -106,7 +106,7 @@ class AttendanceOverviewRow extends Component
         $timezone = config('flux.display_timezone') ?? config('app.timezone');
         $from = $date
             ? Carbon::parse($date->toDateString(), $timezone)
-            : Carbon::create($this->year, $this->month, tz: $timezone);
+            : Carbon::create($this->year, $this->month, timezone: $timezone);
         // Days and months are those of the display timezone, started_at is stored in app.timezone
         $until = ($date ? $from->copy()->addDay() : $from->copy()->addMonth())
             ->setTimezone(config('app.timezone'))
