@@ -283,6 +283,47 @@ test('the work times of a day in the attendance overview are those of the displa
         ->and($otherDay->exists)->toBeTrue();
 });
 
+test('the work times of a month in the attendance overview are those of the display timezone', function (): void {
+    config(['flux.display_timezone' => 'Europe/Berlin']);
+
+    $month = Carbon::now('Europe/Berlin')->addMonthNoOverflow()->startOfMonth();
+    $nextMonth = $month->copy()->addMonth();
+    $firstDay = lockedDailyWorkTime($this->employee, $month->copy()->setTime(0, 30), $month->copy()->setTime(8, 0));
+    $lastDay = lockedDailyWorkTime(
+        $this->employee,
+        $nextMonth->copy()->subDay()->setTime(10, 0),
+        $nextMonth->copy()->subDay()->setTime(12, 0)
+    );
+    lockedDailyWorkTime(
+        $this->employee,
+        $month->copy()->subDay()->setTime(10, 0),
+        $month->copy()->subDay()->setTime(12, 0)
+    );
+    lockedDailyWorkTime(
+        $this->employee,
+        $nextMonth->copy()->setTime(0, 30),
+        $nextMonth->copy()->setTime(8, 0)
+    );
+
+    Livewire::actingAs($this->user)
+        ->test(AttendanceOverviewRow::class, [
+            'lazy' => false,
+            'employeeId' => $this->employee->getKey(),
+            'year' => $month->year,
+            'month' => $month->month,
+            'calendarDays' => [],
+            'absenceTypes' => [],
+            'departmentId' => 0,
+        ])
+        ->call('showWorkTime')
+        ->assertRedirectToRoute('human-resources.work-times');
+
+    $query = WorkTime::query();
+    (SessionFilter::retrieve(Livewire::new(WorkTimes::class)->getCacheKey())->getClosure())($query);
+
+    expect($query->orderBy('id')->pluck('id')->all())->toBe([$firstDay->getKey(), $lastDay->getKey()]);
+});
+
 test('a pause after midnight is listed in the attendance overview on the day of its daily work time', function (): void {
     config(['flux.display_timezone' => 'Europe/Berlin']);
 
