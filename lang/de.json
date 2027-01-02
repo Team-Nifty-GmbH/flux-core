@@ -626,6 +626,7 @@
     "Book Value": "Buchwert",
     "Book value at the end of the last month depreciated elsewhere. Leave empty to calculate it.": "Buchwert am Ende des letzten extern abgeschriebenen Monats. Leer lassen, um ihn zu berechnen.",
     "Booked": "Gebucht",
+    "Booked Time": "Gebuchte Zeit",
     "Booking": "Buchung",
     "Booking Date": "Buchungsdatum",
     "Booking Text": "Buchungstext",

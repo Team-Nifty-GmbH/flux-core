@@ -8,12 +8,17 @@ use FluxErp\Actions\Task\DeleteTask;
 use FluxErp\Actions\Task\UpdateTask;
 use FluxErp\Models\Task;
 use FluxErp\Settings\ReminderSettings;
+use FluxErp\Support\Livewire\Attributes\ExcludeFromActionData;
 use FluxErp\Traits\Livewire\Form\SupportsAutoRender;
 use Livewire\Attributes\Locked;
+use TeamNiftyGmbH\DataTable\Formatters\DurationFormatter;
 
 class TaskForm extends FluxForm
 {
     use SupportsAutoRender;
+
+    #[ExcludeFromActionData, Locked]
+    public ?string $booked_time = null;
 
     public ?string $budget = null;
 
@@ -70,8 +75,10 @@ class TaskForm extends FluxForm
     {
         if ($values instanceof Task) {
             $values->loadMissing(['tags:id', 'categories:id', 'users:id']);
+            $bookedTimeMs = $values->workTimes()->sum('total_time_ms');
 
             $values = $values->toArray();
+            $values['booked_time'] = app(DurationFormatter::class)->format($bookedTimeMs);
             $values['tags'] = array_column($values['tags'] ?? [], 'id');
             $values['categories'] = array_column($values['categories'] ?? [], 'id');
             $values['users'] = array_column($values['users'] ?? [], 'id');

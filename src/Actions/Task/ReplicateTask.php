@@ -33,7 +33,9 @@ class ReplicateTask extends FluxAction
             ->whereKey($this->getData('id'))
             ->first();
 
-        $task = $originTask->replicate(array_merge(array_keys($this->getData()), ['state']));
+        $task = $originTask->replicate(
+            array_merge(array_keys($this->getData()), ['state', 'resolved_at'])
+        );
         $task->fill(array_merge($this->getData(), ['state' => Open::$name]))
             ->save();
 

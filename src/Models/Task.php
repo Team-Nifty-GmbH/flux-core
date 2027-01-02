@@ -56,6 +56,14 @@ class Task extends FluxModel implements Calendarable, HasMedia, InteractsWithDat
                 $task->progress = 1;
             }
 
+            if ($task->isDirty('state')) {
+                if ($task->state && $task->state::$isEndState) {
+                    $task->resolved_at ??= now();
+                } else {
+                    $task->resolved_at = null;
+                }
+            }
+
             $timezone = data_get(auth()->user(), 'timezone')
                 ?? config('flux.display_timezone')
                 ?? config('app.timezone');
@@ -219,6 +227,7 @@ class Task extends FluxModel implements Calendarable, HasMedia, InteractsWithDat
             'state' => TaskState::class,
             'time_budget' => TimeDuration::class,
             'total_cost' => Money::class,
+            'resolved_at' => 'datetime',
             'has_due_reminder' => 'boolean',
             'has_start_reminder' => 'boolean',
         ];
