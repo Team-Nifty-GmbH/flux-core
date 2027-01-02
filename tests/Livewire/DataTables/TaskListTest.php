@@ -40,9 +40,17 @@ test('shows the booked time next to the time budget', function (): void {
     $rows = collect($component->instance()->getDataForTesting()['data'])->keyBy('id');
 
     expect(data_get($rows, $task->getKey() . '.work_times_sum_total_time_ms.display'))->toBe('02:15')
-        ->and(json_encode(data_get($rows, $task->getKey() . '.time_budget')))->toContain('3:00')
+        ->and(data_get($rows, $task->getKey() . '.time_budget'))->toBe('3:00')
         ->and(data_get($rows, $untracked->getKey() . '.work_times_sum_total_time_ms'))->toBeNull()
         ->and($component->instance()->getColLabels()['work_times_sum_total_time_ms'])->toBe('Booked Time');
+});
+
+test('translates the label of the booked time', function (): void {
+    app()->setLocale('de');
+
+    $labels = Livewire::test(TaskList::class)->instance()->getColLabels();
+
+    expect($labels['work_times_sum_total_time_ms'])->toBe('Gebuchte Zeit');
 });
 
 test('reads the booked time of all rows with the query of the list', function (): void {
@@ -61,7 +69,9 @@ test('reads the booked time of all rows with the query of the list', function ()
     DB::disableQueryLog();
 
     expect($component->instance()->getDataForTesting()['data'])->toHaveCount(3)
-        ->and($queries)->toHaveCount(1);
+        ->and($queries)->toHaveCount(1)
+        ->and($queries->first())->toContain('sum(`work_times`.`total_time_ms`)')
+        ->toContain('from `tasks`');
 });
 
 test('does not sum the booked time while the column is hidden', function (): void {
