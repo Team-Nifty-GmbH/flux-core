@@ -55,7 +55,33 @@ beforeEach(function (): void {
             .some((button) => button.offsetParent && button.textContent.trim() === "Save")'
     );
 
-    $this->waitForIdle = fn ($page) => $page->wait(1.5);
+    $this->visitProduct = function (Product $product) {
+        $page = visit(route('products.id', ['id' => $product->getKey()]))->assertNoSmoke();
+        $page->script(<<<'JS'
+            () => {
+                const originalFetch = window.fetch;
+                window.openRequests = 0;
+                window.lastRequestAt = 0;
+                window.fetch = (...args) => {
+                    window.openRequests++;
+
+                    return originalFetch(...args).finally(() => {
+                        window.openRequests--;
+                        window.lastRequestAt = Date.now();
+                    });
+                };
+            }
+        JS);
+
+        return $page;
+    };
+
+    // no request is open and the last response had time to reach the page
+    $this->waitForIdle = fn ($page) => waitForCondition(
+        $page,
+        '() => window.openRequests === 0 && window.lastRequestAt > 0 && Date.now() - window.lastRequestAt > 300',
+        15000
+    );
 
     $this->typeNetPrice = function ($page, string $price) {
         ($this->waitForNetPrice)($page, 10);
@@ -65,7 +91,7 @@ beforeEach(function (): void {
 });
 
 test('a changed price survives switching to another tab and back', function (): void {
-    $page = visit(route('products.id', ['id' => $this->product->getKey()]))->assertNoSmoke();
+    $page = ($this->visitProduct)($this->product);
     $page->click('Edit');
 
     ($this->openTab)($page, 'product.prices', '.net-price');
@@ -84,7 +110,7 @@ test('a changed price survives switching to another tab and back', function (): 
 });
 
 test('a changed price is saved from another tab', function (): void {
-    $page = visit(route('products.id', ['id' => $this->product->getKey()]))->assertNoSmoke();
+    $page = ($this->visitProduct)($this->product);
     $page->click('Edit');
 
     ($this->openTab)($page, 'product.prices', '.net-price');
@@ -97,7 +123,7 @@ test('a changed price is saved from another tab', function (): void {
 });
 
 test('canceling drops a changed price on every tab', function (string $cancelOn): void {
-    $page = visit(route('products.id', ['id' => $this->product->getKey()]))->assertNoSmoke();
+    $page = ($this->visitProduct)($this->product);
     $page->click('Edit');
 
     ($this->openTab)($page, 'product.prices', '.net-price');
@@ -130,7 +156,7 @@ test('a changed cross selling survives switching to another tab and back', funct
     ]);
     $crossSelling->products()->attach(Product::factory()->create()->getKey());
 
-    $page = visit(route('products.id', ['id' => $this->product->getKey()]))->assertNoSmoke();
+    $page = ($this->visitProduct)($this->product);
     $page->click('Edit');
 
     $input = '[x-model="productCrossSelling.name"]';
@@ -148,7 +174,7 @@ test('a changed cross selling survives switching to another tab and back', funct
 });
 
 test('a saved or discarded state is loaded again on the prices tab', function (): void {
-    $page = visit(route('products.id', ['id' => $this->product->getKey()]))->assertNoSmoke();
+    $page = ($this->visitProduct)($this->product);
     ($this->openTab)($page, 'product.prices', '.net-price');
     $page->click('Edit');
     ($this->typeNetPrice)($page, '25');
@@ -181,7 +207,7 @@ test('dropping an override restores the calculated price after switching tabs', 
     $childInput = '[...document.querySelectorAll(".net-price")][1]';
     $toggle = '[...document.querySelectorAll("[x-model\\\\.boolean=\\"priceList.is_editable\\"]")][1]';
 
-    $page = visit(route('products.id', ['id' => $this->product->getKey()]))->assertNoSmoke();
+    $page = ($this->visitProduct)($this->product);
     $page->click('Edit');
     ($this->openTab)($page, 'product.prices', '.net-price');
     waitForCondition($page, "() => Number({$childInput}.value) === 10");
@@ -211,7 +237,7 @@ test('resetting a variant price loads the inherited price', function (): void {
         'is_inherited' => false,
     ]);
 
-    $page = visit(route('products.id', ['id' => $variant->getKey()]))->assertNoSmoke();
+    $page = ($this->visitProduct)($variant);
     ($this->openTab)($page, 'product.prices', '.net-price');
     ($this->waitForNetPrice)($page, 20);
 
