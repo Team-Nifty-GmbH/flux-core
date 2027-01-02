@@ -4,6 +4,7 @@ namespace FluxErp\Livewire\DataTables;
 
 use FluxErp\Actions\WorkTime\CreateWorkTime;
 use FluxErp\Models\Task;
+use TeamNiftyGmbH\DataTable\Helpers\AggregatableRelationColumn;
 use TeamNiftyGmbH\DataTable\Htmlables\DataTableButton;
 
 class TaskList extends BaseDataTable
@@ -14,12 +15,19 @@ class TaskList extends BaseDataTable
         'responsible_user.name',
         'priority',
         'state',
+        'time_budget',
+        'work_times_sum_total_time_ms',
+    ];
+
+    public array $columnLabels = [
+        'work_times_sum_total_time_ms' => 'Booked Time',
     ];
 
     public array $formatters = [
         'start_date' => 'date',
         'due_date' => 'date',
         'progress' => 'percentage',
+        'work_times_sum_total_time_ms' => 'duration',
     ];
 
     public bool $showFilterInputs = true;
@@ -45,6 +53,17 @@ class TaskList extends BaseDataTable
                         }
                     );
                 JS),
+        ];
+    }
+
+    protected function getAggregatableRelationCols(): array
+    {
+        if (! in_array('work_times_sum_total_time_ms', $this->enabledCols)) {
+            return [];
+        }
+
+        return [
+            AggregatableRelationColumn::make('workTimes', 'total_time_ms'),
         ];
     }
 }

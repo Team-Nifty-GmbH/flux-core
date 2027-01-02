@@ -286,6 +286,14 @@
                 :corner-hint="__('Hours:Minutes')"
                 placeholder="02:30"
             />
+            <div x-cloak x-show="$wire.task.id">
+                <x-input
+                    readonly
+                    :label="__('Booked Time')"
+                    wire:model="task.booked_time"
+                    :corner-hint="__('Hours:Minutes')"
+                />
+            </div>
         @show
     </div>
 </div>
