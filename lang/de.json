@@ -3446,6 +3446,7 @@
     "The project has supplementary orders of another contact. Remove them before changing the contact.": "Das Projekt hat Nachträge eines anderen Kunden. Entfernen Sie diese, bevor Sie den Kunden ändern.",
     "The purchase invoice already has an order, its file cannot be blocked.": "Die Eingangsrechnung hat bereits einen Auftrag, ihre Datei kann nicht gesperrt werden.",
     "The purchase invoice has no attached document.": "Die Eingangsrechnung hat kein angehängtes Dokument.",
+    "The query took too long and was stopped. Please narrow down your selection and try again.": "Die Abfrage hat zu lange gedauert und wurde abgebrochen. Bitte schränken Sie die Auswahl ein und versuchen Sie es erneut.",
     "The rebate agreement is already settled.": "Die Bonusvereinbarung ist bereits abgerechnet.",
     "The recurring order is the document itself and gets its own invoice number, for rent, insurance or fees. Leave it off where the supplier sends an invoice that is taken over onto the order.": "Der Dauerauftrag ist selbst der Beleg und bekommt eine eigene Rechnungsnummer, etwa bei Miete, Versicherung oder Gebühren. Aus lassen, wo der Lieferant eine Rechnung schickt, die auf den Auftrag übernommen wird.",
     "The remaining book value is booked to this account.": "Der Restbuchwert wird auf dieses Konto gebucht.",

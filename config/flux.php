@@ -17,6 +17,10 @@ return [
 
     'display_timezone' => env('FLUX_DISPLAY_TIMEZONE'),
 
+    'database' => [
+        'web_select_time_limit' => (int) env('FLUX_WEB_SELECT_TIME_LIMIT', 60),
+    ],
+
     'octane' => [
         // FrankenPHP worker threads per instance. Unset keeps Octane's default (two per CPU).
         'workers' => env('OCTANE_WORKERS'),
