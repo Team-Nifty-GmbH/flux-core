@@ -4,6 +4,7 @@ namespace FluxErp\Support\Database;
 
 use Closure;
 use Illuminate\Database\Connection;
+use Illuminate\Database\DetectsLostConnections;
 use Illuminate\Support\Facades\DB;
 use PDO;
 use PDOException;
@@ -11,6 +12,8 @@ use Throwable;
 
 class WebSelectTimeLimit
 {
+    use DetectsLostConnections;
+
     protected const int ERROR_EXECUTION_TIME_EXCEEDED = 3024;
 
     protected int $exemptions = 0;
@@ -86,13 +89,20 @@ class WebSelectTimeLimit
             return $pdo;
         }
 
+        $milliseconds = config('flux.database.web_select_time_limit') * 1000;
         $limit = $this->exemptions > 0
             ? 'DEFAULT'
-            : config('flux.database.web_select_time_limit') * 1000;
+            : 'CAST(IF('
+                . "@@GLOBAL.max_execution_time BETWEEN 1 AND {$milliseconds}, "
+                . "@@GLOBAL.max_execution_time, {$milliseconds}"
+                . ') AS UNSIGNED)';
 
         try {
             $pdo->exec('SET SESSION max_execution_time = ' . $limit);
-        } catch (PDOException) {
+        } catch (PDOException $exception) {
+            if (! $this->causedByLostConnection($exception)) {
+                report($exception);
+            }
         }
 
         return $pdo;

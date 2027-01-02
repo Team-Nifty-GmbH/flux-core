@@ -122,6 +122,26 @@ test('a limit of zero leaves the connection alone', function (): void {
     expect(selectTimeLimit())->toBe(7000);
 })->skip(fn () => selectTimeLimitOnMariaDb(), 'MariaDB has no limit for selects only');
 
+test('a stricter limit of the server wins and jobs get the server default', function (): void {
+    config(['flux.database.web_select_time_limit' => 1000]);
+    DB::statement('set global max_execution_time = 900000');
+
+    try {
+        SelectTimeLimitProbe::$seen = [];
+        dispatch_sync(new SelectTimeLimitProbe());
+
+        expect(selectTimeLimit())->toBe(900000)
+            ->and(SelectTimeLimitProbe::$seen)->toBe([900000]);
+
+        config(['flux.database.web_select_time_limit' => 800]);
+        DB::purge('web_limit');
+
+        expect(selectTimeLimit())->toBe(800000);
+    } finally {
+        DB::statement('set global max_execution_time = 0');
+    }
+})->skip(fn () => selectTimeLimitOnMariaDb(), 'MariaDB has no limit for selects only');
+
 test('limiting an open connection keeps its transaction', function (): void {
     invade(app())->isRunningInConsole = true;
     DB::connection('web_limit')->beginTransaction();
@@ -142,6 +162,20 @@ test('a mariadb server behind the mysql driver is left alone', function (): void
 
     app(WebSelectTimeLimit::class)->apply(new MySqlConnection($pdo, config: ['driver' => 'mysql']));
 });
+
+test('a rejected limit is reported and keeps the connection usable', function (string $message, int $reported): void {
+    Exceptions::fake();
+    $pdo = Mockery::mock(PDO::class);
+    $pdo->shouldReceive('getAttribute')->with(PDO::ATTR_SERVER_VERSION)->andReturn('8.0.46');
+    $pdo->shouldReceive('exec')->once()->andThrow(new PDOException($message));
+
+    app(WebSelectTimeLimit::class)->apply(new MySqlConnection($pdo, config: ['driver' => 'mysql']));
+
+    Exceptions::assertReportedCount($reported);
+})->with([
+    'rejected' => ['Unknown system variable', 1],
+    'lost connection' => ['MySQL server has gone away', 0],
+]);
 
 test('the debug page stays in place', function (): void {
     config(['app.debug' => true]);
