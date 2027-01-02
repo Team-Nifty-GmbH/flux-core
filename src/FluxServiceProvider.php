@@ -50,6 +50,7 @@ use FluxErp\Providers\WidgetServiceProvider;
 use FluxErp\Support\Auth\RoleTemplateManager;
 use FluxErp\Support\Bus\Dispatcher as FluxDispatcher;
 use FluxErp\Support\Container\ProductTypeManager;
+use FluxErp\Support\Database\WebSelectTimeLimit;
 use FluxErp\Support\Flare\CensoringSender;
 use FluxErp\Support\Flare\CensorPersonalData;
 use FluxErp\Support\MediaLibrary\ImageGenerators\Image as ImageGenerator;
@@ -59,16 +60,24 @@ use GuzzleHttp\Client;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Bus\Dispatcher;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Events\CommandFinished;
+use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Contracts\Queue\Factory as QueueFactoryContract;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Events\ConnectionEstablished;
 use Illuminate\Foundation\Exceptions\Handler;
+use Illuminate\Foundation\Exceptions\RegisterErrorViewPaths;
 use Illuminate\Foundation\Http\Middleware\InvokeDeferredCallbacks;
 use Illuminate\Http\Request as HttpRequest;
 use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Queue\Events\JobAttempted;
+use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route as RouteFacade;
 use Illuminate\Support\Number;
@@ -87,6 +96,7 @@ use Spatie\MediaLibrary\Conversions\ImageGenerators\Svg as BaseSvgGenerator;
 use Spatie\Permission\Middleware\RoleMiddleware;
 use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
 use Symfony\Component\Finder\Finder;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Throwable;
 
@@ -127,6 +137,7 @@ class FluxServiceProvider extends ServiceProvider
 
         $this->bootRoutes();
         $this->bootMeilisearchClient();
+        $this->bootWebSelectTimeLimit();
         $this->bootSchedule();
 
         resolve_static(
@@ -172,6 +183,7 @@ class FluxServiceProvider extends ServiceProvider
         $this->app->singleton(PayrollTargetManager::class);
         $this->app->singleton(ProductTypeManager::class);
         $this->app->singleton(RoleTemplateManager::class);
+        $this->app->singleton(WebSelectTimeLimit::class);
 
         // Register core providers in correct order
         $this->app->register(MorphMapServiceProvider::class);
@@ -257,6 +269,13 @@ class FluxServiceProvider extends ServiceProvider
                     ? new BadRequestHttpException($exception->getMessage(), $exception)
                     : $exception
             );
+
+            $handler->renderable(
+                fn (Throwable $exception, HttpRequest $request): ?Response => ! config('app.debug')
+                    && resolve_static(WebSelectTimeLimit::class, 'hasAborted', ['exception' => $exception])
+                    ? $this->renderAbortedSelect($request)
+                    : null
+            );
         });
     }
 
@@ -326,6 +345,22 @@ class FluxServiceProvider extends ServiceProvider
         }
 
         RouteFacade::pattern('id', '[0-9]+');
+    }
+
+    protected function bootWebSelectTimeLimit(): void
+    {
+        $limit = app(WebSelectTimeLimit::class);
+
+        foreach (DB::getConnections() as $connection) {
+            $limit->apply($connection);
+        }
+
+        Event::listen(
+            ConnectionEstablished::class,
+            fn (ConnectionEstablished $event) => $limit->apply($event->connection)
+        );
+        Event::listen([CommandStarting::class, JobProcessing::class], fn () => $limit->exempt());
+        Event::listen([CommandFinished::class, JobAttempted::class], fn () => $limit->endExemption());
     }
 
     protected function censorFlareReports(): void
@@ -398,6 +433,23 @@ class FluxServiceProvider extends ServiceProvider
                 ->withoutOverlapping(720)
                 ->runInBackground();
         });
+    }
+
+    protected function renderAbortedSelect(HttpRequest $request): Response
+    {
+        $message = __('The query took too long and was stopped. Please narrow down your selection and try again.');
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $message], Response::HTTP_SERVICE_UNAVAILABLE);
+        }
+
+        app(RegisterErrorViewPaths::class)();
+
+        return response()->view(
+            'flux::errors.query-timeout',
+            ['message' => $message],
+            Response::HTTP_SERVICE_UNAVAILABLE
+        );
     }
 
     protected function registerConfig(): void
