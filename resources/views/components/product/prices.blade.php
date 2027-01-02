@@ -1,8 +1,13 @@
 <div
     x-data="{
-        calculatedPrices: {},
         units: @js(resolve_static(\FluxErp\Models\Unit::class, 'query')->pluck('name', 'id')),
         init() {
+            // keep unsaved prices when coming back from another tab
+            if (!isEditing) {
+                $wire.priceLists = null;
+            }
+        },
+        loadPriceLists() {
             $wire.getPriceLists().then(() =>
                 $wire.priceLists.forEach((priceList) => {
                     priceList.price_net = $nuxbe.parseNumber(
@@ -11,7 +16,7 @@
                     priceList.price_gross = $nuxbe.parseNumber(
                         priceList.price_gross,
                     );
-                    this.calculatedPrices[priceList.id] = {
+                    priceList.calculated = {
                         price_net: priceList.price_net,
                         price_gross: priceList.price_gross,
                     };
@@ -45,9 +50,8 @@
                 return;
             }
 
-            const calculated = this.calculatedPrices[priceList.id];
-            priceList.price_net = calculated?.price_net;
-            priceList.price_gross = calculated?.price_gross;
+            priceList.price_net = priceList.calculated?.price_net;
+            priceList.price_gross = priceList.calculated?.price_gross;
         },
         recalculate(priceList, isNet) {
             const vatRate = Number($wire.product.vat_rate?.rate_percentage);
@@ -77,6 +81,7 @@
             }
         },
     }"
+    x-effect="$wire.priceLists === null && loadPriceLists()"
     class="space-y-5"
 >
     <x-card :header="__('Calculation')">
@@ -107,7 +112,7 @@
             ]"
         />
     </x-card>
-    <template x-for="priceList in $wire.priceLists">
+    <template x-for="priceList in $wire.priceLists ?? []">
         <x-card class="space-y-2.5">
             <x-slot:header>
                 <div class="flex gap-1.5">
@@ -158,9 +163,7 @@
                         sm
                         :title="__('Reset to inherited')"
                         x-on:click="
-                            $wire
-                                .resetRelations('prices', [priceList.id])
-                                .then(() => $wire.getPriceLists())
+                            $wire.resetRelations('prices', [priceList.id])
                         "
                     />
                     <div x-show="priceList.parent">

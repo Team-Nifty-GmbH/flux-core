@@ -1,12 +1,18 @@
 <div
     x-data="{
         init() {
-            $wire.getProductCrossSellings();
+            // keep unsaved cross sellings when coming back from another tab
+            if (!isEditing) {
+                $wire.productCrossSellings = null;
+            }
         },
         pushProduct: function (product, index) {
             $wire.productCrossSellings[index].products.push(product);
         },
     }"
+    x-effect="
+        $wire.productCrossSellings === null && $wire.getProductCrossSellings()
+    "
     class="space-y-5"
 >
     <div style="display: none">

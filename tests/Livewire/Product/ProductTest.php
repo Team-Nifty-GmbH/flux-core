@@ -209,6 +209,28 @@ test('save product with prices', function (): void {
     }
 });
 
+test('discarded prices are not saved later', function (string $method): void {
+    $this->product->prices()->update(['price' => 10]);
+
+    $component = Livewire::test(Product::class, ['id' => $this->product->getKey()])
+        ->call('getPriceLists')
+        ->set('priceLists.0.price_net', 25)
+        ->set('priceLists.0.price_gross', 25)
+        ->set('product.name', '')
+        ->call('save')
+        ->assertReturned(false)
+        ->assertSet('priceLists.0.price_net', 25);
+
+    $component->call($method)
+        ->assertSet('priceLists', null)
+        ->set('product.name', 'Saved Name')
+        ->call('save')
+        ->assertReturned(true);
+
+    expect($this->product->refresh()->name)->toBe('Saved Name')
+        ->and((float) $this->product->prices()->value('price'))->toBe(10.0);
+})->with(['resetProduct', 'localize']);
+
 test('session language persistence', function (): void {
     $newLanguage = Language::factory()->create();
     Session::put('selectedLanguageId', $newLanguage->id);

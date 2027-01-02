@@ -377,6 +377,7 @@ class Product extends Component
     {
         Session::put('selectedLanguageId', $this->languageId);
 
+        $this->resetTabData();
         $this->product->fill(
             resolve_static(ProductModel::class, 'query')
                 ->whereKey($this->product->id)
@@ -401,6 +402,7 @@ class Product extends Component
             ->firstOrFail();
         $product->append('avatar_url');
 
+        $this->resetTabData();
         $this->product->reset();
         $this->product->fill($product);
 
@@ -526,6 +528,8 @@ class Product extends Component
 
             return false;
         }
+
+        $this->resetTabData();
 
         $this->toast()
             ->success(__(':model saved', ['model' => __('Product')]))
@@ -698,6 +702,15 @@ class Product extends Component
         $this->resetProduct();
 
         return true;
+    }
+
+    /**
+     * The prices and cross selling tabs load their data again as soon as it is null.
+     */
+    protected function resetTabData(): void
+    {
+        $this->reset('priceLists', 'productCrossSellings');
+        $this->product->reset('prices', 'product_cross_sellings');
     }
 
     protected function recalculateDisplayedProductProperties(): void
