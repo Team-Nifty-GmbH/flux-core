@@ -3,6 +3,7 @@
 use FluxErp\FluxServiceProvider;
 use FluxErp\Support\Database\WebSelectTimeLimit;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\MySqlConnection;
 use Illuminate\Database\QueryException;
@@ -52,6 +53,11 @@ function selectTimeLimit(bool $useReadPdo = true): int
         ->value;
 }
 
+function selectTimeLimitServerDefault(): int
+{
+    return (int) DB::scalar('select @@global.max_execution_time');
+}
+
 function selectTimeLimitOnMariaDb(): bool
 {
     return DB::connection()->isMaria();
@@ -90,7 +96,7 @@ test('read and write connections are both limited', function (): void {
 test('a connection opened before the provider boots is limited', function (): void {
     DB::purge('web_limit');
     invade(app())->isRunningInConsole = true;
-    expect(selectTimeLimit())->toBe(0);
+    expect(selectTimeLimit())->toBe(selectTimeLimitServerDefault());
     invade(app())->isRunningInConsole = false;
 
     invade(new FluxServiceProvider(app()))->bootWebSelectTimeLimit();
@@ -107,7 +113,7 @@ test('resolving a connection does not open it', function (): void {
 test('the console is never limited', function (): void {
     invade(app())->isRunningInConsole = true;
 
-    expect(selectTimeLimit())->toBe(0)
+    expect(selectTimeLimit())->toBe(selectTimeLimitServerDefault())
         ->and(DB::connection('web_limit')->select(SELECT_TIME_LIMIT_SLOW_QUERY))->toHaveCount(2);
 })->skip(fn () => selectTimeLimitOnMariaDb(), 'MariaDB has no limit for selects only');
 
@@ -124,6 +130,7 @@ test('a limit of zero leaves the connection alone', function (): void {
 
 test('a stricter limit of the server wins and jobs get the server default', function (): void {
     config(['flux.database.web_select_time_limit' => 1000]);
+    $serverDefault = selectTimeLimitServerDefault();
     DB::statement('set global max_execution_time = 900000');
 
     try {
@@ -138,7 +145,7 @@ test('a stricter limit of the server wins and jobs get the server default', func
 
         expect(selectTimeLimit())->toBe(800000);
     } finally {
-        DB::statement('set global max_execution_time = 0');
+        DB::statement('set global max_execution_time = ' . $serverDefault);
     }
 })->skip(fn () => selectTimeLimitOnMariaDb(), 'MariaDB has no limit for selects only');
 
@@ -177,6 +184,27 @@ test('a rejected limit is reported and keeps the connection usable', function (s
     'lost connection' => ['MySQL server has gone away', 0],
 ]);
 
+test('a report that queries the database while it connects does not recurse', function (): void {
+    $pdo = Mockery::mock(PDO::class);
+    $pdo->shouldReceive('getAttribute')->with(PDO::ATTR_SERVER_VERSION)->andReturn('8.0.46');
+    $pdo->shouldReceive('exec')->andThrow(new PDOException('Unknown system variable'));
+
+    $connection = new MySqlConnection(fn () => $pdo, config: ['driver' => 'mysql']);
+    $reports = 0;
+    app(ExceptionHandler::class)->reportable(function (PDOException $exception) use ($connection, &$reports): bool {
+        if (++$reports < 5) {
+            $connection->getPdo();
+        }
+
+        return false;
+    });
+
+    app(WebSelectTimeLimit::class)->apply($connection);
+
+    expect($connection->getPdo())->toBe($pdo)
+        ->and($reports)->toBe(1);
+});
+
 test('the debug page stays in place', function (): void {
     config(['app.debug' => true]);
     Route::get('slow-select', fn () => DB::connection('web_limit')->select(SELECT_TIME_LIMIT_SLOW_QUERY));
@@ -192,7 +220,7 @@ test('jobs and commands inside a web request run without the limit', function (C
     SelectTimeLimitProbe::$seen = [];
     $run();
 
-    expect(SelectTimeLimitProbe::$seen)->toBe([0])
+    expect(SelectTimeLimitProbe::$seen)->toBe([selectTimeLimitServerDefault()])
         ->and(selectTimeLimit())->toBe(1000);
 })->with([
     'job' => fn () => dispatch_sync(new SelectTimeLimitProbe()),
@@ -209,7 +237,7 @@ test('a connection opened by a job inside a web request is limited afterwards', 
     SelectTimeLimitProbe::$seen = [];
     dispatch_sync(new SelectTimeLimitProbe());
 
-    expect(SelectTimeLimitProbe::$seen)->toBe([0])
+    expect(SelectTimeLimitProbe::$seen)->toBe([selectTimeLimitServerDefault()])
         ->and(selectTimeLimit())->toBe(1000);
 })->skip(fn () => selectTimeLimitOnMariaDb(), 'MariaDB has no limit for selects only');
 

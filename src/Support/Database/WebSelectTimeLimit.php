@@ -18,6 +18,8 @@ class WebSelectTimeLimit
 
     protected int $exemptions = 0;
 
+    protected bool $hasReported = false;
+
     public static function hasAborted(?Throwable $exception): bool
     {
         while ($exception && ! $exception instanceof PDOException) {
@@ -90,6 +92,7 @@ class WebSelectTimeLimit
         }
 
         $milliseconds = config('flux.database.web_select_time_limit') * 1000;
+
         $limit = $this->exemptions > 0
             ? 'DEFAULT'
             : 'CAST(IF('
@@ -100,7 +103,9 @@ class WebSelectTimeLimit
         try {
             $pdo->exec('SET SESSION max_execution_time = ' . $limit);
         } catch (PDOException $exception) {
-            if (! $this->causedByLostConnection($exception)) {
+            if (! $this->hasReported && ! $this->causedByLostConnection($exception)) {
+                $this->hasReported = true;
+
                 report($exception);
             }
         }
